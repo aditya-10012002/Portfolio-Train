@@ -1,0 +1,303 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Aditya Kumar Sharma</title>
+<meta name="claude:search" content="A personal portfolio website built with three.js, where a cream and red retro train runs through a small 3D world as the visitor scrolls: a town, a campus, a city, project billboards under a black hole, a lighthouse by the sea and Mount Fuji with sakura. Retro station signs, paper tickets with screenshots, a timetable, photos and station ink stamps tell the owner's work, projects, writing and hobbies. Similar to an interactive developer portfolio or personal homepage with a Showa retro look.">
+<meta name="description" content="Aditya Kumar Sharma is a software engineer in Hyderabad who builds agentic AI, black hole simulators and tools for exam applicants, writes, photographs Japan and is learning Japanese.">
+<meta name="theme-color" content="#f2e8d5">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Zen+Kaku+Gothic+New:wght@500;700;900&family=DotGothic16&family=Caveat:wght@500&family=IBM+Plex+Sans:wght@400;500;600&display=swap">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<canvas id="view" aria-hidden="true"></canvas>
+
+<header class="cab">
+  <div class="led" role="status" aria-live="polite">
+    <span class="led-k">次は</span>
+    <span class="led-t" id="led">Departure · 出発</span>
+  </div>
+  <nav class="route" aria-label="Stations">
+    <a href="#top" data-i="0"><i></i><span>Departure</span></a>
+    <a href="#about" data-i="1"><i></i><span>Origins</span></a>
+    <a href="#work" data-i="2"><i></i><span>Day job</span></a>
+    <a href="#projects" data-i="3"><i></i><span>Workshop</span></a>
+    <a href="#writing" data-i="4"><i></i><span>Writing</span></a>
+    <a href="#detours" data-i="5"><i></i><span>Detours</span></a>
+    <a href="#contact" data-i="6"><i></i><span>Terminus</span></a>
+  </nav>
+  <button class="snd" id="snd" type="button" aria-pressed="false">Sound off</button>
+</header>
+
+<main>
+  <!-- 0 · Departure -->
+  <section id="top" class="stop hero">
+    <div class="col">
+      <figure class="polaroid hero-pic"><img src="img/portrait.jpg" alt="Aditya looking down at a small camera in his hands" width="450" height="600"><figcaption>caught mid-shot</figcaption></figure>
+      <div class="sign">
+        <p class="kana">あでぃてぃや</p>
+        <h1><span class="big" lang="ja">アディティヤ</span><span class="rom">Aditya Kumar Sharma</span></h1>
+        <div class="band"><a href="#contact">← Terminus</a><span>Aditya Line</span><a href="#about">Origins →</a></div>
+      </div>
+      <div class="paper">
+        <p class="lede">I'm a software engineer in Hyderabad. I build agentic AI at Wells Fargo, black hole simulators at night, and my Japanese one kanji at a time.</p>
+        <p>Take a window seat. This train stops at everything I care about, and the view changes as you scroll.</p>
+        <a class="btn" href="#about">Board the train</a>
+      </div>
+    </div>
+  </section>
+
+  <!-- 1 · Origins -->
+  <section id="about" class="stop">
+    <div class="col">
+      <div class="sign">
+        <p class="kana">げんてん</p>
+        <h2><span class="big" lang="ja">原点</span><span class="rom">Origins</span></h2>
+        <div class="band"><a href="#top">← Departure</a><span>Station 1</span><a href="#work">Day job →</a></div>
+      </div>
+      <div class="paper">
+        <blockquote>“Exploring around in the quest of something meaningful. I love writing about what I learn while learning from what I write.”</blockquote>
+        <p>I studied computer science at NIT Warangal, where I got hooked on web development and deep learning. An internship at Wells Fargo in 2022 turned into a full-time job in 2023, and I've been building there ever since.</p>
+        <p>Outside work I chase questions about space, physics and purpose, and I keep a camera in hand while I do it.</p>
+        <ul class="facts">
+          <li><b>NIT Warangal</b><span>B.Tech, Computer Science, 2023</span></li>
+          <li><b>3½ years</b><span>full-time at Wells Fargo</span></li>
+          <li><b>IEEE</b><span>published NLP research, 2023</span></li>
+          <li><b>JLPT ~N4</b><span>and climbing</span></li>
+        </ul>
+      </div>
+    </div>
+  </section>
+
+  <!-- 2 · Day job -->
+  <section id="work" class="stop">
+    <div class="col">
+      <div class="sign">
+        <p class="kana">ほんぎょう</p>
+        <h2><span class="big" lang="ja">本業</span><span class="rom">Day job</span></h2>
+        <div class="band"><a href="#about">← Origins</a><span>Station 2</span><a href="#projects">Workshop →</a></div>
+      </div>
+      <div class="paper">
+        <p class="lede">Senior Software Engineer at Wells Fargo, working on scalable architecture and agentic AI.</p>
+        <table class="timetable">
+          <caption>Timetable · Wells Fargo, Hyderabad</caption>
+          <thead><tr><th>Since</th><th>Service</th></tr></thead>
+          <tbody>
+            <tr class="now"><td>Sep 2026</td><td><b>Senior Software Engineer</b><span>Senior AVP. Scalable architecture and agentic AI systems.</span></td></tr>
+            <tr><td>Aug 2024</td><td><b>Software Engineer</b><span>AVP. Java backend services alongside agentic AI projects.</span></td></tr>
+            <tr><td>Jul 2023</td><td><b>Program Associate</b><span>Full-time start, with Angular and the Spring framework.</span></td></tr>
+            <tr><td>May 2022</td><td><b>Summer Intern</b><span>A React chat app, plus NLP models from training to deployment.</span></td></tr>
+          </tbody>
+        </table>
+        <ul class="chips" aria-label="Tools I work with">
+          <li>Java</li><li>Spring</li><li>Angular</li><li>Python</li><li>Agentic AI</li><li>LangChain</li><li>Gemini API</li><li>RAG</li><li>React</li><li>Next.js</li><li>FastAPI</li><li>MongoDB</li><li>three.js</li>
+        </ul>
+      </div>
+    </div>
+  </section>
+
+  <!-- 3 · Workshop -->
+  <section id="projects" class="stop">
+    <div class="col wide">
+      <div class="sign">
+        <p class="kana">こうぼう</p>
+        <h2><span class="big" lang="ja">工房</span><span class="rom">Workshop</span></h2>
+        <div class="band"><a href="#work">← Day job</a><span>Station 3</span><a href="#writing">Writing →</a></div>
+      </div>
+      <p class="note">Every project is a ticket. The stamp says whether it's still running.</p>
+      <div class="tickets">
+        <article class="ticket">
+          <figure class="snap"><img src="img/lightbend.jpg" alt="Lightbend's black hole page, with a glowing disk of gas bent around a dark centre" loading="lazy" width="480" height="300"></figure>
+          <div class="t-body">
+            <p class="t-no">No. 0001 · 工房 → 宇宙</p>
+            <h3><a href="https://lightbend.adityakr1001.workers.dev/" target="_blank" rel="noopener">Lightbend</a></h3>
+            <p>A black hole and the deep sea, computed live from real physics in your browser. Every pixel is a traced ray of light.</p>
+            <p class="fare">WebGL shaders · Python physics</p>
+          </div>
+          <span class="stamp run">運行中<small>live</small></span>
+        </article>
+        <article class="ticket">
+          <figure class="snap"><img src="img/uploadsaathi.jpg" alt="UploadSaathi's photo resizer" loading="lazy" width="480" height="300"></figure>
+          <div class="t-body">
+            <p class="t-no">No. 0002 · 工房 → 試験</p>
+            <h3><a href="https://uploadsaathi.in" target="_blank" rel="noopener">UploadSaathi</a></h3>
+            <p>Resizes photos, signatures and PDFs to the rules of 139 Indian exams and forms, on your device, in English and Hindi.</p>
+            <p class="fare">Image and PDF tools</p>
+          </div>
+          <span class="stamp run">運行中<small>live</small></span>
+        </article>
+        <article class="ticket">
+          <figure class="snap"><img src="img/looseleaf.jpg" alt="Loose Leaf's desk of posts styled as taped photos" loading="lazy" width="480" height="300"></figure>
+          <div class="t-body">
+            <p class="t-no">No. 0003 · 工房 → 紙</p>
+            <h3><a href="https://looseleaf.adityakr1001.workers.dev" target="_blank" rel="noopener">Loose Leaf</a></h3>
+            <p>A scrapbook-style journal for my writing, now opening to other writers.</p>
+            <p class="fare">Cloudflare Workers · editor</p>
+          </div>
+          <span class="stamp run">運行中<small>live</small></span>
+        </article>
+        <article class="ticket">
+          <figure class="snap"><img src="img/crackjlpt.jpg" alt="Crack JLPT's icon and app screens" loading="lazy" width="480" height="300"></figure>
+          <div class="t-body">
+            <p class="t-no">No. 0004 · 工房 → 日本語</p>
+            <h3><a href="https://play.google.com/store/apps/details?id=com.thedarknorthcompany.crackjlpt.app" target="_blank" rel="noopener">Crack JLPT</a></h3>
+            <p>Kanji by radicals, with mnemonics and spaced repetition. No ads, 100+ downloads, N4 next.</p>
+            <p class="fare">Android · Google Play</p>
+          </div>
+          <span class="stamp run">運行中<small>live</small></span>
+        </article>
+        <article class="ticket">
+          <figure class="snap"><img src="img/pr-agent.svg" alt="Illustration of a code change with a green approval stamp" loading="lazy" width="480" height="300"></figure>
+          <div class="t-body">
+            <p class="t-no">No. 0005 · 工房 → 審査</p>
+            <h3><a href="https://github.com/aditya-10012002/PR-Review-AI-Agent" target="_blank" rel="noopener">PR Review AI Agent</a></h3>
+            <p>A GitHub App that reviews code by itself when a pull request opens or an issue gets a comment.</p>
+            <p class="fare">Python · GitHub Apps · LLMs</p>
+          </div>
+          <span class="stamp run">運行中<small>shipped</small></span>
+        </article>
+        <article class="ticket">
+          <figure class="snap"><img src="img/newsgenie.svg" alt="Illustration of a folded newspaper with a sparkle" loading="lazy" width="480" height="300"></figure>
+          <div class="t-body">
+            <p class="t-no">No. 0006 · 工房 → 新聞</p>
+            <h3><a href="https://github.com/aditya-10012002/NewsGenie-AI_News_Tool" target="_blank" rel="noopener">NewsGenie</a></h3>
+            <p>Personalised, summarised news with trending topics, favourites and a daily refresh.</p>
+            <p class="fare">FastAPI · Next.js · Gemini</p>
+          </div>
+          <span class="stamp run">運行中<small>shipped</small></span>
+        </article>
+        <article class="ticket">
+          <figure class="snap"><img src="img/pdf-chat.svg" alt="Illustration of a PDF page beside chat bubbles" loading="lazy" width="480" height="300"></figure>
+          <div class="t-body">
+            <p class="t-no">No. 0007 · 工房 → 図書</p>
+            <h3><a href="https://github.com/aditya-10012002/PDF-Chatbot_RAG" target="_blank" rel="noopener">Multimodal PDF chatbot</a></h3>
+            <p>Ask questions of your PDFs, images included, with retrieval-augmented answers.</p>
+            <p class="fare">LangChain · ChromaDB · Gemini</p>
+          </div>
+          <span class="stamp run">運行中<small>shipped</small></span>
+        </article>
+        <article class="ticket">
+          <figure class="snap"><img src="img/nuclei.svg" alt="Illustration of cell nuclei seen through a microscope" loading="lazy" width="480" height="300"></figure>
+          <div class="t-body">
+            <p class="t-no">No. 0008 · 工房 → 細胞</p>
+            <h3><a href="https://github.com/aditya-10012002/Nuclei-Segmentation-Using-Stardist" target="_blank" rel="noopener">Nuclei segmentation</a></h3>
+            <p>Segments cell nuclei with StarDist, then tracks how they move and corrects for drift.</p>
+            <p class="fare">Deep learning · imaging</p>
+          </div>
+          <span class="stamp run">運行中<small>shipped</small></span>
+        </article>
+        <article class="ticket">
+          <figure class="snap"><img src="img/socialbook.jpg" alt="SocialBook's sign-in page" loading="lazy" width="480" height="360"></figure>
+          <div class="t-body">
+            <p class="t-no">No. 0009 · 工房 → 友達</p>
+            <h3><a href="https://socialbook-xu7i.onrender.com/login" target="_blank" rel="noopener">SocialBook</a></h3>
+            <p>A full social network with sign-up, follows, profiles and a live timeline.</p>
+            <p class="fare">MongoDB · Express · React · Node · <a href="https://github.com/aditya-10012002/SocialBook_facebook-clone_API" target="_blank" rel="noopener">code</a></p>
+          </div>
+          <span class="stamp run">運行中<small>live</small></span>
+        </article>
+        <article class="ticket next">
+          <figure class="snap"><img src="img/robotics.svg" alt="Illustration of a small robot arm" loading="lazy" width="480" height="300"></figure>
+          <div class="t-body">
+            <p class="t-no">Next service · 工房 → ロボット</p>
+            <h3>Learning robotics in public</h3>
+            <p>Building on a real robot from day one with ROS 2, and filming the whole ride for YouTube.</p>
+            <p class="fare">ROS 2 · hardware</p>
+          </div>
+          <span class="stamp build">建設中<small>starting</small></span>
+        </article>
+      </div>
+    </div>
+  </section>
+
+  <!-- 4 · Writing -->
+  <section id="writing" class="stop">
+    <div class="col">
+      <div class="sign">
+        <p class="kana">しょさい</p>
+        <h2><span class="big" lang="ja">書斎</span><span class="rom">Writing</span></h2>
+        <div class="band"><a href="#projects">← Workshop</a><span>Station 4</span><a href="#detours">Detours →</a></div>
+      </div>
+      <div class="paper">
+        <p class="lede">I write to think, mostly about Japan, work and what a good life looks like.</p>
+        <ul class="reads">
+          <li><span>Travel</span>How a lost hotel reservation led me to my favourite place in Japan</li>
+          <li><span>Travel</span>10 things you need to know before your Japan trip</li>
+          <li><span>Life</span>What is your purpose in life?</li>
+          <li><span>Work</span>Are bullshit jobs the true crisis of the AI age?</li>
+          <li><span>Experiment</span>I posted one YouTube video every day for over 30 days</li>
+        </ul>
+        <p class="links"><a class="btn" href="https://medium.com/@adityakr1001" target="_blank" rel="noopener">Read on Medium</a><a class="btn ghost" href="https://looseleaf.adityakr1001.workers.dev" target="_blank" rel="noopener">Read on Loose Leaf</a></p>
+        <div class="pub">
+          <p class="pub-k">Research paper · IEEE Xplore, ICCCNT 2023</p>
+          <p class="pub-t">Sentiment Analysis of Tweets during Covid-19 Lockdown in India</p>
+          <p>How Indians felt during the lockdown, read from their tweets with NLP and ensemble models.</p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- 5 · Detours -->
+  <section id="detours" class="stop">
+    <div class="col">
+      <div class="sign">
+        <p class="kana">よりみち</p>
+        <h2><span class="big" lang="ja">寄り道</span><span class="rom">Detours</span></h2>
+        <div class="band"><a href="#writing">← Writing</a><span>Station 5</span><a href="#contact">Terminus →</a></div>
+      </div>
+      <div class="paper">
+        <blockquote>“For me, life always comes before work. I'm here to live fully, not just exist.”</blockquote>
+        <div class="prints">
+          <figure class="polaroid"><img src="img/kyoto.jpg" alt="Kyoto Imperial Palace walls under a wide blue sky" loading="lazy"><figcaption>Kyoto, 2024</figcaption></figure>
+          <figure class="polaroid"><img src="img/shrine.jpg" alt="A mossy torii and stone steps on a forest trail" loading="lazy"><figcaption>Utatsuyama trail</figcaption></figure>
+          <figure class="polaroid"><img src="img/kanazawa.jpg" alt="Wooden ema plaques and paper fortunes at a shrine" loading="lazy"><figcaption>Higashi Chaya, Kanazawa</figcaption></figure>
+        </div>
+        <p class="note2">From my camera. More at <a href="https://www.instagram.com/passerby_captures" target="_blank" rel="noopener">passerby_captures</a>.</p>
+        <p class="lede">Japanese stations keep an ink stamp for travellers. These are mine.</p>
+        <ul class="stamps">
+          <li><svg viewBox="0 0 48 48" aria-hidden="true"><path d="M6 14h36M10 20h28M14 14v28M34 14v28M8 9q16 6 32 0"/></svg><b>Japan</b><span>JLPT ~N4. Two trips so far, and Kanazawa is my favourite place.</span></li>
+          <li><svg viewBox="0 0 48 48" aria-hidden="true"><rect x="6" y="14" width="36" height="24" rx="3"/><circle cx="24" cy="26" r="7"/><path d="M16 14l3-5h10l3 5"/></svg><b>Photography</b><span>Stories in still frames on an Olympus OM-D E-M10 III, at <a href="https://www.instagram.com/passerby_captures" target="_blank" rel="noopener">passerby_captures</a>.</span></li>
+          <li><svg viewBox="0 0 48 48" aria-hidden="true"><circle cx="24" cy="24" r="8"/><ellipse cx="24" cy="24" rx="19" ry="6" transform="rotate(-20 24 24)"/></svg><b>Space and physics</b><span>The reason Lightbend exists.</span></li>
+          <li><svg viewBox="0 0 48 48" aria-hidden="true"><path d="M8 12h14q2 0 2 3v23q0-2-2-2H8zM40 12H26q-2 0-2 3v23q0-2 2-2h14z"/></svg><b>Webnovels</b><span>A reader of very long stories.</span></li>
+          <li><svg viewBox="0 0 48 48" aria-hidden="true"><rect x="6" y="12" width="36" height="24"/><path d="M15 12v24M24 12v24M33 12v24M12 12v14M21 12v14M30 12v14M39 12v14"/></svg><b>Piano</b><span>A happy beginner.</span></li>
+          <li><svg viewBox="0 0 48 48" aria-hidden="true"><path d="M17 17q0-8 7-8t7 7q0 5-7 8v5M24 36v2"/></svg><b>Big questions</b><span>Purpose, meaning, and whether we work to live.</span></li>
+        </ul>
+      </div>
+    </div>
+  </section>
+
+  <!-- 6 · Terminus -->
+  <section id="contact" class="stop">
+    <div class="col">
+      <div class="sign">
+        <p class="kana">しゅうてん</p>
+        <h2><span class="big" lang="ja">終点</span><span class="rom">Terminus</span></h2>
+        <div class="band"><a href="#detours">← Detours</a><span>End of the line</span><a href="#top">Ride again ↺</a></div>
+      </div>
+      <div class="paper">
+        <p class="lede">Thanks for riding. I'm always up for a conversation about AI agents, space, robotics or Japan.</p>
+        <ul class="social">
+          <li><a href="https://www.linkedin.com/in/aditya1001/" target="_blank" rel="noopener"><b>LinkedIn</b><span>in/aditya1001</span></a></li>
+          <li><a href="https://github.com/aditya-10012002" target="_blank" rel="noopener"><b>GitHub</b><span>aditya-10012002</span></a></li>
+          <li><a href="https://medium.com/@adityakr1001" target="_blank" rel="noopener"><b>Medium</b><span>@adityakr1001</span></a></li>
+          <li><a href="https://looseleaf.adityakr1001.workers.dev" target="_blank" rel="noopener"><b>Loose Leaf</b><span>my blog</span></a></li>
+          <li><a href="https://www.instagram.com/passerby_captures" target="_blank" rel="noopener"><b>Instagram</b><span>passerby_captures</span></a></li>
+          <li><a href="https://www.instagram.com/adi_1.00.1/" target="_blank" rel="noopener"><b>Instagram</b><span>adi_1.00.1</span></a></li>
+        </ul>
+      </div>
+    </div>
+  </section>
+</main>
+
+<footer class="foot">
+  <p>Aditya Line, all stations. © 2026 Aditya Kumar Sharma.</p>
+  <p>Hand-built with three.js. Every tree, train and mountain is made in code.</p>
+</footer>
+
+<script src="vendor/three.min.js"></script>
+<script src="main.js"></script>
+</body>
+</html>
