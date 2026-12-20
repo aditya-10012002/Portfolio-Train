@@ -8,3 +8,5 @@ Plain HTML, CSS and JavaScript with three.js r128 (vendored in `vendor/`, MIT li
 - `style.css`: the paper and ticket look
 - `main.js`: the 3D world, the train, the station board and the synthesised sound
 - `img/`: project screenshots, illustrated covers and photos
+
+Deployed as the Cloudflare Worker `portfolio-train`; every push to `main` redeploys it.
