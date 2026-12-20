@@ -79,15 +79,34 @@ function chime() {
     o.connect(g).connect(ctx.destination); o.start(at); o.stop(at + 1.2);
   });
 }
-sndBtn.addEventListener('click', async () => {
+// Sound is on by default. Browsers only let a page play sound after the visitor's first
+// click, tap or key press, so the audio starts then. A visitor who turns it off is remembered.
+const SKEY = 'aditya-line-sound';
+function setSnd(on) {
+  sndBtn.setAttribute('aria-pressed', on);
+  sndBtn.textContent = on ? 'Sound on' : 'Sound off';
+  try { localStorage.setItem(SKEY, on ? 'on' : 'off'); } catch (e) {}
+}
+let wantSound = true;
+try { wantSound = localStorage.getItem(SKEY) !== 'off'; } catch (e) {}
+setSnd(wantSound);
+async function startAudio() {
   try {
     if (!audio) audio = makeAudio();
-    const on = !soundOn();
-    if (on) await audio.ctx.resume(); else await audio.ctx.suspend();
-    sndBtn.setAttribute('aria-pressed', on);
-    sndBtn.textContent = on ? 'Sound on' : 'Sound off';
-    if (on) chime();
-  } catch (e) { sndBtn.textContent = 'No sound here'; sndBtn.disabled = true; }
+    if (audio.ctx.state !== 'running') await audio.ctx.resume();
+    return true;
+  } catch (e) { sndBtn.textContent = 'No sound here'; sndBtn.disabled = true; return false; }
+}
+const unlock = () => {
+  ['pointerdown', 'keydown', 'touchend'].forEach(t => removeEventListener(t, unlock, true));
+  if (soundOn()) startAudio();
+};
+['pointerdown', 'keydown', 'touchend'].forEach(t => addEventListener(t, unlock, true));
+sndBtn.addEventListener('click', async () => {
+  const on = !soundOn();
+  setSnd(on);
+  if (on) { if (await startAudio()) chime(); }
+  else if (audio) { try { await audio.ctx.suspend(); } catch (e) {} }
 });
 
 /* ---------- WebGL ---------- */
