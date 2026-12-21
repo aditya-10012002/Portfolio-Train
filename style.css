@@ -259,3 +259,5 @@ main,.foot{transition:opacity .5s,visibility .5s}
   .whint{top:68px;border-radius:12px}
 }
 @media (prefers-reduced-motion:reduce){.doors i{transition:none}}
+.wcard.photo .wimg{aspect-ratio:auto;width:auto;max-width:100%;max-height:min(46vh,440px);object-fit:contain;margin-inline:auto;transform:none}
+@media (max-width:640px){.wcard.photo .wimg{display:block;max-height:24svh}}

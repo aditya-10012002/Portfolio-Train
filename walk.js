@@ -78,7 +78,7 @@ window.AdityaWalk = function (T, opt) {
   mat('seatFrame', '#3a3330', { roughness: 0.7 }); mat('heater', '#8e8577', { roughness: 0.6, metalness: 0.3 });
   mat('door', '#b48a5e', { roughness: 0.5 }); mat('tatami', '#ffffff', { map: tatamiTex, roughness: 1 }); mat('lacquer', '#3d1b14', { roughness: 0.25 });
   mat('zabuton', '#2c4677', { roughness: 1 }); mat('cabWall', '#8db3a1'); mat('dash', '#456457'); mat('dashTop', '#2c3934', { roughness: 0.95 }); mat('black', '#1c1b1a', { roughness: 0.4 });
-  mat('frameWood', '#5a3a24', { roughness: 0.45 });
+  mat('frameWood', '#5a3a24', { roughness: 0.45 }); mat('gwall', '#2f4b45', { roughness: 0.9 }); mat('mat', '#f7f3ea', { roughness: 0.95 });
   const lampMats = [mat('lamp', '#fff3d6', { emissive: '#ffd08a', emissiveIntensity: 0.4 }), mat('lantern', '#fbe9c4', { emissive: '#ffb45a', emissiveIntensity: 0.5 })];
   M.glass = new T.MeshBasicMaterial({ map: glassTex, transparent: true, opacity: 0.07, depthWrite: false, side: T.DoubleSide });
   cars.forEach((c, i) => {
@@ -184,9 +184,11 @@ window.AdityaWalk = function (T, opt) {
     for (const s of [-1, 1]) box('cream2', 0.4, 0.04, CL + 0.04, s * (HW - 0.15), HT - 0.1, mid, 0, 0, -s * 0.6);
     // side walls: cream above with the windows cut out, wood below
     for (const s of [-1, 1]) {
-      holed('cream', -0.04, W0 - 0.06, CL + 0.04, HT + 0.04, WINS.map(d => [d - WW / 2, W0, d + WW / 2, W1]), s * HW, 0, r, Math.PI / 2);
+      const wallOnly = th === 'gallery' && s < 0;      // the gallery's left wall is all photographs, no windows
+      holed(wallOnly ? 'gwall' : 'cream', -0.04, W0 - 0.06, CL + 0.04, HT + 0.04, wallOnly ? [] : WINS.map(d => [d - WW / 2, W0, d + WW / 2, W1]), s * HW, 0, r, Math.PI / 2);
       plane('panel', CL + 0.04, W0 - 0.02, s * (HW - 0.006), (W0 - 0.02) / 2, mid, 0, Math.PI / 2, 11, 0.3);
       box('brass', 0.04, 0.03, CL, s * (HW - 0.02), W0 - 0.05, mid);
+      if (wallOnly) { rodZ('brass', 0.012, CL - 0.6, s * (HW - 0.03), 2.2, mid); continue; }
       WINS.forEach(d => {
         const zc = r - d, x = s * (HW - 0.03);
         box('silver', 0.07, 0.05, WW + 0.1, x, W1 + 0.025, zc); box('silver', 0.07, 0.05, WW + 0.1, x, W0 - 0.025, zc);
@@ -340,7 +342,7 @@ window.AdityaWalk = function (T, opt) {
   }
 
   /* ---------- the exhibits: posters on the walls and hanging from the ceiling ---------- */
-  const stops = [], tappable = [];
+  const stops = [], tappable = [], prints = [];
   function wrap(g, text, x, y, maxW, lh, maxLines) {
     const words = text.split(/\s+/); let line = '', n = 0;
     for (const wd of words) {
@@ -437,8 +439,9 @@ window.AdityaWalk = function (T, opt) {
     const r = zR(i);
     [...car.querySelectorAll('.ex')].forEach(a => {
       const slot = a.dataset.slot || 'H', stop = { el: a, i, slot };
+      if (slot === 'P') { (prints[i] = prints[i] || []).push(stop); stops.push(stop); return; }
       if (slot[0] === 'H') {
-        const z = r - (slot === 'H2' ? 12.8 : 3.4), w = 0.9, h = 0.56;
+        const z = r - (slot === 'H2' ? 12.8 : car.dataset.theme === 'gallery' ? 1.3 : 3.4), w = 0.9, h = 0.56;   // the gallery's hangs by the door, clear of the photos
         const t = poster(a, car, w, h, true), m = posterMat(t);
         const g = new T.Group(); g.position.set(0, 2.06, z);
         const front = new T.Mesh(new T.PlaneGeometry(w, h), m); front.position.z = 0.006; g.add(front);
@@ -446,7 +449,8 @@ window.AdityaWalk = function (T, opt) {
         const rail = new T.Mesh(new T.BoxGeometry(w + 0.04, 0.025, 0.025), M.brass); rail.position.y = h / 2 + 0.01; g.add(rail);
         for (const s of [-1, 1]) { const hk = new T.Mesh(new T.BoxGeometry(0.008, 0.06, 0.008), M.chrome); hk.position.set(s * 0.38, h / 2 + 0.05, 0); g.add(hk); }
         scene.add(g); front.userData.stop = back.userData.stop = stop; tappable.push(front, back);
-        Object.assign(stop, { z, side: 0, standZ: z + 1.75, yaw: 0, pitch: 0.26, mesh: g });
+        const sz = Math.min(z + 1.75, r - 0.3);
+        Object.assign(stop, { z, side: 0, standZ: sz, yaw: 0, pitch: Math.atan2(2.06 - EYE, sz - z), mesh: g });
       } else {
         const s = slot[0] === 'L' ? -1 : 1, z = r - PANS[slot[1] === '2' ? 1 : 0], w = 1.84, h = 1.06;
         const t = poster(a, car, w, h, false);
@@ -460,8 +464,46 @@ window.AdityaWalk = function (T, opt) {
       stops.push(stop);
     });
   });
+  // photographs on the gallery wall, hung salon style: tall prints alone, wide ones in pairs
+  const printMats = [];
+  prints.forEach((list, i) => {
+    if (!list) return;
+    const cols = [];
+    for (let k = 0; k < list.length; k++) {
+      const ar = +list[k].el.dataset.ar || 1;
+      if (ar > 1 && list[k + 1] && +list[k + 1].el.dataset.ar > 1) { cols.push([list[k], list[k + 1]]); k++; }
+      else cols.push([list[k]]);
+    }
+    const wOf = c => c.length > 1 || (+c[0].el.dataset.ar || 1) > 1 ? 1.0 : 0.7;
+    const u0 = 2.25, u1 = CL - 0.6, used = cols.reduce((m, c) => m + wOf(c) + 0.12, 0), gap = (u1 - u0 - used) / Math.max(1, cols.length - 1);
+    let u = u0, r = zR(i);
+    cols.forEach(c => {
+      const cw = wOf(c), zc = r - (u + (cw + 0.12) / 2);
+      c.forEach((stop, k) => {
+        const ar = +stop.el.dataset.ar || 1, w = ar > 1 ? cw : cw, h = ar > 1 ? w / ar : Math.min(1.3, w / ar);
+        const y = c.length > 1 ? (k === 0 ? 1.83 : 1.0) : 1.42;
+        const g = new T.Group(); g.position.set(-(HW - 0.035), y, zc); g.rotation.y = Math.PI / 2;
+        const fr = new T.Mesh(new T.BoxGeometry(w + 0.16, h + 0.16, 0.04), M.frameWood); g.add(fr);
+        const mt = new T.Mesh(new T.PlaneGeometry(w + 0.1, h + 0.1), M.mat); mt.position.z = 0.021; g.add(mt);
+        const pm = new T.MeshStandardMaterial({ color: '#cfc6b4', roughness: 0.8, emissive: '#000000', emissiveIntensity: 0.14 });
+        const ph = new T.Mesh(new T.PlaneGeometry(w, h), pm); ph.position.z = 0.023; g.add(ph);
+        scene.add(g); ph.userData.stop = stop; tappable.push(ph);
+        printMats.push([pm, stop.el.dataset.thumb || stop.el.dataset.img]);
+        const pitch = Math.atan2(y - EYE, 1.86);
+        Object.assign(stop, { z: zc, side: -1, x: 0.3, standZ: zc + 0.84, yaw: 1.1, pitch, mesh: g, photo: true });
+      });
+      const lampB = new T.Mesh(new T.BoxGeometry(0.1, 0.03, cw * 0.6), M.brass); lampB.position.set(-(HW - 0.08), 2.28, zc); scene.add(lampB);
+      u += cw + 0.12 + gap;
+    });
+  });
+  let printsLoaded = false;
+  function loadPrints() {                            // only when someone first walks in, so the page itself stays light
+    if (printsLoaded) return; printsLoaded = true;
+    const ld = new T.TextureLoader();
+    printMats.forEach(([m, src]) => ld.load(src, t => { t.anisotropy = 4; m.map = t; m.emissiveMap = t; m.emissive.set('#ffffff'); m.color.set('#ffffff'); m.needsUpdate = true; }));
+  }
   const cabStop = { cab: true, i: NC, z: CAB, standZ: ZMIN + 0.05, yaw: 0, pitch: 0 };
-  stops.sort((a, b) => b.standZ - a.standZ || a.side - b.side);
+  stops.sort((a, b) => b.standZ - a.standZ || a.side - b.side || b.pitch - a.pitch);
   stops.push(cabStop);
   tappable.push(doors[doors.length - 1].g.children[0]); doors[doors.length - 1].g.children[0].userData.stop = cabStop;
 
@@ -477,7 +519,7 @@ window.AdityaWalk = function (T, opt) {
   const dots = [];
   cars.forEach((c, i) => {
     const b = document.createElement('button'); b.type = 'button'; b.setAttribute('aria-label', `Car ${c.dataset.no}: ${c.dataset.name}`); b.title = `${c.dataset.no}号車 · ${c.dataset.name}`;
-    b.addEventListener('click', () => { const s = stops.find(x => x.i === i); if (s) glideTo(s); });
+    b.addEventListener('click', () => { const s = stops.find(x => x.i === i && x.slot === 'H') || stops.find(x => x.i === i); if (s) glideTo(s); });
     dotsEl.appendChild(b); dots.push(b);
   });
   { const b = document.createElement('button'); b.type = 'button'; b.className = 'cabdot'; b.setAttribute('aria-label', "The driver's cab"); b.title = "運転室 · Driver's cab";
@@ -491,8 +533,8 @@ window.AdityaWalk = function (T, opt) {
       const b = card.querySelector('[data-cab]'); if (b) b.addEventListener('click', () => opt.onCab && opt.onCab());
       return;
     }
-    const a = s.el, img = a.dataset.img;
-    card.innerHTML = (img ? `<img class="wimg" src="${img}" alt="${(a.dataset.alt || '').replace(/"/g, '&quot;')}">` : '') + a.innerHTML;
+    const a = s.el, img = a.dataset.img, alt = (a.dataset.alt || (a.querySelector('h3') || {}).textContent || '').replace(/"/g, '&quot;');
+    card.innerHTML = (img ? `<img class="wimg" src="${img}" alt="${alt}">` : '') + a.innerHTML;
   }
   function showCard(s) {
     clearTimeout(cardTimer);
@@ -500,7 +542,7 @@ window.AdityaWalk = function (T, opt) {
     shown = s;
     card.classList.remove('on');
     if (!s) { cardTimer = setTimeout(() => { if (!shown) card.innerHTML = ''; }, 400); return; }
-    cardTimer = setTimeout(() => { fillCard(s); card.classList.toggle('right', s.side === -1); card.scrollTop = 0; card.classList.add('on'); }, reduce ? 0 : 160);
+    cardTimer = setTimeout(() => { fillCard(s); card.classList.toggle('right', s.side === -1); card.classList.toggle('photo', !!s.photo); card.scrollTop = 0; card.classList.add('on'); }, reduce ? 0 : 160);
   }
   function setHint(text, ms) {
     clearTimeout(hintTimer);
@@ -537,7 +579,7 @@ window.AdityaWalk = function (T, opt) {
     for (const s of stops) {
       if (s.cab) continue;
       const dz = Math.abs(st.z - s.standZ); if (dz > maxDz) continue;
-      const sc = dz + Math.abs(angDiff(st.yaw, s.yaw)) * 0.35;
+      const sc = dz + Math.abs(angDiff(st.yaw, s.yaw)) * 0.35 + Math.abs(st.pitch - s.pitch) * 0.3;
       if (sc < bs) { bs = sc; best = s; }
     }
     return best;
@@ -624,9 +666,9 @@ window.AdityaWalk = function (T, opt) {
     else if (st.glide) {
       const d = st.z - st.glide.standZ, want = Math.sign(d) * Math.min(2.6, Math.abs(d) * 2.2 + 0.05);
       st.v += (want - st.v) * Math.min(1, dt * 5);
-      if (reduce || Math.abs(d) < 0.015) { st.z = st.glide.standZ; st.v = 0; st.glide = null; }
+      if (reduce || Math.abs(d) < 0.015) { st.z = st.glide.standZ; st.v = 0; st.glide = null; st.glanced = true; st.gz = st.z; }
     } else if (!drag.walk) st.v *= Math.exp(-dt * 3.2);
-    if (!drag.walk) { const before = st.z; st.z -= st.v * dt; if (st.glide) { const d0 = before - st.glide.standZ, d1 = st.z - st.glide.standZ; if (d0 * d1 < 0) { st.z = st.glide.standZ; st.v = 0; st.glide = null; } } }
+    if (!drag.walk) { const before = st.z; st.z -= st.v * dt; if (st.glide) { const d0 = before - st.glide.standZ, d1 = st.z - st.glide.standZ; if (d0 * d1 < 0) { st.z = st.glide.standZ; st.v = 0; st.glide = null; st.glanced = true; st.gz = st.z; } } }
     clampZ();
     // looking: keys, easing back to the way ahead while walking, and a glance at what's beside you when you stop
     if (keys.l || keys.r) { st.yawT += (keys.l - keys.r) * 1.8 * dt; st.yaw = st.yawT; st.lookT = st.t; st.aim = false; }
@@ -651,7 +693,8 @@ window.AdityaWalk = function (T, opt) {
       if (s.cab) continue;
       const dz = Math.abs(st.z - s.standZ); if (dz > 1.0) continue;
       const da = Math.abs(angDiff(st.yaw, s.yaw)); if (da > 0.62 || Math.abs(st.pitch - s.pitch) > 0.45) continue;
-      if (dz + da * 0.5 < best) { best = dz + da * 0.5; f = s; }
+      const sc = dz + da * 0.5 + Math.abs(st.pitch - s.pitch) * 0.6;
+      if (sc < best) { best = sc; f = s; }
     }
     if (f !== st.focus) { st.focus = f; showCard(f); }
     // which coach you're in
@@ -711,10 +754,10 @@ window.AdityaWalk = function (T, opt) {
       st.active = true; Object.assign(st, { z: ZMAX, x: 0, xT: 0, v: 0, yaw: 0, pitch: 0, yawT: 0, pitchT: 0, roll: 0, glide: null, aim: false, still: 0, lookT: -9, glanced: true, gz: ZMAX, cur: -1, car: -1, focus: null });
       doors.forEach(d => { d.open = d.want = 0; d.g.position.x = 0; });
       notice = ''; shown = null; card.classList.remove('on'); card.innerHTML = '';
-      ui.hidden = false; setHint(startHint, 9000);
+      ui.hidden = false; setHint(startHint, 9000); loadPrints();
     },
     leave() { st.active = false; keys.f = keys.b = keys.l = keys.r = 0; drag.on = false; notice = ''; ui.hidden = true; showCard(null); },
     get active() { return st.active; },
-    debug: () => ({ z: +st.z.toFixed(2), x: +st.x.toFixed(2), yaw: +st.yaw.toFixed(2), glide: !!st.glide, focus: st.focus ? (st.focus.cab ? 'cab' : st.focus.el.querySelector('h3').textContent) : null })
+    debug: () => ({ z: +st.z.toFixed(2), x: +st.x.toFixed(2), yaw: +st.yaw.toFixed(2), pitch: +st.pitch.toFixed(2), cur: st.cur, curName: st.cur >= 0 && stops[st.cur].el ? stops[st.cur].el.querySelector('h3').textContent : '', glide: !!st.glide, focus: st.focus ? (st.focus.cab ? 'cab' : st.focus.el.querySelector('h3').textContent) : null })
   };
 };
