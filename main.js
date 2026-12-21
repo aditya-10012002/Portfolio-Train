@@ -79,6 +79,17 @@ function chime() {
     o.connect(g).connect(ctx.destination); o.start(at); o.stop(at + 1.2);
   });
 }
+function whoosh() {                               // the rush of air going into a tunnel
+  if (!audio) return;
+  const { ctx } = audio, len = Math.floor(ctx.sampleRate * 0.9), b = ctx.createBuffer(1, len, ctx.sampleRate), d = b.getChannelData(0);
+  for (let i = 0; i < len; i++) d[i] = Math.random() * 2 - 1;
+  const n = ctx.createBufferSource(); n.buffer = b;
+  const bp = ctx.createBiquadFilter(); bp.type = 'bandpass'; bp.Q.value = 0.8;
+  const g = ctx.createGain(), t0 = ctx.currentTime;
+  bp.frequency.setValueAtTime(240, t0); bp.frequency.exponentialRampToValueAtTime(1400, t0 + 0.38); bp.frequency.exponentialRampToValueAtTime(300, t0 + 0.9);
+  g.gain.setValueAtTime(0.0001, t0); g.gain.linearRampToValueAtTime(0.26, t0 + 0.34); g.gain.exponentialRampToValueAtTime(0.0001, t0 + 0.9);
+  n.connect(bp).connect(g).connect(ctx.destination); n.start(t0); n.stop(t0 + 0.95);
+}
 // Sound is on by default. Browsers only let a page play sound after the visitor's first
 // click, tap or key press, so the audio starts then. A visitor who turns it off is remembered.
 const SKEY = 'aditya-line-sound';
@@ -350,7 +361,7 @@ if (!renderer) {
   const ST = [['出発', 'しゅっぱつ', 'Departure'], ['原点', 'げんてん', 'Origins'], ['本業', 'ほんぎょう', 'Day job'], ['工房', 'こうぼう', 'Workshop'], ['書斎', 'しょさい', 'Writing'], ['寄り道', 'よりみち', 'Detours'], ['終点', 'しゅうてん', 'Terminus']];
 
   /* --- stations: platform, canopy, sign, lanterns --- */
-  const lampMats = [];
+  const lampMats = [], signW = [];                 // signW: where each station's sign stands, for the driver's glance
   function station(i) {
     const x = i * SP, z = zf(x), a = -Math.atan(dzf(x));
     const g = new T.Group(); g.position.set(x, 0, z); g.rotation.y = a;
@@ -362,6 +373,7 @@ if (!renderer) {
     const s = ST[i];
     const sign = new T.Mesh(new T.PlaneGeometry(4.4, 1.72), new T.MeshBasicMaterial({ map: signTexture(s[0], s[1], s[2], ST[(i + N - 1) % N][2], ST[(i + 1) % N][2]) }));
     sign.position.set(len * 0.2, 2.2, -2.2); g.add(sign);
+    signW.push(sign.getWorldPosition(new T.Vector3()));
     const back = shadowy(new T.Mesh(new T.BoxGeometry(4.6, 1.9, 0.12), std('#2f3a37'))); back.position.set(len * 0.2, 2.2, -2.29); g.add(back);
     for (let k = -1; k <= 1; k += 2) { const lg = new T.Mesh(new T.BoxGeometry(0.12, 1.4, 0.12), std('#2f3a37')); lg.position.set(len * 0.2 + k * 1.9, 0.9, -2.3); g.add(lg); }
     const lm = new T.MeshStandardMaterial({ color: '#ffe2a8', emissive: '#ffb050', emissiveIntensity: 0 }); lampMats.push(lm);
@@ -588,13 +600,162 @@ if (!renderer) {
   petals.frustumCulled = false;
   scene.add(petals);
 
+  /* --- the driver's view: a cab of its own, drawn over the world from the same eye --- */
+  const cabScene = new T.Scene(), cabCam = new T.PerspectiveCamera(50, 1, 0.05, 10), cabRoot = new T.Group();
+  cabScene.add(cabRoot);
+  const cabHemi = new T.HemisphereLight(0xffffff, 0x3a3128, 0.8), cabSun = new T.DirectionalLight(0xffffff, 0.6), cabLamp = new T.PointLight('#ffcf8a', 0, 3);
+  cabSun.position.set(0.4, 1, 0.5); cabLamp.position.set(0, 0.5, -0.6);
+  cabScene.add(cabHemi, cabSun, cabLamp);
+  const headL = new T.SpotLight('#fff0c8', 0, 90, 0.4, 0.6, 1);   // the headlamp on the line ahead, at dusk and night
+  scene.add(headL, headL.target);
+  const cm = (c, o = {}) => new T.MeshStandardMaterial(Object.assign({ color: c, roughness: 0.7, metalness: 0.05 }, o));
+  const mWall = cm('#8db3a1'), mTrim = cm('#f1e8d2'), mRubber = cm('#23211f', { roughness: 0.9 }), mDashF = cm('#456457'), mDashT = cm('#2c3934', { roughness: 0.95 });
+  const mBrass = cm('#c79c46', { metalness: 0.75, roughness: 0.32 }), mBlack = cm('#1c1b1a', { roughness: 0.35 }), mChrome = cm('#d8dcdf', { metalness: 0.9, roughness: 0.22 });
+  const mRed = cm('#c8432c', { roughness: 0.6 }), mGold = cm('#e4b84c', { metalness: 0.6, roughness: 0.38 }), mNeedle = cm('#c8432c', { roughness: 0.4 });
+  const mLampC = cm('#fff3d6', { emissive: '#ffcf86', emissiveIntensity: 0 });
+  function canvasTex(w, h, draw) {
+    const c = document.createElement('canvas'); c.width = w; c.height = h;
+    const g = c.getContext('2d'); draw(g);
+    const t = new T.CanvasTexture(c); t.anisotropy = 4;
+    if (document.fonts) document.fonts.ready.then(() => { g.clearRect(0, 0, w, h); draw(g); t.needsUpdate = true; });
+    return t;
+  }
+  const dialFace = (g, label) => {
+    g.fillStyle = '#f4ecd6'; g.beginPath(); g.arc(128, 128, 127, 0, 7); g.fill();
+    g.strokeStyle = g.fillStyle = '#1c1a17'; g.textAlign = 'center'; g.textBaseline = 'middle';
+    g.font = '700 16px "Zen Kaku Gothic New", sans-serif'; g.fillText(label, 128, 210);
+  };
+  const speedTex = canvasTex(256, 256, g => {
+    dialFace(g, 'km/h  速度');
+    g.strokeStyle = '#c8432c'; g.lineWidth = 10; g.beginPath(); g.arc(128, 128, 110, (135 + 100 / 120 * 270) * Math.PI / 180, (135 + 270) * Math.PI / 180); g.stroke();
+    g.strokeStyle = '#1c1a17';
+    for (let v = 0; v <= 120; v += 5) {
+      const a = (135 + v / 120 * 270) * Math.PI / 180, big = v % 20 === 0, r0 = big ? 94 : 104;
+      g.lineWidth = big ? 5 : 2; g.beginPath(); g.moveTo(128 + Math.cos(a) * r0, 128 + Math.sin(a) * r0); g.lineTo(128 + Math.cos(a) * 117, 128 + Math.sin(a) * 117); g.stroke();
+      if (big) { g.font = '600 21px "IBM Plex Sans", sans-serif'; g.fillText(v, 128 + Math.cos(a) * 74, 128 + Math.sin(a) * 74); }
+    }
+  });
+  const clockTex = canvasTex(256, 256, g => {
+    dialFace(g, '時計');
+    for (let k = 0; k < 60; k++) {
+      const a = k / 60 * Math.PI * 2, big = k % 5 === 0, r0 = big ? 100 : 110;
+      g.lineWidth = big ? 5 : 2; g.beginPath(); g.moveTo(128 + Math.cos(a) * r0, 128 + Math.sin(a) * r0); g.lineTo(128 + Math.cos(a) * 118, 128 + Math.sin(a) * 118); g.stroke();
+    }
+    g.font = '600 22px "IBM Plex Sans", sans-serif';
+    for (let h = 1; h <= 12; h++) { const a = (h / 12 * 360 - 90) * Math.PI / 180; g.fillText(h, 128 + Math.cos(a) * 80, 128 + Math.sin(a) * 80); }
+  });
+  const plateTex = canvasTex(512, 128, g => {
+    g.fillStyle = '#c79c46'; g.fillRect(0, 0, 512, 128);
+    g.strokeStyle = '#7a5a22'; g.lineWidth = 6; g.strokeRect(8, 8, 496, 112);
+    g.fillStyle = '#3b2a10'; g.textAlign = 'center'; g.textBaseline = 'middle';
+    g.font = '900 40px "Zen Kaku Gothic New", sans-serif'; g.fillText('アディティヤ線  1001', 256, 50);
+    g.font = '700 22px "IBM Plex Sans", sans-serif'; g.fillText('ADITYA LINE · DRIVER', 256, 94);
+  });
+  const glassTex = canvasTex(256, 256, g => {
+    const gr = g.createLinearGradient(0, 256, 256, 0);
+    gr.addColorStop(0.28, 'rgba(255,255,255,0)'); gr.addColorStop(0.36, 'rgba(255,255,255,0.9)'); gr.addColorStop(0.42, 'rgba(255,255,255,0)');
+    gr.addColorStop(0.47, 'rgba(255,255,255,0)'); gr.addColorStop(0.5, 'rgba(255,255,255,0.5)'); gr.addColorStop(0.53, 'rgba(255,255,255,0)');
+    g.fillStyle = gr; g.fillRect(0, 0, 256, 256);
+  });
+  const mSpeed = cm('#ffffff', { map: speedTex, emissive: '#ffffff', emissiveMap: speedTex, emissiveIntensity: 0.1 });
+  const mClock = cm('#ffffff', { map: clockTex, emissive: '#ffffff', emissiveMap: clockTex, emissiveIntensity: 0.1 });
+  const mPlate = cm('#ffffff', { map: plateTex, metalness: 0.4, roughness: 0.4 });
+  const mGlass = new T.MeshBasicMaterial({ map: glassTex, transparent: true, opacity: 0.05, depthWrite: false });
+
+  // A point in the cab's own space (the eye at the origin) that shows at screen spot (nx, ny), d units ahead.
+  const P = (nx, ny, d) => { const v = new T.Vector3(nx, ny, 0.5).applyMatrix4(cabCam.projectionMatrixInverse); return v.multiplyScalar(-d / v.z); };
+  const cabParts = new T.Group(); cabRoot.add(cabParts);
+  const cabBits = {};
+  function rrect(s, x0, y0, x1, y1, r) {             // a rounded rectangle path, as a Shape or a hole
+    s.moveTo(x0 + r, y0); s.lineTo(x1 - r, y0); s.quadraticCurveTo(x1, y0, x1, y0 + r); s.lineTo(x1, y1 - r); s.quadraticCurveTo(x1, y1, x1 - r, y1);
+    s.lineTo(x0 + r, y1); s.quadraticCurveTo(x0, y1, x0, y1 - r); s.lineTo(x0, y0 + r); s.quadraticCurveTo(x0, y0, x0 + r, y0); return s;
+  }
+  function slab(shape, depth, z, mat) { const m = new T.Mesh(new T.ExtrudeGeometry(shape, { depth, bevelEnabled: false, curveSegments: 6 }), mat); m.position.z = z; cabParts.add(m); return m; }
+  function layoutCab() {
+    cabParts.children.slice().forEach(o => { cabParts.remove(o); o.traverse(m => { if (m.geometry) m.geometry.dispose(); }); });
+    const D = 1, hh = P(0, 1, D).y - P(0, 0, D).y;           // half the screen's height, measured 1 unit ahead
+    const dashTop = portrait ? -0.46 : -0.52, wb = dashTop + 0.07, wt = portrait ? 0.84 : 0.8;
+    const a = P(-0.965, wb, D), b = P(0.965, wt, D), r = 0.16 * hh, far = 6 * hh * Math.max(1, camera.aspect);
+    // the bulkhead with the windscreen cut out of it, the rubber seal and a cream trim round the glass
+    const wall = rrect(new T.Shape(), -far, -far, far, far, 0); wall.holes.push(rrect(new T.Path(), a.x, a.y, b.x, b.y, r));
+    slab(wall, 0.06, -D - 0.06, mWall);
+    const t = 0.03 * hh, s = 0.012 * hh;
+    const trim = rrect(new T.Shape(), a.x - t, a.y - t, b.x + t, b.y + t, r + t); trim.holes.push(rrect(new T.Path(), a.x, a.y, b.x, b.y, r));
+    slab(trim, 0.004, -D, mTrim);
+    const seal = rrect(new T.Shape(), a.x, a.y, b.x, b.y, r); seal.holes.push(rrect(new T.Path(), a.x + s, a.y + s, b.x - s, b.y - s, r - s));
+    slab(seal, 0.02, -D - 0.04, mRubber);
+    const glass = new T.Mesh(new T.ShapeGeometry(rrect(new T.Shape(), a.x, a.y, b.x, b.y, r)), mGlass); glass.position.z = -D - 0.03; cabParts.add(glass);
+    // the dashboard: a slab across the bottom, its dark top running back under the glass
+    const Df = 0.82, top = P(0, dashTop, Df).y, bot = -3 * hh;
+    const dash = new T.Mesh(new T.BoxGeometry(2 * far, top - bot, 0.36), [mDashF, mDashF, mDashT, mDashF, mDashF, mDashF]);
+    dash.position.set(0, (top + bot) / 2, -Df - 0.18); cabParts.add(dash);
+    const lip = new T.Mesh(new T.CylinderGeometry(0.011 * hh, 0.011 * hh, 2 * far, 8), mChrome); lip.rotation.z = Math.PI / 2; lip.position.set(0, top, -Df); cabParts.add(lip);
+    // the gauges: speed and a clock that keeps the visitor's own time, with a brass plate between
+    const gcx = portrait ? 0.08 : Math.min(0.72, vpx + 0.04), gy = dashTop - (dashTop + 1) * 0.44;
+    const c0 = P(gcx, gy, Df), R = Math.min(0.2 * (top - P(0, -1, Df).y), 0.16 * hh * Math.min(1, camera.aspect * 1.2));
+    const gauge = (x, mat) => {
+      const g = new T.Group(); g.position.set(x, c0.y, -Df + 0.004);
+      const face = new T.Mesh(new T.CircleGeometry(R, 40), mat); g.add(face);
+      const bez = new T.Mesh(new T.TorusGeometry(R * 1.04, R * 0.09, 8, 40), mBrass); g.add(bez);
+      const hub = new T.Mesh(new T.CircleGeometry(R * 0.09, 16), mBlack); hub.position.z = 0.003; g.add(hub);
+      cabParts.add(g); return g;
+    };
+    const hand = (g, len, w, mat, z) => { const gm = new T.BoxGeometry(len, w, 0.002); gm.translate(len * 0.4, 0, 0); const m = new T.Mesh(gm, mat); m.position.z = z; g.add(m); return m; };
+    const spd = gauge(c0.x - R * 1.35, mSpeed), clk = gauge(c0.x + R * 1.35, mClock);
+    cabBits.needle = hand(spd, R * 0.92, R * 0.05, mNeedle, 0.002);
+    cabBits.hourH = hand(clk, R * 0.55, R * 0.07, mBlack, 0.002); cabBits.minH = hand(clk, R * 0.82, R * 0.045, mBlack, 0.0025);
+    const plate = new T.Mesh(new T.PlaneGeometry(R * 3.2, R * 0.8), mPlate); plate.position.set(c0.x - R * 4.9, c0.y + R * 0.15, -Df + 0.003); cabParts.add(plate);
+    // the master controller lever on the dashboard top, leaning with the throttle
+    const lv = new T.Group(); lv.position.set(c0.x + R * 4.3, top, -Df - 0.09);
+    const base = new T.Mesh(new T.BoxGeometry(R * 1.3, R * 0.4, R * 1.1), mBlack); base.position.y = R * 0.2; lv.add(base);
+    const arm = new T.Group(); arm.position.y = R * 0.4; lv.add(arm);
+    const rod = new T.Mesh(new T.CylinderGeometry(R * 0.07, R * 0.07, R * 1.5, 10), mChrome); rod.position.y = R * 0.75; arm.add(rod);
+    const knob = new T.Mesh(new T.SphereGeometry(R * 0.26, 16, 12), mBlack); knob.position.y = R * 1.55; arm.add(knob);
+    cabParts.add(lv); cabBits.lever = arm;
+    // a wiper at rest along the bottom of the glass
+    const wp = P(Math.min(0.5, gcx - 0.1), wb + 0.035, D - 0.02), wl = 0.62 * hh;
+    const wiper = new T.Group(); wiper.position.copy(wp); wiper.rotation.z = 0.07;
+    const wArm = new T.Mesh(new T.BoxGeometry(wl, 0.012 * hh, 0.006), mBlack); wArm.position.x = wl / 2; wiper.add(wArm);
+    const blade = new T.Mesh(new T.BoxGeometry(wl * 0.8, 0.02 * hh, 0.01), mRubber); blade.position.set(wl * 0.55, 0.012 * hh, -0.004); wiper.add(blade);
+    const pivot = new T.Mesh(new T.CylinderGeometry(0.025 * hh, 0.025 * hh, 0.02, 12), mChrome); pivot.rotation.x = Math.PI / 2; wiper.add(pivot);
+    cabParts.add(wiper);
+    // a roof lamp, and an omamori charm hanging from the roof that swings with the train
+    const rl = P(Math.min(0.6, vpx), wt + (1 - wt) * 0.55, 0.9);
+    const lamp = new T.Mesh(new T.SphereGeometry(0.05 * hh, 16, 10, 0, Math.PI * 2, 0, Math.PI / 2), mLampC); lamp.rotation.x = Math.PI; lamp.position.copy(rl); cabParts.add(lamp);
+    const cp0 = P(portrait ? 0.45 : Math.min(0.86, vpx + 0.3), wt + 0.02, 0.9), sl = 0.22 * hh;
+    const charm = new T.Group(); charm.position.copy(cp0);
+    const str = new T.Mesh(new T.BoxGeometry(0.0035 * hh, sl, 0.0035 * hh), mGold); str.position.y = -sl / 2; charm.add(str);
+    const pouch = new T.Mesh(new T.BoxGeometry(0.055 * hh, 0.08 * hh, 0.014 * hh), mRed); pouch.position.y = -sl - 0.04 * hh; charm.add(pouch);
+    const knot = new T.Mesh(new T.SphereGeometry(0.012 * hh, 10, 8), mGold); knot.position.y = -sl + 0.002 * hh; charm.add(knot);
+    cabParts.add(charm); cabBits.charm = charm;
+  }
+
   /* --- resize, pointer --- */
   const anchor = new T.Vector3(), v3 = new T.Vector3(), sd = new T.Vector3(), look = new T.Vector3(), camPos = new T.Vector3(), lookS = new T.Vector3(), tg = new T.Vector3();
   let W = 0, H = 0, portrait = false;
+  let cab = false, vpx = 0, vpy = 0;                 // driver's view on?  vp: where the line ahead meets the horizon (screen, -1 … 1)
+  function computeVp() {
+    if (portrait) { vpx = 0.1; vpy = 0.36; }
+    else if (W <= 900) { vpx = 0; vpy = 0.3; }
+    else {                                           // into the open part of the screen, beside the reading column
+      const col = document.querySelector('.stop .col'), r = col ? col.getBoundingClientRect().right : W * 0.42;
+      const fx = Math.min(0.5, Math.max(-0.7, 2 * r / W - 1));
+      vpx = fx + (1 - fx) * 0.58; vpy = 0.05;
+    }
+  }
+  function applyProj() {
+    camera.fov = cab ? (portrait ? 68 : 52) : (portrait ? 55 : 40);
+    camera.updateProjectionMatrix();
+    if (!cab) return;
+    const e = camera.projectionMatrix.elements; e[8] = -vpx; e[9] = -vpy;
+    camera.projectionMatrixInverse.copy(camera.projectionMatrix).invert();
+    cabCam.projectionMatrix.copy(camera.projectionMatrix); cabCam.projectionMatrixInverse.copy(camera.projectionMatrixInverse);
+    layoutCab();
+  }
   function resize() {
     W = innerWidth; H = innerHeight; portrait = W / H < 0.9;
     renderer.setSize(W, H, false);
-    camera.aspect = W / H; camera.fov = portrait ? 55 : 40; camera.updateProjectionMatrix();
+    camera.aspect = W / H; computeVp(); applyProj();
     measure();
   }
   addEventListener('resize', resize); resize();
@@ -605,6 +766,8 @@ if (!renderer) {
   addEventListener('pointermove', e => { mouse.tx = e.clientX / W - 0.5; mouse.ty = e.clientY / H - 0.5; }, { passive: true });
 
   /* --- riding round the loop: going back to Departure from the far end goes forward --- */
+  const ACC = 42;                                   // how fast the train can pick up speed (units per second, each second)
+  let runV = 0;
   let trainS = Sx(progress()), lastS = trainS, dist = 0, prevT = performance.now(), joint = 0, wasMoving = false, still = 0, first = true;
   const dbg = location.search.includes('debug');
   let loopMode = false, lastP = progress(), pStill = 0;
@@ -614,6 +777,42 @@ if (!renderer) {
     const idx = stops.findIndex(s => '#' + s.id === a.getAttribute('href'));
     if (idx >= 0 && idx <= 1 && sToP(trainS) > N - 1.6) { loopMode = true; pStill = 0; }
   });
+
+  /* --- switching between the outside view and the driver's view, through a short tunnel --- */
+  const viewBtn = document.getElementById('viewbtn'), tunnel = document.getElementById('tunnel');
+  const fine = matchMedia('(pointer: fine)').matches;
+  const EYE = -8.5;                                  // the driver's eye, along the line from the train's marker: stopped, the platform and its sign are just ahead
+  const eye = new T.Vector3(), fLook = new T.Vector3(), fA = new T.Vector3(), fB = new T.Vector3(), cabE = new T.Euler(0, 0, 0, 'YXZ');
+  let fSnap = true, lean = 0, glance = 0, hYaw = 0, hPitch = 0, jolt = 0, joltV = 0, swZ = 0, swZv = 0, swX = 0, swXv = 0, accS = 0, prevVel = 0, needle = 0;
+  const uAt = s => (((s % L) + L) % L) / L;
+  function setCab(on) {
+    cab = on; first = true; fSnap = true;
+    train.forEach(g => { g.visible = !on; }); puffs.forEach(m => { m.visible = !on; });
+    applyProj();
+    root.classList.toggle('in-cab', on);
+    if (viewBtn) { viewBtn.setAttribute('aria-pressed', on); viewBtn.querySelector('span').textContent = on ? 'Outside view' : "Driver's view"; }
+  }
+  let switching = false;
+  function toggleView() {
+    if (switching) return;
+    const to = !cab;
+    if (viewBtn) viewBtn.classList.remove('new');
+    try { localStorage.setItem('aditya-line-cab-seen', '1'); } catch (e) {}
+    if (reduce || !tunnel) { setCab(to); return; }
+    switching = true;
+    if (soundOn()) whoosh();
+    tunnel.style.setProperty('--vx', ((vpx + 1) / 2 * 100) + '%'); tunnel.style.setProperty('--vy', ((1 - vpy) / 2 * 100) + '%');
+    tunnel.classList.add('shut');
+    setTimeout(() => { setCab(to); tunnel.classList.remove('shut'); switching = false; }, 400);
+  }
+  if (viewBtn) {
+    viewBtn.hidden = false;
+    try { if (!localStorage.getItem('aditya-line-cab-seen')) viewBtn.classList.add('new'); } catch (e) {}
+    viewBtn.addEventListener('click', toggleView);
+    addEventListener('keydown', e => {
+      if ((e.key === 'v' || e.key === 'V') && !e.metaKey && !e.ctrlKey && !e.altKey && !(e.target.closest && e.target.closest('input, textarea, select, [contenteditable]'))) toggleView();
+    });
+  }
   function placeCar(g, s) {
     const u = (((s % L) + L) % L) / L;
     curve.getPointAt(u, v3); curve.getTangentAt(u, tg);
@@ -632,6 +831,13 @@ if (!renderer) {
     if (loopMode) step = Math.max(step, Math.min(target - trainS, 6 * dt));
     const maxV = reduce ? 1e9 : 110 * dt;
     step = Math.max(-maxV, Math.min(maxV, step));
+    // pulling away: the train builds speed gently, as it slows gently on arrival
+    if (!reduce && dt > 0) {
+      const want = step / dt;
+      if (Math.sign(want) === Math.sign(runV) && Math.abs(want) <= Math.abs(runV)) runV = want;     // easing off or arriving
+      else runV += Math.max(-ACC * dt, Math.min(ACC * dt, want - runV));                           // speeding up, from a stop too
+      step = runV * dt;
+    }
     trainS += step;
     if (loopMode && trainS >= S[0] + L - 0.05) { trainS = S[0]; lastS -= L; loopMode = false; }
     const vel = (trainS - lastS) / Math.max(dt, 1e-3); lastS = trainS; dist += Math.abs(vel * dt);
@@ -643,6 +849,9 @@ if (!renderer) {
     // camera: outside the loop's front, a little above; follows the train all the way round
     mouse.x += (mouse.tx - mouse.x) * 0.05; mouse.y += (mouse.ty - mouse.y) * 0.05;
     const tp = train[0].position, tx = tp.x - 2.8 * Math.cos(train[0].rotation.y), tz = tp.z;
+    // rail joints give the train (and the driver) a small bump
+    joltV += (-jolt * 160 - joltV * 12) * dt; jolt += joltV * dt;
+    if (!cab) {
     const orbit = Math.sin(cp * 1.3) * 3, rear = smooth(18, 48, tz);          // on the line round the back
     if (portrait) { v3.set(tx - 1 + orbit, 15 + speed * 1.5 + rear * 6, tz + 34); look.set(tx + 1, -7 + rear * 5, tz - 6); }
     else { v3.set(tx - 13 + orbit + mouse.x * 4, 12.5 + speed * 1.5 - mouse.y * 2.5 + rear * 7, tz + 30 + rear * 6); look.set(tx - 9, 3, tz - 8 - rear * 10); }
@@ -651,6 +860,54 @@ if (!renderer) {
     if (first || reduce) { camPos.copy(v3); lookS.copy(look); } else { const a = 1 - Math.exp(-dt * 5); camPos.lerp(v3, a); lookS.lerp(look, a * 1.2); }
     first = false;
     camera.position.copy(camPos).add(anchor); camera.lookAt(look.copy(lookS).add(anchor));
+    } else {
+      // the driver's eye: on the line, looking ahead round the curve
+      const se = trainS + EYE;
+      curve.getPointAt(uAt(se), eye); curve.getTangentAt(uAt(se), tg);
+      const h1 = Math.atan2(tg.z, tg.x);
+      curve.getPointAt(uAt(se + 15), fA); curve.getPointAt(uAt(se + 32), fB); fA.add(fB).multiplyScalar(0.5); fA.y = 1.6;
+      curve.getTangentAt(uAt(se + 12), fB);
+      let dh = Math.atan2(fB.z, fB.x) - h1; dh = Math.atan2(Math.sin(dh), Math.cos(dh));
+      const lat = dh / 12 * vel * Math.abs(vel);                                 // how hard the curve pushes sideways
+      const acc = (vel - prevVel) / Math.max(dt, 1e-3); prevVel = vel; accS += (acc - accS) * Math.min(1, dt * 4);
+      if (!reduce) lean += (Math.max(-0.04, Math.min(0.04, lat * 0.00022)) - lean) * Math.min(1, dt * 3);
+      const bob = reduce ? 0 : Math.sin(dist * 1.9) * 0.012 * speed + jolt * 0.12;
+      eye.y = 2.45 + bob;
+      if (fSnap || reduce) fLook.copy(fA); else fLook.lerp(fA, 1 - Math.exp(-dt * 6));
+      camera.position.copy(eye); camera.lookAt(fLook);
+      // stopped at a station, the driver glances at the platform sign; with a mouse, you can look around the cab
+      const ci = Math.round(cp), atSt = Math.abs(cp - ci) < 0.05 && Math.abs(vel) < 3;
+      glance += ((atSt ? 1 : 0) - glance) * Math.min(1, dt * (atSt ? 0.9 : 2.5));
+      let gy = 0;
+      if (glance > 0.001) {
+        const sw = signW[((ci % N) + N) % N], dx = sw.x - eye.x, dz = sw.z - eye.z, fx = fLook.x - eye.x, fz = fLook.z - eye.z;
+        gy = Math.max(-0.5, Math.min(0.5, Math.atan2(fz * dx - fx * dz, fx * dx + fz * dz)));
+      }
+      const ty = glance * gy * 0.6 - (fine ? mouse.x * 0.24 : 0), tpch = -(fine ? mouse.y * 0.1 : 0) - glance * 0.03;
+      if (fSnap || reduce) { hYaw = ty; hPitch = tpch; } else { hYaw += (ty - hYaw) * Math.min(1, dt * 3); hPitch += (tpch - hPitch) * Math.min(1, dt * 3); }
+      camera.rotateZ(lean); camera.rotateY(hYaw); camera.rotateX(hPitch);
+      cabCam.quaternion.setFromEuler(cabE.set(hPitch, hYaw, 0));
+      cabRoot.position.y = reduce ? 0 : -jolt * 0.01;
+      // the headlamp lights the line ahead as the day goes
+      headL.position.set(eye.x + tg.x * 3, 1.3, eye.z + tg.z * 3);
+      curve.getPointAt(uAt(se + 34), headL.target.position);
+      // the gauges, the lever and the charm
+      const kmh = Math.min(118, Math.abs(vel) * 1.5);
+      needle += (kmh - needle) * Math.min(1, dt * 5);
+      if (cabBits.needle) {
+        cabBits.needle.rotation.z = -(135 + needle / 120 * 270) * Math.PI / 180;
+        const d = new Date(), mi = d.getMinutes() + d.getSeconds() / 60, hr = (d.getHours() % 12) + mi / 60;
+        cabBits.minH.rotation.z = -(mi / 60 * 360 - 90) * Math.PI / 180;
+        cabBits.hourH.rotation.z = -(hr / 12 * 360 - 90) * Math.PI / 180;
+        cabBits.lever.rotation.z += (-speed * 0.7 * Math.sign(vel || 1) - cabBits.lever.rotation.z) * Math.min(1, dt * 4);
+        if (!reduce) {
+          swZv += (-swZ * 22 - swZv * 1.6 + lat * 0.006 + joltV * 0.3) * dt; swZ += swZv * dt;
+          swXv += (-swX * 22 - swXv * 1.6 - accS * 0.02) * dt; swX += swXv * dt;
+        }
+        cabBits.charm.rotation.z = Math.max(-0.6, Math.min(0.6, swZ)) - lean; cabBits.charm.rotation.x = Math.max(-0.5, Math.min(0.5, swX));
+      }
+      fSnap = false;
+    }
     sky.position.copy(camera.position);
 
     // light and colour
@@ -661,7 +918,7 @@ if (!renderer) {
     const az = lerpN(cp, 'az'), el = lerpN(cp, 'el');
     sd.set(Math.sin(az) * Math.cos(el), Math.sin(el), -Math.cos(az) * Math.cos(el) * 0.6 + 0.4).normalize();
     skyU.uSun.value.copy(sd); skyU.uSunC.value.copy(sun.color);
-    sun.target.position.set(tx - 4, 0, tz - 6);
+    if (cab) sun.target.position.set(eye.x + tg.x * 22, 0, eye.z + tg.z * 22); else sun.target.position.set(tx - 4, 0, tz - 6);
     sun.position.copy(sun.target.position).addScaledVector(sd, 100);
     skyU.uStars.value = lerpN(cp, 'stars'); skyU.uTime.value = t;
     waterU.uTime.value = t; waterU.uHor.value.copy(skyU.uHor.value);
@@ -669,6 +926,13 @@ if (!renderer) {
     winMat.emissiveIntensity = 0.12 + lights * 1.1;
     lampMats.forEach(m => { m.emissiveIntensity = 0.2 + lights * 1.6; });
     towerMats.forEach(m => { m.emissiveIntensity = 0.3 + lights * 1.4; });
+    headL.intensity = cab ? 0.2 + lights * 2.4 : 0;
+    if (cab) {
+      cabHemi.color.copy(hemi.color); cabHemi.intensity = 0.55 + sun.intensity * 0.25;
+      cabSun.color.copy(sun.color); cabSun.intensity = sun.intensity * 0.5;
+      cabLamp.intensity = lights * 0.9; mLampC.emissiveIntensity = 0.1 + lights * 1.4;
+      mSpeed.emissiveIntensity = mClock.emissiveIntensity = 0.08 + lights * 0.55;
+    }
     beacon.visible = Math.sin(t * 3) > 0.2;
     bhU.uTime.value = t; bhU.uA.value = weight(cp, 3, 0.9); bh.lookAt(camera.position); bh.visible = bhU.uA.value > 0.01;
     petU.uTime.value = t; petU.uA.value = weight(cp, 5, 0.8) * 0.9;
@@ -699,15 +963,16 @@ if (!renderer) {
     });
 
     renderer.render(scene, camera);
+    if (cab) { renderer.autoClear = false; renderer.clearDepth(); renderer.render(cabScene, cabCam); renderer.autoClear = true; }
 
     // rail clacks, arrival chime (by scrolling or by the station buttons), LED board
     const j = Math.floor(trainS / 12);
-    if (j !== joint) { if (soundOn()) clack(0.4 + speed); joint = j; }
+    if (j !== joint) { if (soundOn()) clack(0.4 + speed); joint = j; joltV -= 0.9 * speed; }
     if (audio) audio.rumble.gain.value += ((soundOn() ? 0.04 + speed * 0.5 : 0) - audio.rumble.gain.value) * 0.1;
     const moving = Math.abs(vel) > 1.5;
     if (moving) { wasMoving = true; still = 0; } else if (wasMoving && (still += dt) > 0.3) { wasMoving = false; if (Math.abs(cp - Math.round(cp)) < 0.04) { if (soundOn()) chime(); if (dbg) window.__chimes = (window.__chimes || 0) + 1; } }
     updateBoard(cp, moving, vel);
-    if (dbg) window.__line = { s: trainS, L, cp, loopMode, x: train[0].position.x, z: train[0].position.z, cam: camera.position.toArray().map(v => +v.toFixed(1)), scr: train[0].position.clone().project(camera).toArray().map(v => +v.toFixed(2)) };
+    if (dbg) window.__line = { s: trainS, L, cp, loopMode, cab, x: train[0].position.x, z: train[0].position.z, cam: camera.position.toArray().map(v => +v.toFixed(1)), scr: train[0].position.clone().project(camera).toArray().map(v => +v.toFixed(2)) };
     requestAnimationFrame(frame);
   }
   requestAnimationFrame(frame);
