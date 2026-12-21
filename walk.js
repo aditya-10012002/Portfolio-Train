@@ -1,0 +1,720 @@
+/* Aditya Line: a walk through the coaches.
+   Five coaches and the driver's cab, built at human scale and drawn over the world from inside the
+   moving train, so the world only shows through the windows. main.js runs the train and the world;
+   this file builds the coaches, moves the walker and runs the walk's own controls.
+   The words in each coach live in index.html, in #coaches. The back of the train holds the oldest
+   stories and the front holds the present; the driver's cab is past the front coach. */
+window.AdityaWalk = function (T, opt) {
+  const reduce = !!opt.reduce, mobile = !!opt.mobile, canvas = opt.canvas;
+  const cars = [...document.querySelectorAll('#coaches .car')];
+  const NC = cars.length;
+  if (!NC) return null;
+  const CL = 16, GW = 1.2, HW = 1.4, HT = 2.35, EYE = 1.6, TAU = Math.PI * 2;
+  const PITCH = CL + GW, zR = i => -i * PITCH, zF = i => zR(i) - CL;
+  const WINS = [3, 8, 13], PANS = [5.5, 10.5], W0 = 0.85, W1 = 1.85, WW = 2.4;
+  const CAB = zF(NC - 1), CABL = 2.7;
+  const ZMAX = -0.8, ZMIN = CAB + 0.6;
+  const JP = '"Zen Kaku Gothic New", "Hiragino Kaku Gothic ProN", sans-serif', SANS = '"IBM Plex Sans", sans-serif', DOT = '"DotGothic16", monospace';
+
+  const scene = new T.Scene(), cam = new T.PerspectiveCamera(60, 1, 0.04, 140);
+  cam.rotation.order = 'YXZ';
+  const rand = (() => { let s = 7; return () => (s = (s * 16807) % 2147483647) / 2147483647; })();
+
+  /* ---------- textures drawn in code ---------- */
+  const texts = [];
+  function canvasTex(w, h, draw, repeat) {
+    const c = document.createElement('canvas'); c.width = w; c.height = h;
+    const g = c.getContext('2d'), t = new T.CanvasTexture(c);
+    t.anisotropy = 4;
+    if (repeat) t.wrapS = t.wrapT = T.RepeatWrapping;
+    t.redraw = () => { g.clearRect(0, 0, w, h); draw(g, w, h); t.needsUpdate = true; };
+    t.redraw();
+    return t;
+  }
+  const textTex = (w, h, draw) => { const t = canvasTex(w, h, draw); texts.push(t); return t; };
+  if (document.fonts) document.fonts.ready.then(() => texts.forEach(t => t.redraw()));
+
+  const woodTex = canvasTex(256, 512, g => {
+    const cols = ['#8d5d3a', '#976641', '#825636', '#9d6c46', '#8a5a38', '#93633e', '#7e5333', '#9a6943'];
+    for (let k = 0; k < 8; k++) {
+      g.fillStyle = cols[k]; g.fillRect(k * 32, 0, 32, 512);
+      g.strokeStyle = 'rgba(60,34,18,.16)'; g.lineWidth = 1;
+      for (let l = 0; l < 6; l++) { const x = k * 32 + 3 + l * 5 + rand() * 2; g.beginPath(); g.moveTo(x, 0); g.bezierCurveTo(x + 3, 170, x - 3, 340, x + 1, 512); g.stroke(); }
+      g.fillStyle = 'rgba(38,22,12,.55)'; g.fillRect(k * 32, 0, 1.5, 512); g.fillRect(k * 32, (k * 197) % 512, 32, 1.5);
+    }
+  }, true);
+  const linoTex = canvasTex(128, 128, g => {
+    g.fillStyle = '#7f8b7c'; g.fillRect(0, 0, 128, 128);
+    for (let k = 0; k < 700; k++) { g.fillStyle = rand() < 0.5 ? 'rgba(255,255,255,.07)' : 'rgba(0,0,0,.07)'; g.fillRect(rand() * 128, rand() * 128, 1.5, 1.5); }
+  }, true);
+  const tatamiTex = canvasTex(256, 512, g => {
+    g.fillStyle = '#c8be7c'; g.fillRect(0, 0, 256, 512);
+    for (let y = 0; y < 512; y += 3) { g.fillStyle = y % 6 ? 'rgba(120,110,50,.12)' : 'rgba(255,250,210,.12)'; g.fillRect(0, y, 256, 1.5); }
+    g.fillStyle = '#23283a'; g.fillRect(0, 0, 14, 512); g.fillRect(242, 0, 14, 512);
+    g.fillStyle = 'rgba(210,190,120,.5)'; for (let y = 6; y < 512; y += 12) { g.fillRect(4, y, 6, 2); g.fillRect(246, y, 6, 2); }
+    g.fillStyle = 'rgba(80,70,30,.35)'; g.fillRect(0, 254, 256, 3);
+  }, true);
+  const runnerTex = c => canvasTex(64, 256, g => {
+    g.fillStyle = c; g.fillRect(0, 0, 64, 256);
+    g.fillStyle = '#d9b45a'; g.fillRect(4, 0, 3, 256); g.fillRect(57, 0, 3, 256);
+    g.fillStyle = 'rgba(255,230,170,.18)'; for (let y = 16; y < 256; y += 32) { g.beginPath(); g.arc(32, y, 6, 0, TAU); g.fill(); }
+  }, true);
+  const glassTex = canvasTex(256, 128, g => {
+    const gr = g.createLinearGradient(0, 128, 256, 0);
+    gr.addColorStop(0.3, 'rgba(255,255,255,0)'); gr.addColorStop(0.37, 'rgba(255,255,255,.9)'); gr.addColorStop(0.43, 'rgba(255,255,255,0)');
+    gr.addColorStop(0.5, 'rgba(255,255,255,0)'); gr.addColorStop(0.53, 'rgba(255,255,255,.5)'); gr.addColorStop(0.56, 'rgba(255,255,255,0)');
+    g.fillStyle = gr; g.fillRect(0, 0, 256, 128);
+  });
+
+  /* ---------- materials ---------- */
+  const M = {};
+  const mat = (k, c, o = {}) => (M[k] = new T.MeshStandardMaterial(Object.assign({ color: c, roughness: 0.78, metalness: 0, side: T.DoubleSide }, o)));
+  mat('cream', '#efe5cf'); mat('cream2', '#e6d9bc'); mat('ceil', '#f5efe0', { roughness: 0.95, emissive: '#6e5e4a', emissiveIntensity: 0.45 });
+  mat('panel', '#c59a76', { map: woodTex }); mat('floor', '#c8a07c', { map: woodTex, roughness: 0.6 }); mat('lino', '#ffffff', { map: linoTex, roughness: 0.55 });
+  mat('wood', '#7b4f30', { roughness: 0.5 }); mat('woodDark', '#4a2e1e', { roughness: 0.55 }); mat('sill', '#8a5a38', { roughness: 0.45 });
+  mat('brass', '#c79c46', { metalness: 0.75, roughness: 0.32 }); mat('chrome', '#d3d7da', { metalness: 0.85, roughness: 0.25 });
+  mat('silver', '#c4c9cc', { metalness: 0.6, roughness: 0.35 }); mat('dark', '#2f2d2b', { roughness: 0.9 }); mat('rib', '#1f1e1d', { roughness: 0.95 });
+  mat('frame', '#d8cdb4'); mat('blind', '#ead9b0', { roughness: 1 }); mat('cloth', '#f8f5ec', { roughness: 1 });
+  mat('seatFrame', '#3a3330', { roughness: 0.7 }); mat('heater', '#8e8577', { roughness: 0.6, metalness: 0.3 });
+  mat('door', '#b48a5e', { roughness: 0.5 }); mat('tatami', '#ffffff', { map: tatamiTex, roughness: 1 }); mat('lacquer', '#3d1b14', { roughness: 0.25 });
+  mat('zabuton', '#2c4677', { roughness: 1 }); mat('cabWall', '#8db3a1'); mat('dash', '#456457'); mat('dashTop', '#2c3934', { roughness: 0.95 }); mat('black', '#1c1b1a', { roughness: 0.4 });
+  mat('frameWood', '#5a3a24', { roughness: 0.45 });
+  const lampMats = [mat('lamp', '#fff3d6', { emissive: '#ffd08a', emissiveIntensity: 0.4 }), mat('lantern', '#fbe9c4', { emissive: '#ffb45a', emissiveIntensity: 0.5 })];
+  M.glass = new T.MeshBasicMaterial({ map: glassTex, transparent: true, opacity: 0.07, depthWrite: false, side: T.DoubleSide });
+  cars.forEach((c, i) => {
+    mat('seat' + i, c.dataset.seat || '#3f6a57', { roughness: 1 });
+    mat('runner' + i, '#ffffff', { map: runnerTex(c.dataset.color || '#7a2a22'), roughness: 1 });
+  });
+
+  /* ---------- static geometry, merged by material so the coaches cost few draw calls ---------- */
+  const batches = new Map(), _v = new T.Vector3(), _n = new T.Vector3(), _m3 = new T.Matrix3();
+  function add(key, geo, m) {
+    let b = batches.get(key);
+    if (!b) batches.set(key, b = { p: [], n: [], uv: [], i: [], c: 0 });
+    const P = geo.attributes.position, Nn = geo.attributes.normal, U = geo.attributes.uv;
+    _m3.getNormalMatrix(m);
+    for (let k = 0; k < P.count; k++) {
+      _v.fromBufferAttribute(P, k).applyMatrix4(m); b.p.push(_v.x, _v.y, _v.z);
+      _n.fromBufferAttribute(Nn, k).applyMatrix3(_m3).normalize(); b.n.push(_n.x, _n.y, _n.z);
+      if (U) b.uv.push(U.getX(k), U.getY(k)); else b.uv.push(0, 0);
+    }
+    if (geo.index) { const I = geo.index; for (let k = 0; k < I.count; k++) b.i.push(b.c + I.getX(k)); }
+    else for (let k = 0; k < P.count; k++) b.i.push(b.c + k);
+    b.c += P.count; geo.dispose();
+  }
+  function flush() {
+    batches.forEach((b, key) => {
+      const g = new T.BufferGeometry();
+      g.setAttribute('position', new T.Float32BufferAttribute(b.p, 3));
+      g.setAttribute('normal', new T.Float32BufferAttribute(b.n, 3));
+      g.setAttribute('uv', new T.Float32BufferAttribute(b.uv, 2));
+      g.setIndex(b.i); g.computeBoundingSphere();
+      const m = new T.Mesh(g, M[key]);
+      if (key === 'glass') m.renderOrder = 5;
+      scene.add(m);
+    });
+    batches.clear();
+  }
+  const _m = new T.Matrix4(), _q = new T.Quaternion(), _e = new T.Euler(), _s = new T.Vector3(1, 1, 1), _p = new T.Vector3();
+  function put(key, geo, x, y, z, rx = 0, ry = 0, rz = 0) { _q.setFromEuler(_e.set(rx, ry, rz)); _m.compose(_p.set(x, y, z), _q, _s); add(key, geo, _m); }
+  const box = (key, w, h, d, x, y, z, rx, ry, rz) => put(key, new T.BoxGeometry(w, h, d), x, y, z, rx, ry, rz);
+  const rodZ = (key, r, len, x, y, z) => put(key, new T.CylinderGeometry(r, r, len, 8), x, y, z, Math.PI / 2);
+  const rodY = (key, r, len, x, y, z) => put(key, new T.CylinderGeometry(r, r, len, 8), x, y, z);
+  function plane(key, w, h, x, y, z, rx = 0, ry = 0, us = 0, vs = 0) {
+    const g = new T.PlaneGeometry(w, h);
+    if (us) { const U = g.attributes.uv; for (let k = 0; k < U.count; k++) U.setXY(k, U.getX(k) * us, U.getY(k) * vs); }
+    put(key, g, x, y, z, rx, ry);
+  }
+  const rectPath = (p, x0, y0, x1, y1) => { p.moveTo(x0, y0); p.lineTo(x1, y0); p.lineTo(x1, y1); p.lineTo(x0, y1); p.lineTo(x0, y0); return p; };
+  function holed(key, x0, y0, x1, y1, holes, px, py, pz, ry) {     // a wall with openings cut out of it
+    const s = rectPath(new T.Shape(), x0, y0, x1, y1);
+    holes.forEach(h => s.holes.push(rectPath(new T.Path(), h[0], h[1], h[2], h[3])));
+    put(key, new T.ShapeGeometry(s), px, py, pz, 0, ry);
+  }
+
+  /* ---------- the coaches ---------- */
+  const doors = [];
+  const doorway = [-0.46, 0, 0.46, 1.96];
+  function doorFrame(z, dz) {
+    box('frame', 0.07, 2.0, 0.07, -0.495, 1.0, z + dz); box('frame', 0.07, 2.0, 0.07, 0.495, 1.0, z + dz); box('frame', 1.06, 0.07, 0.07, 0, 1.995, z + dz);
+  }
+  function slidingDoor(z) {                          // on the coach side of the wall at z, sliding toward +x
+    const s = rectPath(new T.Shape(), -0.48, 0, 0.48, 1.97);
+    s.holes.push(rectPath(new T.Path(), -0.22, 1.06, 0.22, 1.72));
+    const g = new T.Group();
+    g.add(new T.Mesh(new T.ExtrudeGeometry(s, { depth: 0.035, bevelEnabled: false }), M.door));
+    const kick = new T.Mesh(new T.BoxGeometry(0.96, 0.18, 0.04), M.brass); kick.position.set(0, 0.09, 0.02); g.add(kick);
+    const handle = new T.Mesh(new T.BoxGeometry(0.035, 0.3, 0.05), M.brass); handle.position.set(-0.4, 1.0, 0.05); g.add(handle);
+    const gl = new T.Mesh(new T.PlaneGeometry(0.44, 0.66), M.glass); gl.position.set(0, 1.39, 0.018); g.add(gl);
+    g.position.set(0, 0, z + 0.08); scene.add(g);
+    const d = { g, z, open: 0, want: 0 }; doors.push(d); return d;
+  }
+  const signs = [];                                  // car plates and the shared LED panel
+  function plate(text, sub, x, y, z, ry, w = 0.6) {
+    const t = textTex(512, 80, g => {
+      g.fillStyle = '#fbf8f0'; g.fillRect(0, 0, 512, 80);
+      g.fillStyle = '#1f7a4a'; g.fillRect(0, 62, 512, 18);
+      g.fillStyle = '#1c1a17'; g.textBaseline = 'middle'; g.textAlign = 'center';
+      g.font = `900 34px ${JP}`; g.fillText(text, 256, 32);
+      if (sub) { g.fillStyle = '#ffffff'; g.font = `700 13px ${SANS}`; g.fillText(sub, 256, 71); }
+    });
+    const m = new T.Mesh(new T.PlaneGeometry(w, w * 80 / 512), new T.MeshBasicMaterial({ map: t }));
+    m.position.set(x, y, z); m.rotation.y = ry; scene.add(m); signs.push(m); return m;
+  }
+  let led = ['次は', ''];
+  const ledTex = textTex(512, 96, g => {
+    g.fillStyle = '#0b0b0a'; g.fillRect(0, 0, 512, 96);
+    g.textBaseline = 'middle'; g.textAlign = 'left';
+    g.font = `38px ${DOT}`; g.fillStyle = '#7fe37a'; g.fillText(led[0], 22, 50);
+    g.fillStyle = '#ff9b30'; g.fillText(led[1], 22 + g.measureText(led[0]).width + 26, 50);
+  });
+  const ledMat = new T.MeshBasicMaterial({ map: ledTex });
+  function ledPanel(z) {
+    box('black', 0.68, 0.14, 0.03, 0, 2.2, z + 0.015);
+    const m = new T.Mesh(new T.PlaneGeometry(0.62, 0.116), ledMat); m.position.set(0, 2.2, z + 0.032); scene.add(m);
+  }
+
+  function coach(i) {
+    const car = cars[i], th = car.dataset.theme, r = zR(i), f = zF(i), mid = r - CL / 2;
+    // floor, ceiling, coved corners
+    if (th === 'commute') plane('lino', 2 * HW + 0.06, CL + 0.06, 0, 0, mid, -Math.PI / 2, 0, 3, 18);
+    else plane('floor', 2 * HW + 0.06, CL + 0.06, 0, 0, mid, -Math.PI / 2, 0, 1.94, 5.5);
+    if (th === 'study' || th === 'workshop' || th === 'gallery') plane('runner' + i, 0.78, CL - 0.3, 0, 0.004, mid, -Math.PI / 2, 0, 1, 7);
+    plane('ceil', 2 * HW + 0.06, CL + 0.06, 0, HT, mid, Math.PI / 2);
+    for (const s of [-1, 1]) box('cream2', 0.4, 0.04, CL + 0.04, s * (HW - 0.15), HT - 0.1, mid, 0, 0, -s * 0.6);
+    // side walls: cream above with the windows cut out, wood below
+    for (const s of [-1, 1]) {
+      holed('cream', -0.04, W0 - 0.06, CL + 0.04, HT + 0.04, WINS.map(d => [d - WW / 2, W0, d + WW / 2, W1]), s * HW, 0, r, Math.PI / 2);
+      plane('panel', CL + 0.04, W0 - 0.02, s * (HW - 0.006), (W0 - 0.02) / 2, mid, 0, Math.PI / 2, 11, 0.3);
+      box('brass', 0.04, 0.03, CL, s * (HW - 0.02), W0 - 0.05, mid);
+      WINS.forEach(d => {
+        const zc = r - d, x = s * (HW - 0.03);
+        box('silver', 0.07, 0.05, WW + 0.1, x, W1 + 0.025, zc); box('silver', 0.07, 0.05, WW + 0.1, x, W0 - 0.025, zc);
+        box('silver', 0.07, W1 - W0 + 0.1, 0.05, x, (W0 + W1) / 2, zc + WW / 2 + 0.025); box('silver', 0.07, W1 - W0 + 0.1, 0.05, x, (W0 + W1) / 2, zc - WW / 2 - 0.025);
+        box('silver', 0.05, 0.03, WW, x, 1.3, zc); box('silver', 0.05, W1 - W0, 0.03, x, (W0 + W1) / 2, zc);
+        box('sill', 0.2, 0.035, WW + 0.16, s * (HW - 0.1), W0 - 0.017, zc);
+        rodZ('blind', 0.04, WW - 0.04, s * (HW - 0.08), W1 + 0.06, zc); box('brass', 0.02, 0.05, 0.08, s * (HW - 0.12), W1 + 0.02, zc);
+        plane('glass', WW, W1 - W0, s * (HW - 0.004), (W0 + W1) / 2, zc, 0, -s * Math.PI / 2);
+      });
+      // luggage rack above the windows
+      rodZ('chrome', 0.012, CL - 1.4, s * (HW - 0.12), 2.0, mid); rodZ('chrome', 0.012, CL - 1.4, s * (HW - 0.4), 2.03, mid);
+      for (let z = r - 0.8; z > f + 0.8; z -= 0.16) box('chrome', 0.3, 0.008, 0.01, s * (HW - 0.26), 2.015, z);
+      for (let z = r - 1; z > f + 0.9; z -= 2.2) box('chrome', 0.03, 0.18, 0.03, s * (HW - 0.4), 2.1, z);
+    }
+    // the ends: a doorway at the back (the last coach has a big rear window instead) and a door at the front
+    holed('cream', -HW - 0.04, -0.04, HW + 0.04, HT + 0.04, [i === 0 ? [-0.95, 0.95, 0.95, 1.85] : doorway], 0, 0, r, 0);
+    if (i === 0) {
+      box('silver', 1.98, 0.05, 0.06, 0, 1.875, r - 0.03); box('silver', 1.98, 0.05, 0.06, 0, 0.925, r - 0.03);
+      box('silver', 0.05, 1.0, 0.06, -0.975, 1.4, r - 0.03); box('silver', 0.05, 1.0, 0.06, 0.975, 1.4, r - 0.03);
+      plane('glass', 1.9, 0.9, 0, 1.4, r - 0.004, 0, Math.PI);
+      plate('最後尾', 'THE VERY BACK OF THE TRAIN', 0, 2.08, r - 0.02, Math.PI);
+    } else {
+      doorFrame(r, -0.035);
+      plate(`${car.dataset.no}号車  ${car.dataset.ja}`, (car.dataset.name || '').toUpperCase(), 0, 2.1, r - 0.02, Math.PI);
+    }
+    holed('cream', -HW - 0.04, -0.04, HW + 0.04, HT + 0.04, [doorway], 0, 0, f, 0);
+    doorFrame(f, 0.035);
+    slidingDoor(f);
+    ledPanel(f);
+    const nx = cars[i + 1];
+    plate(nx ? `→ ${nx.dataset.no}号車  ${nx.dataset.ja}` : '→ 運転室', nx ? (nx.dataset.name || '').toUpperCase() : "DRIVER'S CAB", 0, 2.07, f + 0.03, 0, 0.5);
+    for (const s of [-1, 1]) box('panel', 0.6, W0 - 0.02, 0.02, s * 1.03, (W0 - 0.02) / 2, f + 0.012);
+    // the gangway to the next coach (bellows), or nothing before the cab
+    if (i < NC - 1) {
+      const gm = f - GW / 2;
+      box('dark', 1.12, 0.03, GW + 0.08, 0, -0.016, gm); box('dark', 1.12, 0.04, GW + 0.08, 0, 1.99, gm);
+      for (const s of [-1, 1]) box('dark', 0.04, 2.02, GW + 0.08, s * 0.53, 1.0, gm);
+      for (let k = 0; k < 5; k++) { const z = f - 0.14 - k * 0.23; for (const s of [-1, 1]) box('rib', 0.07, 2.0, 0.05, s * 0.5, 1.0, z); box('rib', 1.04, 0.07, 0.05, 0, 1.96, z); }
+    }
+    // seats and furniture, by the coach's theme
+    if (th === 'commute') commuterCar(i); else if (th === 'gallery') galleryCar(i); else if (th === 'zashiki') zashikiCar(i); else boxSeats(i);
+    // lamps
+    if (th === 'commute') { for (let z = r - 1.2; z > f + 1; z -= 1.6) for (const s of [-1, 1]) box('lamp', 0.09, 0.035, 1.3, s * 0.56, HT - 0.02, z); }
+    else if (th === 'zashiki') { for (let z = r - 4.9; z > f + 1.2; z -= 3.3) lantern(0, z); }
+    else for (let z = r - 1.6; z > f + 1; z -= 2.6) { put('lamp', new T.SphereGeometry(0.12, 14, 8, 0, TAU, 0, Math.PI / 2), 0, HT - 0.005, z, Math.PI); put('brass', new T.CylinderGeometry(0.14, 0.14, 0.015, 16), 0, HT - 0.006, z); }
+  }
+  function boxSeats(i) {
+    const r = zR(i), key = 'seat' + i;
+    for (const d of WINS) for (const s of [-1, 1]) {
+      const zc = r - d, xc = s * 0.93;
+      for (const f of [-1, 1]) {
+        const zb = zc + f * 1.03, zs = zc + f * 0.69;
+        box('seatFrame', 0.84, 0.34, 0.48, xc, 0.19, zs);
+        box(key, 0.86, 0.13, 0.52, xc, 0.42, zs);
+        box(key, 0.86, 0.7, 0.12, xc, 0.84, zb, f * 0.12);
+        box('cloth', 0.34, 0.2, 0.014, xc - 0.2, 1.06, zb - f * 0.04, f * 0.12); box('cloth', 0.34, 0.2, 0.014, xc + 0.2, 1.06, zb - f * 0.04, f * 0.12);
+        box('seatFrame', 0.06, 0.18, 0.44, s * 0.5, 0.6, zs);
+      }
+      box('sill', 0.3, 0.03, 0.46, s * (HW - 0.17), 0.79, zc); box('brass', 0.02, 0.14, 0.02, s * (HW - 0.06), 0.72, zc);
+    }
+    for (const d of PANS) for (const s of [-1, 1]) box('heater', 0.16, 0.26, 2.2, s * (HW - 0.09), 0.13, r - d);
+  }
+  const straps = [];
+  function commuterCar(i) {
+    const r = zR(i), f = zF(i), mid = r - CL / 2, key = 'seat' + i, len = CL - 2.2;
+    for (const s of [-1, 1]) {
+      box('seatFrame', 0.44, 0.34, len, s * (HW - 0.25), 0.17, mid);
+      box(key, 0.52, 0.12, len, s * (HW - 0.27), 0.4, mid);
+      box(key, 0.1, 0.4, len, s * (HW - 0.07), 0.66, mid, 0, 0, s * 0.1);
+      for (let z = r - 1.1 - 2.3; z > f + 1.2; z -= 2.3) box('chrome', 0.04, 0.5, 0.04, s * (HW - 0.4), 0.6, z);  // seat dividers
+      rodZ('chrome', 0.014, CL - 1.6, s * 0.62, 2.2, mid);
+      for (let z = r - 1; z > f + 0.9; z -= 2) box('chrome', 0.012, 0.15, 0.012, s * 0.62, 2.28, z);
+      for (let z = r - 1.1; z > f + 1.1; z -= 0.56) straps.push([s * 0.62, z]);
+    }
+    for (const z of [r - 3.4, mid, f + 3.4]) for (const s of [-1, 1]) rodY('chrome', 0.018, 2.2, s * 0.86, 1.1, z);   // grab poles at the seat ends
+  }
+  function galleryCar(i) {
+    const r = zR(i), key = 'seat' + i;
+    for (const d of WINS) {
+      const zc = r - d;
+      for (const k of [-1, 1]) {                       // lounge chairs facing the right-hand windows
+        const z = zc + k * 0.6;
+        box('woodDark', 0.46, 0.36, 0.46, 0.86, 0.18, z);
+        box(key, 0.52, 0.12, 0.52, 0.86, 0.42, z);
+        box(key, 0.12, 0.62, 0.52, 0.56, 0.8, z, 0, 0, 0.16);
+        box('woodDark', 0.5, 0.05, 0.06, 0.82, 0.62, z + 0.27); box('woodDark', 0.5, 0.05, 0.06, 0.82, 0.62, z - 0.27);
+      }
+      box('sill', 0.3, 0.03, 0.6, HW - 0.17, 0.79, zc);
+      // on the left, a padded bench under each window to sit and look at the photos opposite
+      box('woodDark', 0.42, 0.34, 2.0, -(HW - 0.24), 0.17, zc); box(key, 0.48, 0.12, 2.0, -(HW - 0.26), 0.4, zc);
+    }
+  }
+  function lantern(x, z) {
+    rodY('black', 0.006, 0.22, x, HT - 0.11, z);
+    put('lantern', new T.CylinderGeometry(0.15, 0.15, 0.34, 14, 1, true), x, 2.05, z);
+    put('black', new T.CylinderGeometry(0.12, 0.12, 0.035, 14), x, 2.23, z); put('black', new T.CylinderGeometry(0.12, 0.12, 0.035, 14), x, 1.87, z);
+  }
+  function zashikiCar(i) {
+    const r = zR(i), f = zF(i), mid = r - CL / 2, len = CL - 1.6;
+    for (const s of [-1, 1]) {
+      box('woodDark', 0.86, 0.3, len, s * 0.98, 0.15, mid);
+      plane('tatami', 0.84, len, s * 0.98, 0.302, mid, -Math.PI / 2, 0, 1, len / 1.8);
+      box('woodDark', 0.04, 0.04, len, s * 0.56, 0.31, mid);
+      WINS.forEach(d => {
+        const zc = r - d;
+        box('lacquer', 0.6, 0.04, 0.8, s * 0.98, 0.64, zc);
+        for (const a of [-1, 1]) for (const b of [-1, 1]) box('lacquer', 0.04, 0.32, 0.04, s * 0.98 + a * 0.26, 0.47, zc + b * 0.36);
+        for (const b of [-1, 1]) box('zabuton', 0.5, 0.07, 0.5, s * 0.98, 0.335, zc + b * 0.72);
+      });
+    }
+    // a noren hangs in the doorway as you come in
+    const nt = textTex(512, 200, g => {
+      g.clearRect(0, 0, 512, 200);
+      for (let k = 0; k < 3; k++) { g.fillStyle = '#23365e'; g.fillRect(k * 172, 0, 168, 200); }
+      g.fillStyle = '#f3efe4'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.font = `900 96px ${JP}`;
+      ['寄', 'り', '道'].forEach((c, k) => g.fillText(c, k * 172 + 84, 108));
+    });
+    const noren = new T.Mesh(new T.PlaneGeometry(0.9, 0.3), new T.MeshStandardMaterial({ map: nt, transparent: true, alphaTest: 0.5, side: T.DoubleSide, roughness: 1 }));
+    noren.position.set(0, 1.81, r - 0.08); scene.add(noren);
+    rodZ('wood', 0.015, 0.02, 0, 1.96, r - 0.08); box('wood', 0.96, 0.03, 0.03, 0, 1.955, r - 0.08);
+  }
+  function cabRoom() {
+    const f = CAB, front = CAB - CABL, mid = (f + front) / 2;
+    plane('dark', 2 * HW + 0.06, CABL + 0.06, 0, 0, mid, -Math.PI / 2); plane('cabWall', 2 * HW + 0.06, CABL + 0.06, 0, HT, mid, Math.PI / 2);
+    for (const s of [-1, 1]) {
+      holed('cabWall', -0.04, -0.04, CABL + 0.04, HT + 0.04, [[0.35, 1.08, 1.85, 1.9]], s * HW, 0, f, Math.PI / 2);
+      box('cream', 0.05, 0.05, 1.56, s * (HW - 0.02), 1.08, f - 1.1); box('cream', 0.05, 0.05, 1.56, s * (HW - 0.02), 1.9, f - 1.1);
+      plane('glass', 1.5, 0.82, s * (HW - 0.004), 1.49, f - 1.1, 0, -s * Math.PI / 2);
+    }
+    holed('cabWall', -HW - 0.04, -0.04, HW + 0.04, HT + 0.04, [[-1.15, 1.04, 1.15, 1.98]], 0, 0, front, 0);
+    box('cream', 2.36, 0.05, 0.06, 0, 2.0, front + 0.03); box('cream', 2.36, 0.05, 0.06, 0, 1.02, front + 0.03);
+    plane('glass', 2.3, 0.94, 0, 1.51, front + 0.004);
+    box('dash', 2.7, 0.98, 0.7, 0, 0.49, front + 0.4); box('dashTop', 2.7, 0.05, 0.76, 0, 1.0, front + 0.4);
+    box('seatFrame', 0.5, 0.5, 0.5, -0.45, 0.25, front + 1.35); box('seat' + (NC - 1), 0.56, 0.12, 0.52, -0.45, 0.56, front + 1.35); box('seat' + (NC - 1), 0.56, 0.75, 0.12, -0.45, 1.0, front + 1.64, 0.1);
+    box('black', 0.14, 0.1, 0.14, 0.35, 1.07, front + 0.6); rodY('chrome', 0.012, 0.22, 0.35, 1.2, front + 0.6); put('black', new T.SphereGeometry(0.04, 10, 8), 0.35, 1.32, front + 0.6);
+    plate('運転室', "DRIVER'S CAB", 0, 2.1, f - 0.03, Math.PI);
+  }
+
+  cars.forEach((c, i) => coach(i));
+  cabRoom();
+  flush();
+
+  /* ---------- straps that swing as the train sways ---------- */
+  let bandI = null, ringI = null;
+  if (straps.length) {
+    const bg = new T.BoxGeometry(0.026, 0.24, 0.008); bg.translate(0, -0.12, 0);
+    const rg = new T.TorusGeometry(0.06, 0.011, 6, 18); rg.translate(0, -0.3, 0);
+    bandI = new T.InstancedMesh(bg, new T.MeshStandardMaterial({ color: '#f1ece0', roughness: 0.9 }), straps.length);
+    ringI = new T.InstancedMesh(rg, new T.MeshStandardMaterial({ color: '#e8e2d2', roughness: 0.5 }), straps.length);
+    scene.add(bandI, ringI);
+  }
+
+  /* ---------- the exhibits: posters on the walls and hanging from the ceiling ---------- */
+  const stops = [], tappable = [];
+  function wrap(g, text, x, y, maxW, lh, maxLines) {
+    const words = text.split(/\s+/); let line = '', n = 0;
+    for (const wd of words) {
+      const t = line ? line + ' ' + wd : wd;
+      if (g.measureText(t).width > maxW && line) {
+        if (n === maxLines - 1) { g.fillText(line + '…', x, y + n * lh); return n + 1; }
+        g.fillText(line, x, y + n * lh); n++; line = wd;
+      } else line = t;
+    }
+    if (line) { g.fillText(line, x, y + n * lh); n++; }
+    return n;
+  }
+  function cover(g, img, x, y, w, h) {
+    const iw = img.naturalWidth || img.width, ih = img.naturalHeight || img.height, k = Math.max(w / iw, h / ih), sw = w / k, sh = h / k;
+    g.drawImage(img, (iw - sw) / 2, (ih - sh) / 2, sw, sh, x, y, w, h);
+  }
+  function blackHole(g, x, y, w, h) {
+    g.fillStyle = '#0d0b14'; g.fillRect(x, y, w, h);
+    for (let k = 0; k < 90; k++) { g.fillStyle = `rgba(255,255,255,${0.3 + rand() * 0.6})`; g.fillRect(x + rand() * w, y + rand() * h, 1.6, 1.6); }
+    const cx = x + w / 2, cy = y + h / 2, R = Math.min(w, h) * 0.2;
+    g.save(); g.translate(cx, cy); g.scale(1, 0.28);
+    const disk = g.createRadialGradient(0, 0, R * 1.1, 0, 0, R * 2.6);
+    disk.addColorStop(0, 'rgba(255,240,200,1)'); disk.addColorStop(0.4, 'rgba(255,150,60,.9)'); disk.addColorStop(1, 'rgba(255,90,30,0)');
+    g.fillStyle = disk; g.beginPath(); g.arc(0, 0, R * 2.6, 0, TAU); g.fill(); g.restore();
+    const ring = g.createRadialGradient(cx, cy, R * 0.95, cx, cy, R * 1.5);
+    ring.addColorStop(0, 'rgba(255,235,190,1)'); ring.addColorStop(0.3, 'rgba(255,160,70,.8)'); ring.addColorStop(1, 'rgba(255,120,40,0)');
+    g.fillStyle = ring; g.beginPath(); g.arc(cx, cy, R * 1.5, 0, TAU); g.fill();
+    g.fillStyle = '#000'; g.beginPath(); g.arc(cx, cy, R, 0, TAU); g.fill();
+    g.save(); g.beginPath(); g.rect(x, cy, w, h); g.clip(); g.translate(cx, cy); g.scale(1, 0.28);
+    const front = g.createRadialGradient(0, 0, R * 1.1, 0, 0, R * 2.6);
+    front.addColorStop(0, 'rgba(255,245,215,1)'); front.addColorStop(0.45, 'rgba(255,160,70,.85)'); front.addColorStop(1, 'rgba(255,100,40,0)');
+    g.fillStyle = front; g.beginPath(); g.arc(0, 0, R * 2.6, 0, TAU); g.fill(); g.restore();
+  }
+  function drawPoster(g, W, H, a, car, img, hanging) {
+    const u = W / 1000, col = car.dataset.color || '#3f6a57';
+    const kick = (a.querySelector('.ek') || {}).textContent || '', title = (a.querySelector('h3') || {}).textContent || '', line = (a.querySelector('.es') || {}).textContent || '';
+    g.fillStyle = '#f6efdd'; g.fillRect(0, 0, W, H);
+    g.fillStyle = 'rgba(120,90,50,.05)'; for (let k = 0; k < 500; k++) g.fillRect(rand() * W, rand() * H, 2 * u, 2 * u);
+    const band = (hanging ? 84 : 70) * u;
+    g.fillStyle = col; g.fillRect(0, 0, W, band);
+    g.fillStyle = '#ffffff'; g.textBaseline = 'middle';
+    g.textAlign = 'left'; g.font = `700 ${(hanging ? 38 : 32) * u}px ${JP}`; wrap(g, kick, 30 * u, band / 2, W * 0.78, 40 * u, 1);
+    g.textAlign = 'right'; g.font = `900 ${(hanging ? 38 : 32) * u}px ${JP}`; g.fillText(`${car.dataset.no}号車`, W - 30 * u, band / 2);
+    let tx = 44 * u, tw = W - 88 * u, ty = band + 70 * u;
+    const art = a.dataset.draw, hasImg = img && img.complete && (img.naturalWidth || img.width);
+    if (hasImg || art) {
+      const ix = 36 * u, iy = band + 34 * u, iw = W * 0.47, ih = H - band - 76 * u;
+      g.fillStyle = '#fffdf7'; g.fillRect(ix - 8 * u, iy - 8 * u, iw + 16 * u, ih + 16 * u);
+      if (hasImg) cover(g, img, ix, iy, iw, ih);
+      else if (art === 'bh') blackHole(g, ix, iy, iw, ih);
+      else { g.fillStyle = col; g.fillRect(ix, iy, iw, ih); g.fillStyle = 'rgba(255,255,255,.92)'; g.textAlign = 'center'; g.font = `900 ${Math.min(iw / (a.dataset.mark || '字').length * 0.8, ih * 0.62)}px ${JP}`; g.fillText(a.dataset.mark || '', ix + iw / 2, iy + ih / 2 + 6 * u); }
+      tx = ix + iw + 46 * u; tw = W - tx - 40 * u;
+    } else if (a.dataset.mark) {
+      g.save(); g.globalAlpha = 0.09; g.fillStyle = col; g.textAlign = 'right'; g.font = `900 ${H * 0.62}px ${JP}`; g.fillText(a.dataset.mark, W - 24 * u, H * 0.58); g.restore();
+    }
+    g.textAlign = 'left'; g.textBaseline = 'alphabetic'; g.fillStyle = '#1c1a17';
+    let big = (hasImg || art ? 58 : hanging ? 74 : 70) * u;
+    g.font = `900 ${big}px ${JP}`;
+    const longest = title.split(/\s+/).reduce((m, w) => Math.max(m, g.measureText(w).width), 0);
+    if (longest > tw) { big *= tw / longest; g.font = `900 ${big}px ${JP}`; }
+    const n = wrap(g, title, tx, ty + big * 0.4, tw, big * 1.12, hanging ? 2 : 3);
+    let y = ty + big * 0.4 + n * big * 1.12 + 6 * u;
+    if (a.dataset.rows) {
+      a.dataset.rows.split(';').forEach(row => {
+        const [l, rr] = row.split('|');
+        g.fillStyle = '#c8432c'; g.font = `${30 * u}px ${DOT}`; g.fillText(l.trim(), tx, y + 30 * u);
+        g.fillStyle = '#1c1a17'; g.font = `700 ${30 * u}px ${JP}`; wrap(g, rr.trim(), tx + 190 * u, y + 30 * u, tw - 190 * u, 32 * u, 1);
+        g.fillStyle = 'rgba(28,26,23,.25)'; g.fillRect(tx, y + 46 * u, tw, 2 * u); y += 60 * u;
+      });
+    } else if (a.dataset.chips) {
+      g.font = `600 ${27 * u}px ${SANS}`; let cx = tx, cy = y + 8 * u;
+      a.dataset.chips.split(',').forEach(c => {
+        const t = c.trim(), w = g.measureText(t).width + 28 * u;
+        if (cx + w > tx + tw) { cx = tx; cy += 54 * u; }
+        g.strokeStyle = '#1c1a17'; g.lineWidth = 2.5 * u; g.fillStyle = '#fbf8f0'; g.fillRect(cx, cy, w, 42 * u); g.strokeRect(cx, cy, w, 42 * u);
+        g.fillStyle = '#1c1a17'; g.fillText(t, cx + 14 * u, cy + 30 * u); cx += w + 10 * u;
+      });
+    } else {
+      g.fillStyle = '#4a453c'; g.font = `500 ${(hanging ? 36 : 32) * u}px ${SANS}`;
+      wrap(g, line, tx, y + 34 * u, tw, (hanging ? 46 : 42) * u, hanging ? 2 : 4);
+    }
+    g.fillStyle = 'rgba(28,26,23,.5)'; g.fillRect(36 * u, H - 34 * u, W - 72 * u, 2 * u);
+    g.font = `700 ${18 * u}px ${JP}`; g.textBaseline = 'middle'; g.fillText('アディティヤ線 · ADITYA LINE', 36 * u, H - 17 * u);
+  }
+  const posterMat = t => new T.MeshStandardMaterial({ map: t, emissive: '#ffffff', emissiveMap: t, emissiveIntensity: 0.1, roughness: 0.9 });
+  function poster(a, car, w, h, hanging) {
+    const q = mobile ? 0.7 : 1, W = Math.round((hanging ? 720 : 1000) * q), H = Math.round(W * h / w);
+    let img = null;
+    const t = textTex(W, H, g => drawPoster(g, W, H, a, car, img, hanging));
+    if (a.dataset.img) { img = new Image(); img.onload = () => t.redraw(); img.src = a.dataset.img; }
+    return t;
+  }
+  cars.forEach((car, i) => {
+    const r = zR(i);
+    [...car.querySelectorAll('.ex')].forEach(a => {
+      const slot = a.dataset.slot || 'H', stop = { el: a, i, slot };
+      if (slot[0] === 'H') {
+        const z = r - (slot === 'H2' ? 12.8 : 3.4), w = 0.9, h = 0.56;
+        const t = poster(a, car, w, h, true), m = posterMat(t);
+        const g = new T.Group(); g.position.set(0, 2.06, z);
+        const front = new T.Mesh(new T.PlaneGeometry(w, h), m); front.position.z = 0.006; g.add(front);
+        const back = new T.Mesh(new T.PlaneGeometry(w, h), m); back.rotation.y = Math.PI; back.position.z = -0.006; g.add(back);
+        const rail = new T.Mesh(new T.BoxGeometry(w + 0.04, 0.025, 0.025), M.brass); rail.position.y = h / 2 + 0.01; g.add(rail);
+        for (const s of [-1, 1]) { const hk = new T.Mesh(new T.BoxGeometry(0.008, 0.06, 0.008), M.chrome); hk.position.set(s * 0.38, h / 2 + 0.05, 0); g.add(hk); }
+        scene.add(g); front.userData.stop = back.userData.stop = stop; tappable.push(front, back);
+        Object.assign(stop, { z, side: 0, standZ: z + 1.75, yaw: 0, pitch: 0.26, mesh: g });
+      } else {
+        const s = slot[0] === 'L' ? -1 : 1, z = r - PANS[slot[1] === '2' ? 1 : 0], w = 1.84, h = 1.06;
+        const t = poster(a, car, w, h, false);
+        const m = new T.Mesh(new T.PlaneGeometry(w, h), posterMat(t));
+        m.position.set(s * (HW - 0.045), 1.4, z); m.rotation.y = -s * Math.PI / 2; scene.add(m);
+        const fr = new T.Mesh(new T.BoxGeometry(0.04, h + 0.12, w + 0.12), M.frameWood); fr.position.set(s * (HW - 0.02), 1.4, z); scene.add(fr);
+        const lampB = new T.Mesh(new T.BoxGeometry(0.1, 0.03, 0.5), M.brass); lampB.position.set(s * (HW - 0.08), 2.0, z); scene.add(lampB);
+        m.userData.stop = stop; tappable.push(m);
+        Object.assign(stop, { z, side: s, x: -s * 0.3, standZ: z + 0.84, yaw: -s * 1.1, pitch: -0.1, mesh: m });
+      }
+      stops.push(stop);
+    });
+  });
+  const cabStop = { cab: true, i: NC, z: CAB, standZ: ZMIN + 0.05, yaw: 0, pitch: 0 };
+  stops.sort((a, b) => b.standZ - a.standZ || a.side - b.side);
+  stops.push(cabStop);
+  tappable.push(doors[doors.length - 1].g.children[0]); doors[doors.length - 1].g.children[0].userData.stop = cabStop;
+
+  /* ---------- light: the world's daylight through the windows, lamps at dusk ---------- */
+  const hemi = new T.HemisphereLight(0xffffff, 0xa88d6e, 0.6), amb = new T.AmbientLight(0xffffff, 0.14), sunL = new T.DirectionalLight(0xffffff, 0.35), lamp = new T.PointLight('#ffd9a0', 0.4, 9, 1.4);
+  scene.add(hemi, amb, sunL, lamp);
+  const cTmp = new T.Color(), white = new T.Color('#ffffff');
+
+  /* ---------- the walk's own screen: card, bar, hint ---------- */
+  const ui = document.getElementById('walkui'), card = document.getElementById('wcard'), hint = document.getElementById('whint');
+  const carLabel = document.getElementById('wcar'), dotsEl = document.getElementById('wdots');
+  const cabTpl = document.querySelector('#coaches .cabin');
+  const dots = [];
+  cars.forEach((c, i) => {
+    const b = document.createElement('button'); b.type = 'button'; b.setAttribute('aria-label', `Car ${c.dataset.no}: ${c.dataset.name}`); b.title = `${c.dataset.no}号車 · ${c.dataset.name}`;
+    b.addEventListener('click', () => { const s = stops.find(x => x.i === i); if (s) glideTo(s); });
+    dotsEl.appendChild(b); dots.push(b);
+  });
+  { const b = document.createElement('button'); b.type = 'button'; b.className = 'cabdot'; b.setAttribute('aria-label', "The driver's cab"); b.title = "運転室 · Driver's cab";
+    b.addEventListener('click', () => glideTo(cabStop)); dotsEl.appendChild(b); dots.push(b); }
+  document.getElementById('wnext').addEventListener('click', () => go(1));
+  document.getElementById('wprev').addEventListener('click', () => go(-1));
+  let shown = null, cardTimer = 0, notice = '', hintTimer = 0;
+  function fillCard(s) {
+    if (s.cab) {
+      card.innerHTML = cabTpl ? cabTpl.innerHTML : '';
+      const b = card.querySelector('[data-cab]'); if (b) b.addEventListener('click', () => opt.onCab && opt.onCab());
+      return;
+    }
+    const a = s.el, img = a.dataset.img;
+    card.innerHTML = (img ? `<img class="wimg" src="${img}" alt="${(a.dataset.alt || '').replace(/"/g, '&quot;')}">` : '') + a.innerHTML;
+  }
+  function showCard(s) {
+    clearTimeout(cardTimer);
+    if (s === shown) return;
+    shown = s;
+    card.classList.remove('on');
+    if (!s) { cardTimer = setTimeout(() => { if (!shown) card.innerHTML = ''; }, 400); return; }
+    cardTimer = setTimeout(() => { fillCard(s); card.classList.toggle('right', s.side === -1); card.scrollTop = 0; card.classList.add('on'); }, reduce ? 0 : 160);
+  }
+  function setHint(text, ms) {
+    clearTimeout(hintTimer);
+    hint.textContent = notice || text || '';
+    hint.classList.toggle('on', !!(notice || text));
+    if (!notice && text && ms) hintTimer = setTimeout(() => { if (!notice) hint.classList.remove('on'); }, ms);
+  }
+  const hideHint = () => { if (!notice) { clearTimeout(hintTimer); hint.classList.remove('on'); } };
+  const startHint = matchMedia('(pointer: coarse)').matches
+    ? 'Swipe up to walk forward, drag sideways to look around, or tap Next.'
+    : 'Scroll or use ↑ ↓ to walk. Drag to look around. Next › goes stop by stop.';
+
+  /* ---------- the walker ---------- */
+  const st = { active: false, z: ZMAX, x: 0, xT: 0, v: 0, yaw: 0, pitch: 0, yawT: 0, pitchT: 0, roll: 0, glide: null, aim: false, still: 0, lookT: -9, glanced: false, gz: 0, cur: -1, t: 0, step: 0, car: -1, focus: null };
+  const keys = { f: 0, b: 0, l: 0, r: 0 };
+  let swZ = 0, swZv = 0, swX = 0, swXv = 0;
+  const angDiff = (a, b) => { let d = a - b; d = Math.atan2(Math.sin(d), Math.cos(d)); return d; };
+  function glideTo(s) {
+    if (!s) return;
+    st.glide = s; st.xT = s.x || 0; st.cur = stops.indexOf(s); st.yawT = st.yaw + angDiff(s.yaw, st.yaw); st.pitchT = s.pitch; st.aim = true; st.lookT = -9;
+    hideHint();
+  }
+  function go(dir) {
+    const near = st.cur >= 0 && Math.abs(st.z - stops[st.cur].standZ) < 0.3;
+    let idx = -1;
+    if (near) idx = st.cur + dir;
+    else if (dir > 0) idx = stops.findIndex(s => s.standZ < st.z - 0.05);
+    else for (let k = stops.length - 1; k >= 0; k--) if (stops[k].standZ > st.z + 0.05) { idx = k; break; }
+    if (idx >= 0 && idx < stops.length) glideTo(stops[idx]);
+    else if (dir < 0) { st.glide = { standZ: ZMAX }; st.cur = -1; st.yawT = 0; st.pitchT = 0; }
+  }
+  function nearest(maxDz) {
+    let best = null, bs = 1e9;
+    for (const s of stops) {
+      if (s.cab) continue;
+      const dz = Math.abs(st.z - s.standZ); if (dz > maxDz) continue;
+      const sc = dz + Math.abs(angDiff(st.yaw, s.yaw)) * 0.35;
+      if (sc < bs) { bs = sc; best = s; }
+    }
+    return best;
+  }
+
+  /* --- input --- */
+  const drag = { on: false, id: -1, x: 0, y: 0, sx: 0, sy: 0, moved: false, axis: '', walk: false, vY: 0, t: 0, type: '' };
+  const clampZ = () => { if (st.z > ZMAX) { st.z = ZMAX; if (st.v < 0) st.v = 0; } if (st.z < ZMIN) { st.z = ZMIN; if (st.v > 0) st.v = 0; } };
+  canvas.addEventListener('pointerdown', e => {
+    if (!st.active || (e.pointerType === 'mouse' && e.button !== 0)) return;
+    Object.assign(drag, { on: true, id: e.pointerId, x: e.clientX, y: e.clientY, sx: e.clientX, sy: e.clientY, moved: false, axis: '', walk: false, vY: 0, t: performance.now(), type: e.pointerType });
+    try { canvas.setPointerCapture(e.pointerId); } catch (er) {}
+  });
+  canvas.addEventListener('pointermove', e => {
+    if (!drag.on || e.pointerId !== drag.id) return;
+    const dx = e.clientX - drag.x, dy = e.clientY - drag.y, now = performance.now(), dtm = Math.max(1, now - drag.t);
+    drag.x = e.clientX; drag.y = e.clientY; drag.t = now;
+    const tx = e.clientX - drag.sx, ty = e.clientY - drag.sy;
+    if (!drag.moved && Math.hypot(tx, ty) > 7) {
+      drag.moved = true;
+      drag.axis = drag.type !== 'mouse' && Math.abs(ty) > Math.abs(tx) * 1.15 ? 'walk' : 'look';
+      hideHint();
+    }
+    if (!drag.moved) return;
+    if (drag.axis === 'walk') {
+      st.glide = null; drag.walk = true;
+      const dz = dy * 0.013; st.z += dz; clampZ();
+      drag.vY = drag.vY * 0.6 + (-dz / (dtm / 1000)) * 0.4;
+    } else {
+      st.yaw += dx * 0.0042; st.pitch = Math.max(-0.6, Math.min(0.6, st.pitch + dy * 0.0034));
+      st.yawT = st.yaw; st.pitchT = st.pitch; st.aim = false; st.lookT = st.t;
+    }
+  });
+  function endDrag(e) {
+    if (!drag.on || e.pointerId !== drag.id) return;
+    drag.on = false;
+    if (!drag.moved && e.type === 'pointerup') tap(e.clientX, e.clientY);
+    if (drag.walk) { st.v = Math.max(-3, Math.min(3, drag.vY)); drag.walk = false; }
+  }
+  canvas.addEventListener('pointerup', endDrag); canvas.addEventListener('pointercancel', endDrag);
+  const ray = new T.Raycaster(), ndc = new T.Vector2();
+  function tap(cx, cy) {
+    const rc = canvas.getBoundingClientRect();
+    ndc.set((cx - rc.left) / rc.width * 2 - 1, -((cy - rc.top) / rc.height) * 2 + 1);
+    cam.updateMatrixWorld(); ray.setFromCamera(ndc, cam);
+    const hit = ray.intersectObjects(tappable, false)[0];
+    if (hit && hit.distance < 14) glideTo(hit.object.userData.stop);
+  }
+  addEventListener('wheel', e => {
+    if (!st.active) return;
+    if (e.target.closest && e.target.closest('.wcard')) return;
+    e.preventDefault();
+    const d = e.deltaY * (e.deltaMode === 1 ? 33 : e.deltaMode === 2 ? 400 : 1);
+    st.glide = null; st.v = Math.max(-3.2, Math.min(3.2, st.v + d * 0.024)); hideHint();
+  }, { passive: false });
+  const typing = e => e.target.closest && e.target.closest('input, textarea, select, [contenteditable]');
+  addEventListener('keydown', e => {
+    if (!st.active || e.metaKey || e.ctrlKey || e.altKey || typing(e)) return;
+    const k = e.key.toLowerCase(), onBtn = e.target.closest && e.target.closest('button, a');
+    let used = true;
+    if (k === 'arrowup' || k === 'w') keys.f = 1;
+    else if (k === 'arrowdown' || k === 's') keys.b = 1;
+    else if (k === 'arrowleft' || k === 'a') keys.l = 1;
+    else if (k === 'arrowright' || k === 'd') keys.r = 1;
+    else if (k === 'pagedown' || k === 'n' || (k === ' ' && !onBtn)) go(1);
+    else if (k === 'pageup' || k === 'p') go(-1);
+    else if (k === 'enter' && !onBtn && st.focus && st.focus.cab) { if (opt.onCab) opt.onCab(); }
+    else used = false;
+    if (used) { e.preventDefault(); hideHint(); }
+  });
+  addEventListener('keyup', e => {
+    const k = e.key.toLowerCase();
+    if (k === 'arrowup' || k === 'w') keys.f = 0; else if (k === 'arrowdown' || k === 's') keys.b = 0;
+    else if (k === 'arrowleft' || k === 'a') keys.l = 0; else if (k === 'arrowright' || k === 'd') keys.r = 0;
+  });
+  addEventListener('blur', () => { keys.f = keys.b = keys.l = keys.r = 0; });
+
+  /* ---------- each frame ---------- */
+  const sv = new T.Vector3();
+  function update(dt, env) {
+    st.t += dt;
+    const dir = keys.f - keys.b;
+    if (dir) { st.glide = null; st.v += (dir * 2.1 - st.v) * Math.min(1, dt * 6); }
+    else if (st.glide) {
+      const d = st.z - st.glide.standZ, want = Math.sign(d) * Math.min(2.6, Math.abs(d) * 2.2 + 0.05);
+      st.v += (want - st.v) * Math.min(1, dt * 5);
+      if (reduce || Math.abs(d) < 0.015) { st.z = st.glide.standZ; st.v = 0; st.glide = null; }
+    } else if (!drag.walk) st.v *= Math.exp(-dt * 3.2);
+    if (!drag.walk) { const before = st.z; st.z -= st.v * dt; if (st.glide) { const d0 = before - st.glide.standZ, d1 = st.z - st.glide.standZ; if (d0 * d1 < 0) { st.z = st.glide.standZ; st.v = 0; st.glide = null; } } }
+    clampZ();
+    // looking: keys, easing back to the way ahead while walking, and a glance at what's beside you when you stop
+    if (keys.l || keys.r) { st.yawT += (keys.l - keys.r) * 1.8 * dt; st.yaw = st.yawT; st.lookT = st.t; st.aim = false; }
+    const walkingNow = (Math.abs(st.v) > 0.3 || drag.walk) && !st.glide;
+    if (walkingNow) st.xT = 0;
+    st.x += (st.xT - st.x) * (reduce ? 1 : Math.min(1, dt * 2.5));
+    if (walkingNow && st.t - st.lookT > 1.2) { const k = Math.exp(-dt * 1.6); st.yawT *= k; st.pitchT *= k; st.aim = false; }
+    if (Math.abs(st.v) < 0.04 && !st.glide && !drag.on) st.still += dt; else st.still = 0;
+    if (Math.abs(st.z - st.gz) > 0.6) st.glanced = false;
+    if (st.still > 0.7 && !st.glanced && st.t - st.lookT > 2.5) {
+      const s = nearest(1.1);
+      if (s) { st.yawT = st.yaw + angDiff(s.yaw, st.yaw); st.pitchT = s.pitch; st.xT = s.x || 0; st.aim = true; }
+      st.glanced = true; st.gz = st.z;
+    }
+    if (st.yaw > Math.PI) { st.yaw -= TAU; st.yawT -= TAU; } else if (st.yaw < -Math.PI) { st.yaw += TAU; st.yawT += TAU; }
+    const a = reduce ? 1 : 1 - Math.exp(-dt * (st.aim ? 2.6 : 7));
+    st.yaw += (st.yawT - st.yaw) * a; st.pitch += (st.pitchT - st.pitch) * a;
+    // what you're looking at, shown as a card you can read
+    let f = null, best = 9;
+    if (st.z < ZMIN + 1.8 && Math.abs(angDiff(st.yaw, 0)) < 0.9) f = cabStop;
+    else for (const s of stops) {
+      if (s.cab) continue;
+      const dz = Math.abs(st.z - s.standZ); if (dz > 1.0) continue;
+      const da = Math.abs(angDiff(st.yaw, s.yaw)); if (da > 0.62 || Math.abs(st.pitch - s.pitch) > 0.45) continue;
+      if (dz + da * 0.5 < best) { best = dz + da * 0.5; f = s; }
+    }
+    if (f !== st.focus) { st.focus = f; showCard(f); }
+    // which coach you're in
+    const ci = Math.max(0, Math.min(NC, st.z < CAB ? NC : Math.floor(-st.z / PITCH)));
+    if (ci !== st.car) {
+      st.car = ci;
+      const c = cars[Math.min(ci, NC - 1)];
+      carLabel.textContent = `${c.dataset.no}号車 · ${c.dataset.name}`;
+      dots.forEach((d, k) => d.classList.toggle('on', k === ci));
+    }
+    // doors open as you come near
+    doors.forEach(d => {
+      const want = Math.abs(st.z - d.z) < 2.3 ? 1 : 0;
+      if (want && !d.want && opt.onDoor) opt.onDoor();
+      d.want = want;
+      d.open = reduce ? want : d.open + (want - d.open) * Math.min(1, dt * 4.5);
+      d.g.position.x = d.open * 0.97;
+    });
+    // the coach sways with the curves and the rail joints; straps swing
+    if (!reduce) {
+      const rT = Math.max(-0.028, Math.min(0.028, env.lat * 0.00016)) + env.jolt * 0.04;
+      st.roll += (rT - st.roll) * Math.min(1, dt * 3);
+      swZv += (-swZ * 18 - swZv * 1.4 + env.lat * 0.004 + env.joltV * 0.25) * dt; swZ += swZv * dt;
+      swXv += (-swX * 18 - swXv * 1.4 - env.acc * 0.015) * dt; swX += swXv * dt;
+    }
+    if (bandI) {
+      straps.forEach(([x, z], k) => {
+        const zr = Math.max(-0.5, Math.min(0.5, swZ * (0.9 + (k % 5) * 0.05))) - st.roll, xr = Math.max(-0.5, Math.min(0.5, swX * (0.9 + (k % 3) * 0.08)));
+        _q.setFromEuler(_e.set(xr, 0, zr)); _m.compose(_p.set(x, 2.2, z), _q, _s);
+        bandI.setMatrixAt(k, _m); ringI.setMatrixAt(k, _m);
+      });
+      bandI.instanceMatrix.needsUpdate = ringI.instanceMatrix.needsUpdate = true;
+    }
+    let bob = 0;
+    if (!reduce && Math.abs(st.v) > 0.2) { st.step += Math.abs(st.v) * dt * 0.9; bob = Math.sin(st.step * TAU) * 0.014 * Math.min(1, Math.abs(st.v) / 1.4); }
+    cam.position.set(st.x, EYE + bob + (reduce ? 0 : env.jolt * 0.004), st.z);
+    cam.rotation.set(st.pitch, st.yaw, st.roll);
+    // light from the world outside
+    cTmp.copy(env.hor).lerp(white, 0.45);
+    hemi.color.copy(cTmp); hemi.intensity = 0.42 + env.sunI * 0.22;
+    const h = env.heading, cx = Math.cos(h), cz = Math.sin(h);
+    sv.set(env.sunDir.x * -cz + env.sunDir.z * cx, Math.max(0.15, env.sunDir.y), -(env.sunDir.x * cx + env.sunDir.z * cz));
+    sunL.position.copy(sv).normalize(); sunL.color.copy(env.sunC); sunL.intensity = env.sunI * 0.32;
+    lamp.position.set(0, 2.1, st.z - 0.6); lamp.intensity = 0.15 + env.lights * 0.75;
+    lampMats.forEach(m => { m.emissiveIntensity = 0.25 + env.lights * 1.3; });
+    return { s: -9.6 - (st.z - ZMIN) * 0.14, yaw: st.yaw, pitch: st.pitch, roll: st.roll, bob };
+  }
+
+  return {
+    scene, cam,
+    offset: () => -9.6 - (st.z - ZMIN) * 0.14,
+    update,
+    setProjection(pm, pmi) { cam.projectionMatrix.copy(pm); cam.projectionMatrixInverse.copy(pmi); },
+    setLed(k, t) { if (k === led[0] && t === led[1]) return; led = [k, t]; ledTex.redraw(); },
+    notice(text) { notice = text || ''; setHint('', 0); },
+    enter() {
+      st.active = true; Object.assign(st, { z: ZMAX, x: 0, xT: 0, v: 0, yaw: 0, pitch: 0, yawT: 0, pitchT: 0, roll: 0, glide: null, aim: false, still: 0, lookT: -9, glanced: true, gz: ZMAX, cur: -1, car: -1, focus: null });
+      doors.forEach(d => { d.open = d.want = 0; d.g.position.x = 0; });
+      notice = ''; shown = null; card.classList.remove('on'); card.innerHTML = '';
+      ui.hidden = false; setHint(startHint, 9000);
+    },
+    leave() { st.active = false; keys.f = keys.b = keys.l = keys.r = 0; drag.on = false; notice = ''; ui.hidden = true; showCard(null); },
+    get active() { return st.active; },
+    debug: () => ({ z: +st.z.toFixed(2), x: +st.x.toFixed(2), yaw: +st.yaw.toFixed(2), glide: !!st.glide, focus: st.focus ? (st.focus.cab ? 'cab' : st.focus.el.querySelector('h3').textContent) : null })
+  };
+};

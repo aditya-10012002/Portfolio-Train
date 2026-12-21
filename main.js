@@ -90,6 +90,28 @@ function whoosh() {                               // the rush of air going into 
   g.gain.setValueAtTime(0.0001, t0); g.gain.linearRampToValueAtTime(0.26, t0 + 0.34); g.gain.exponentialRampToValueAtTime(0.0001, t0 + 0.9);
   n.connect(bp).connect(g).connect(ctx.destination); n.start(t0); n.stop(t0 + 0.95);
 }
+function pinpon() {                               // the two-note chime before the doors close
+  if (!audio) return;
+  const { ctx } = audio;
+  [[987.77, 0], [783.99, 0.26]].forEach(([f, t]) => {
+    const o = ctx.createOscillator(); o.type = 'triangle'; o.frequency.value = f;
+    const g = ctx.createGain(), at = ctx.currentTime + t;
+    g.gain.setValueAtTime(0, at); g.gain.linearRampToValueAtTime(0.08, at + 0.015); g.gain.exponentialRampToValueAtTime(0.0001, at + 0.8);
+    o.connect(g).connect(ctx.destination); o.start(at); o.stop(at + 0.85);
+  });
+}
+function hiss(s = 1) {                            // a door's air and a soft thud as it stops
+  if (!audio) return;
+  const { ctx } = audio, len = Math.floor(ctx.sampleRate * 0.6), b = ctx.createBuffer(1, len, ctx.sampleRate), d = b.getChannelData(0);
+  for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / len, 2);
+  const n = ctx.createBufferSource(); n.buffer = b;
+  const lp = ctx.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 2600;
+  const g = ctx.createGain(), t0 = ctx.currentTime; g.gain.value = 0.07 * s;
+  n.connect(lp).connect(g).connect(ctx.destination); n.start(t0);
+  const o = ctx.createOscillator(); o.frequency.setValueAtTime(110, t0 + 0.42); o.frequency.exponentialRampToValueAtTime(55, t0 + 0.6);
+  const og = ctx.createGain(); og.gain.setValueAtTime(0.0001, t0 + 0.42); og.gain.linearRampToValueAtTime(0.1 * s, t0 + 0.44); og.gain.exponentialRampToValueAtTime(0.0001, t0 + 0.62);
+  o.connect(og).connect(ctx.destination); o.start(t0 + 0.42); o.stop(t0 + 0.65);
+}
 // Sound is on by default. Browsers only let a page play sound after the visitor's first
 // click, tap or key press, so the audio starts then. A visitor who turns it off is remembered.
 const SKEY = 'aditya-line-sound';
@@ -734,6 +756,7 @@ if (!renderer) {
   const anchor = new T.Vector3(), v3 = new T.Vector3(), sd = new T.Vector3(), look = new T.Vector3(), camPos = new T.Vector3(), lookS = new T.Vector3(), tg = new T.Vector3();
   let W = 0, H = 0, portrait = false;
   let cab = false, vpx = 0, vpy = 0;                 // driver's view on?  vp: where the line ahead meets the horizon (screen, -1 … 1)
+  let walking = false, walk = null;                  // walking through the coaches?  walk: the coaches (walk.js)
   function computeVp() {
     if (portrait) { vpx = 0.1; vpy = 0.36; }
     else if (W <= 900) { vpx = 0; vpy = 0.3; }
@@ -744,6 +767,13 @@ if (!renderer) {
     }
   }
   function applyProj() {
+    if (walking && walk) {                           // inside the coaches: a wider eye; on phones the view sits above the card
+      camera.fov = portrait ? 74 : (W <= 900 ? 66 : 60);
+      camera.updateProjectionMatrix();
+      if (portrait) { camera.projectionMatrix.elements[9] = -0.28; camera.projectionMatrixInverse.copy(camera.projectionMatrix).invert(); }
+      walk.setProjection(camera.projectionMatrix, camera.projectionMatrixInverse);
+      return;
+    }
     camera.fov = cab ? (portrait ? 68 : 52) : (portrait ? 55 : 40);
     camera.updateProjectionMatrix();
     if (!cab) return;
@@ -810,7 +840,7 @@ if (!renderer) {
     try { if (!localStorage.getItem('aditya-line-cab-seen')) viewBtn.classList.add('new'); } catch (e) {}
     viewBtn.addEventListener('click', toggleView);
     addEventListener('keydown', e => {
-      if ((e.key === 'v' || e.key === 'V') && !e.metaKey && !e.ctrlKey && !e.altKey && !(e.target.closest && e.target.closest('input, textarea, select, [contenteditable]'))) toggleView();
+      if ((e.key === 'v' || e.key === 'V') && !walking && !e.metaKey && !e.ctrlKey && !e.altKey && !(e.target.closest && e.target.closest('input, textarea, select, [contenteditable]'))) toggleView();
     });
   }
   function placeCar(g, s) {
@@ -819,12 +849,126 @@ if (!renderer) {
     g.position.set(v3.x, 0.12, v3.z); g.rotation.y = -Math.atan2(tg.z, tg.x);
   }
 
+  /* --- walking through the coaches while the train runs on by itself --- */
+  const walkBtn = document.getElementById('walkbtn'), doorsEl = document.getElementById('doors'), toast = document.getElementById('toast');
+  const VW = 12;                                     // the train's easy pace while you walk (it slows through stations)
+  let stopAt = -1, stopTarget = null, arrivedT = 0, toastT = 0;
+  const walkEnv = { hor: new T.Color('#ffe4bf'), sunC: new T.Color('#ffffff'), sunI: 1, sunDir: new T.Vector3(0, 1, 0), lights: 0, lat: 0, jolt: 0, joltV: 0, acc: 0, heading: 0 };
+  if (window.AdityaWalk && walkBtn) {
+    try { walk = window.AdityaWalk(T, { reduce, mobile, canvas, onDoor: () => { if (soundOn()) hiss(0.6); }, onCab: walkToCab }); }
+    catch (e) { walk = null; console.warn('coach walk unavailable', e); }
+  }
+  function setWalkBtn(on, label) {
+    walkBtn.setAttribute('aria-pressed', on);
+    walkBtn.querySelector('span').textContent = label || (on ? 'Step off' : 'Walk the coaches');
+    walkBtn.classList.toggle('stopping', !!label);
+  }
+  function showToast(text) {
+    clearTimeout(toastT); toast.textContent = text; toast.hidden = false;
+    requestAnimationFrame(() => toast.classList.add('on'));
+    toastT = setTimeout(() => { toast.classList.remove('on'); toastT = setTimeout(() => { toast.hidden = true; }, 500); }, 5200);
+  }
+  // the next station the train can stop at from its speed, and where that is along the line ahead
+  function pickStop() {
+    if (stopTarget !== null) return { k: stopAt, target: stopTarget };
+    const need = Math.max(4, runV * runV / 10) + 1;
+    let k = 0, bd = 1e9;
+    for (let i = 0; i < N; i++) { let d = S[i] - trainS; while (d < need) d += L; if (d < bd) { bd = d; k = i; } }
+    return { k, target: trainS + bd };
+  }
+  function shut(then, ms = 480) {                    // the doors slide shut over the screen, then open on the new view
+    if (reduce || !doorsEl) { then(); switching = false; return; }
+    doorsEl.classList.add('shut');
+    setTimeout(() => { then(); requestAnimationFrame(() => { doorsEl.classList.remove('shut'); setTimeout(() => { switching = false; }, 460); }); }, ms);
+  }
+  function enterWalk() {
+    if (switching || walking || !walk) return;
+    switching = true;
+    walkBtn.classList.remove('new');
+    try { localStorage.setItem('aditya-line-walk-seen', '1'); } catch (e) {}
+    if (soundOn()) { pinpon(); setTimeout(() => { if (soundOn()) hiss(); }, 380); }
+    shut(() => {
+      if (cab) setCab(false);
+      walking = true; stopTarget = null; stopAt = -1; arrivedT = 0; loopMode = false;
+      const off = trainS - lastS; trainS = ((trainS % L) + L) % L; lastS = trainS - off;
+      runV = Math.min(runV, 20);
+      train.forEach(g => { g.visible = false; }); puffs.forEach(m => { m.visible = false; });
+      root.classList.add('walking'); walk.enter(); applyProj(); lastLed = '';
+      setWalkBtn(true);
+    }, 700);
+  }
+  function stepOff() {
+    if (!walking || stopTarget !== null || switching) return;
+    const p = pickStop(); stopAt = p.k; stopTarget = p.target;
+    const name = ST[stopAt][2];
+    setWalkBtn(true, 'Stopping at ' + name);
+    walk.notice(`This train stops at ${name}. You'll step off there.`);
+  }
+  // back out of the coaches: on the platform at station k, or into the driver's seat
+  function finishWalk(k, toCab) {
+    walking = false; stopTarget = null; stopAt = -1; arrivedT = 0;
+    if (trainS >= L) { trainS -= L; lastS -= L; }
+    if (toCab && k === 0 && trainS > S[0] + 0.5) { loopMode = true; pStill = 0; }
+    root.classList.remove('walking'); walk.leave();
+    train.forEach(g => { g.visible = true; }); puffs.forEach(m => { m.visible = true; });
+    measure();
+    const y = k === 0 ? 0 : k === N - 1 ? root.scrollHeight : Math.max(0, Math.round((marks[k].a + marks[k].d) / 2));
+    root.style.scrollBehavior = 'auto'; scrollTo(0, y); root.style.scrollBehavior = '';
+    lastP = progress(); pStill = 0; first = true; fSnap = true; lastLed = '';
+    setWalkBtn(false); applyProj();
+  }
+  function walkToCab() {
+    if (!walking || switching) return;
+    const { k } = pickStop();
+    switching = true;
+    if (soundOn()) whoosh();
+    tunnel.style.setProperty('--vx', '50%'); tunnel.style.setProperty('--vy', '45%');
+    const go = () => {
+      finishWalk(k, true); setCab(true);
+      showToast(`You're driving. The next stop is ${ST[k][2]}; after that, scroll to run the line.`);
+    };
+    if (reduce) { go(); switching = false; return; }
+    tunnel.classList.add('shut');
+    setTimeout(() => { go(); tunnel.classList.remove('shut'); switching = false; }, 400);
+  }
+  if (walk) {
+    walkBtn.hidden = false;
+    try { if (!localStorage.getItem('aditya-line-walk-seen')) walkBtn.classList.add('new'); } catch (e) {}
+    walkBtn.addEventListener('click', () => { if (walking) stepOff(); else enterWalk(); });
+    addEventListener('keydown', e => { if (e.key === 'Escape' && walking) stepOff(); });
+  }
+  let lastWalkLed = '';
+  function walkBoard(cp) {
+    let k, t;
+    const ci = Math.round(cp), near = Math.abs(cp - ci) < 0.1;
+    if (stopTarget !== null) { k = trainS >= stopTarget - 0.05 ? 'ただいま' : '次は'; t = names[stopAt]; }
+    else if (near) { k = runV > 3 ? '通過' : 'ただいま'; t = names[((ci % N) + N) % N]; }
+    else { k = '次は'; t = names[Math.ceil(cp) % N]; }
+    if (k + t !== lastWalkLed) { ledK.textContent = k; led.textContent = t; lastWalkLed = k + t; walk.setLed(k, t.split(' · ')[0]); }
+    routeLinks.forEach(a => a.classList.remove('on'));
+  }
+
   function frame(now) {
     const dt = Math.min(0.05, (now - prevT) / 1000); prevT = now; const t = now / 1000;
     const p = progress();
     if (Math.abs(p - lastP) > 1e-4) pStill = 0; else pStill += dt;
     lastP = p;
     if (loopMode && pStill > 1.5 && p > 1.2) loopMode = false;        // they scrolled somewhere else instead
+    if (walking) {
+      // while you walk, the train runs on by itself: easy through stations, and to a stop when you step off
+      let want;
+      if (stopTarget !== null) { const d = stopTarget - trainS; want = d > 0.03 ? Math.min(d > 150 ? 48 : VW, Math.sqrt(10 * d)) : 0; }
+      else {
+        let near = 1e9;
+        for (let i = 0; i < N; i++) { const d = ((trainS - S[i]) % L + L) % L; near = Math.min(near, d, L - d); }
+        want = 7 + (VW - 7) * smooth(8, 26, near);
+      }
+      if (reduce) runV = want;
+      else runV += Math.max(-9 * dt, Math.min((stopTarget !== null ? (stopTarget - trainS > 150 ? 10 : 6) : 4) * dt, want - runV));
+      trainS += runV * dt;
+      if (stopTarget !== null && (trainS >= stopTarget || (stopTarget - trainS < 0.03 && runV < 0.6))) { trainS = stopTarget; runV = 0; }
+      if (stopTarget === null && trainS >= L) { trainS -= L; lastS -= L; }
+    } else {
     let target = loopMode ? S[0] + L : Sx(p);
     if (!loopMode && trainS > L) trainS -= L;
     let step = (target - trainS) * (reduce ? 1 : 1 - Math.exp(-dt * 2.6));
@@ -840,6 +984,7 @@ if (!renderer) {
     }
     trainS += step;
     if (loopMode && trainS >= S[0] + L - 0.05) { trainS = S[0]; lastS -= L; loopMode = false; }
+    }
     const vel = (trainS - lastS) / Math.max(dt, 1e-3); lastS = trainS; dist += Math.abs(vel * dt);
     const speed = Math.min(1, Math.abs(vel) / 40);
     const cp = sToP(trainS);
@@ -851,7 +996,20 @@ if (!renderer) {
     const tp = train[0].position, tx = tp.x - 2.8 * Math.cos(train[0].rotation.y), tz = tp.z;
     // rail joints give the train (and the driver) a small bump
     joltV += (-jolt * 160 - joltV * 12) * dt; jolt += joltV * dt;
-    if (!cab) {
+    if (walking) {
+      // inside the coaches: the world's eye rides in the hidden train and turns with the walker's head
+      const se = trainS + walk.offset();
+      curve.getTangentAt(uAt(se), tg); curve.getTangentAt(uAt(se + 12), fB);
+      let dh = Math.atan2(fB.z, fB.x) - Math.atan2(tg.z, tg.x); dh = Math.atan2(Math.sin(dh), Math.cos(dh));
+      const acc = (vel - prevVel) / Math.max(dt, 1e-3); prevVel = vel; accS += (acc - accS) * Math.min(1, dt * 4);
+      Object.assign(walkEnv, { lat: dh / 12 * vel * Math.abs(vel), jolt, joltV, acc: accS, heading: Math.atan2(tg.z, tg.x) });
+      const w = walk.update(dt, walkEnv);
+      curve.getPointAt(uAt(trainS + w.s), eye); curve.getTangentAt(uAt(trainS + w.s), tg);
+      eye.y = 1.6 + w.bob;
+      fA.set(eye.x + tg.x, eye.y, eye.z + tg.z);
+      camera.position.copy(eye); camera.lookAt(fA);
+      camera.rotateY(w.yaw); camera.rotateX(w.pitch); camera.rotateZ(w.roll);
+    } else if (!cab) {
     const orbit = Math.sin(cp * 1.3) * 3, rear = smooth(18, 48, tz);          // on the line round the back
     if (portrait) { v3.set(tx - 1 + orbit, 15 + speed * 1.5 + rear * 6, tz + 34); look.set(tx + 1, -7 + rear * 5, tz - 6); }
     else { v3.set(tx - 13 + orbit + mouse.x * 4, 12.5 + speed * 1.5 - mouse.y * 2.5 + rear * 7, tz + 30 + rear * 6); look.set(tx - 9, 3, tz - 8 - rear * 10); }
@@ -918,7 +1076,7 @@ if (!renderer) {
     const az = lerpN(cp, 'az'), el = lerpN(cp, 'el');
     sd.set(Math.sin(az) * Math.cos(el), Math.sin(el), -Math.cos(az) * Math.cos(el) * 0.6 + 0.4).normalize();
     skyU.uSun.value.copy(sd); skyU.uSunC.value.copy(sun.color);
-    if (cab) sun.target.position.set(eye.x + tg.x * 22, 0, eye.z + tg.z * 22); else sun.target.position.set(tx - 4, 0, tz - 6);
+    if (cab || walking) sun.target.position.set(eye.x + tg.x * 22, 0, eye.z + tg.z * 22); else sun.target.position.set(tx - 4, 0, tz - 6);
     sun.position.copy(sun.target.position).addScaledVector(sd, 100);
     skyU.uStars.value = lerpN(cp, 'stars'); skyU.uTime.value = t;
     waterU.uTime.value = t; waterU.uHor.value.copy(skyU.uHor.value);
@@ -927,6 +1085,7 @@ if (!renderer) {
     lampMats.forEach(m => { m.emissiveIntensity = 0.2 + lights * 1.6; });
     towerMats.forEach(m => { m.emissiveIntensity = 0.3 + lights * 1.4; });
     headL.intensity = cab ? 0.2 + lights * 2.4 : 0;
+    if (walking) { walkEnv.hor.copy(skyU.uHor.value); walkEnv.sunC.copy(sun.color); walkEnv.sunI = sun.intensity; walkEnv.sunDir.copy(sd); walkEnv.lights = lights; }
     if (cab) {
       cabHemi.color.copy(hemi.color); cabHemi.intensity = 0.55 + sun.intensity * 0.25;
       cabSun.color.copy(sun.color); cabSun.intensity = sun.intensity * 0.5;
@@ -964,6 +1123,7 @@ if (!renderer) {
 
     renderer.render(scene, camera);
     if (cab) { renderer.autoClear = false; renderer.clearDepth(); renderer.render(cabScene, cabCam); renderer.autoClear = true; }
+    else if (walking) { renderer.autoClear = false; renderer.clearDepth(); renderer.render(walk.scene, walk.cam); renderer.autoClear = true; }
 
     // rail clacks, arrival chime (by scrolling or by the station buttons), LED board
     const j = Math.floor(trainS / 12);
@@ -971,8 +1131,13 @@ if (!renderer) {
     if (audio) audio.rumble.gain.value += ((soundOn() ? 0.04 + speed * 0.5 : 0) - audio.rumble.gain.value) * 0.1;
     const moving = Math.abs(vel) > 1.5;
     if (moving) { wasMoving = true; still = 0; } else if (wasMoving && (still += dt) > 0.3) { wasMoving = false; if (Math.abs(cp - Math.round(cp)) < 0.04) { if (soundOn()) chime(); if (dbg) window.__chimes = (window.__chimes || 0) + 1; } }
-    updateBoard(cp, moving, vel);
-    if (dbg) window.__line = { s: trainS, L, cp, loopMode, cab, x: train[0].position.x, z: train[0].position.z, cam: camera.position.toArray().map(v => +v.toFixed(1)), scr: train[0].position.clone().project(camera).toArray().map(v => +v.toFixed(2)) };
+    if (walking) {
+      walkBoard(cp);
+      // arrived where you're stepping off: the chime, a moment, then the doors
+      if (stopTarget !== null && trainS === stopTarget) { arrivedT += dt; if (arrivedT > 1.2 && !switching) { switching = true; const k = stopAt; if (soundOn()) hiss(); shut(() => finishWalk(k, false), 520); } }
+      else arrivedT = 0;
+    } else updateBoard(cp, moving, vel);
+    if (dbg) window.__line = { s: trainS, L, cp, loopMode, cab, walking, stopAt, walk: walk && walking ? walk.debug() : null, x: train[0].position.x, z: train[0].position.z, cam: camera.position.toArray().map(v => +v.toFixed(1)), scr: train[0].position.clone().project(camera).toArray().map(v => +v.toFixed(2)) };
     requestAnimationFrame(frame);
   }
   requestAnimationFrame(frame);

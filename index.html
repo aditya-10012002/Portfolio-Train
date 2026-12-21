@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Aditya Kumar Sharma</title>
-<meta name="claude:search" content="A personal portfolio website built with three.js, where a cream and red retro train runs through a small 3D world as the visitor scrolls: a town, a campus, a city, project billboards under a black hole, a lighthouse by the sea and Mount Fuji with sakura. Retro station signs, paper tickets with screenshots, a timetable, photos and station ink stamps tell the owner's work, projects, writing and hobbies. Similar to an interactive developer portfolio or personal homepage with a Showa retro look.">
+<meta name="claude:search" content="A personal portfolio website built with three.js, where a cream and red retro train runs through a small 3D world as the visitor scrolls: a town, a campus, a city, project billboards under a black hole, a lighthouse by the sea and Mount Fuji with sakura. Retro station signs, paper tickets with screenshots, a timetable, photos and station ink stamps tell the owner's work, projects, writing and hobbies. Visitors can also ride in the driver's cab, or walk through five themed coaches while the train runs on, reading posters about the owner's life, and step into the cab at the front. Similar to an interactive developer portfolio or personal homepage with a Showa retro look.">
 <meta name="description" content="Aditya Kumar Sharma is a software engineer in Hyderabad who builds agentic AI, black hole simulators and tools for exam applicants, writes, photographs Japan and is learning Japanese.">
 <meta name="theme-color" content="#f2e8d5">
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -15,6 +15,17 @@
 <body>
 <canvas id="view" aria-hidden="true"></canvas>
 <div class="tunnel" id="tunnel" aria-hidden="true"></div>
+<div class="doors" id="doors" aria-hidden="true"><i></i><i></i></div>
+<div class="walkui" id="walkui" hidden>
+  <p class="whint" id="whint" role="status"></p>
+  <article class="wcard" id="wcard" aria-live="polite"></article>
+  <nav class="wbar" aria-label="Coaches">
+    <button type="button" class="wstep" id="wprev" aria-label="Back to the previous stop">‹ Back</button>
+    <div class="wmid"><span class="wcar" id="wcar"></span><span class="wdots" id="wdots"></span></div>
+    <button type="button" class="wstep" id="wnext" aria-label="On to the next stop">Next ›</button>
+  </nav>
+</div>
+<p class="toast" id="toast" role="status" hidden></p>
 
 <header class="cab">
   <div class="led" role="status" aria-live="polite">
@@ -30,6 +41,7 @@
     <a href="#detours" data-i="5"><i></i><span>Detours</span></a>
     <a href="#contact" data-i="6"><i></i><span>Terminus</span></a>
   </nav>
+  <button class="viewbtn walkbtn" id="walkbtn" type="button" aria-pressed="false" title="Walk through the coaches while the train runs on" hidden><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><circle cx="13" cy="4.2" r="2" fill="currentColor"/><path d="M12.6 7.6 10.8 13l2.6 2.4.9 5.2M10.8 13l-1.6 3.2-2.7 4.3M11.9 9.2 8.4 10.6 7.4 13.4M12.2 8.8l2.4 2.6 3 .6" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg><span>Walk the coaches</span></button>
   <button class="viewbtn" id="viewbtn" type="button" aria-pressed="false" title="Switch between the outside view and the driver's view (V)" hidden><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M4 5.5h16l-1.6 8H5.6z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><path d="M11 13.5 10 19M13 13.5l1 5.5M9 17h6" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg><span>Driver's view</span></button>
   <button class="snd" id="snd" type="button" aria-pressed="true">Sound on</button>
 </header>
@@ -299,7 +311,192 @@
   <p>Hand-built with three.js. Every tree, train and mountain is made in code.</p>
 </footer>
 
+<!-- Inside the train. With "Walk the coaches" the train runs on while you walk from the back (the oldest stories)
+     to the front (now), and on into the driver's cab. Each .ex is a poster in a coach and the card you read beside it.
+     data-slot: H and H2 hang from the ceiling, L1 L2 R1 R2 hang on the left and right walls. -->
+<div id="coaches" hidden>
+  <section class="car" data-no="5" data-ja="原点" data-name="Roots" data-theme="study" data-color="#3f6a57" data-seat="#3d6b55">
+    <article class="ex" data-slot="H" data-mark="原点">
+      <p class="ek">5号車 · the back of the train</p>
+      <h3>Where it started</h3>
+      <p class="es">The oldest stories ride at the back. Walk forward and the years go by.</p>
+      <div class="eb"><p>This train runs from the past at the back to the present at the front. The driver's cab is past the front coach, and you're welcome in it.</p></div>
+    </article>
+    <article class="ex" data-slot="L1" data-mark="工学" data-draw="mark">
+      <p class="ek">Campus · 2019 to 2023</p>
+      <h3>NIT Warangal</h3>
+      <p class="es">B.Tech in Computer Science and Engineering.</p>
+      <div class="eb"><p>Where I got hooked on two things: building for the web, and teaching machines to learn from data.</p></div>
+    </article>
+    <article class="ex" data-slot="R1" data-mark="論文">
+      <p class="ek">First paper · IEEE Xplore</p>
+      <h3>Reading a lockdown in tweets</h3>
+      <p class="es">Sentiment analysis of tweets during the Covid-19 lockdown in India.</p>
+      <div class="eb"><p>Published at ICCCNT 2023. It reads how people in India felt during the lockdown from what they tweeted, with NLP and ensemble models.</p></div>
+    </article>
+    <article class="ex" data-slot="L2" data-mark="夏">
+      <p class="ek">Summer 2022 · intern</p>
+      <h3>A first summer at Wells Fargo</h3>
+      <p class="es">A React chat app, and NLP models taken from training to deployment.</p>
+      <div class="eb"><p>That internship turned into a full-time job, and I joined in July 2023.</p></div>
+    </article>
+  </section>
+  <section class="car" data-no="4" data-ja="本業" data-name="Day job" data-theme="commute" data-color="#2b4f8e" data-seat="#2f5592">
+    <article class="ex" data-slot="H" data-mark="本業">
+      <p class="ek">4号車 · the daily commute</p>
+      <h3>The day job</h3>
+      <p class="es">Senior Software Engineer at Wells Fargo, in Hyderabad.</p>
+      <div class="eb"><p>This coach is built like the trains people ride to work every morning. It holds my working life so far.</p></div>
+    </article>
+    <article class="ex" data-slot="L1" data-rows="Sep 2026|Senior Software Engineer;Aug 2024|Software Engineer;Jul 2023|Program Associate;May 2022|Summer Intern">
+      <p class="ek">Timetable · Wells Fargo</p>
+      <h3>Four stops so far</h3>
+      <p class="es">From summer intern to Senior Software Engineer.</p>
+      <div class="eb"><ul class="erows"><li><b>Sep 2026</b>Senior Software Engineer, Senior AVP</li><li><b>Aug 2024</b>Software Engineer, AVP</li><li><b>Jul 2023</b>Program Associate, the full-time start</li><li><b>May 2022</b>Summer Intern</li></ul></div>
+    </article>
+    <article class="ex" data-slot="R1" data-mark="設計">
+      <p class="ek">What I build</p>
+      <h3>Agentic AI, on solid ground</h3>
+      <p class="es">Scalable architecture and agentic AI systems, with Java services underneath.</p>
+      <div class="eb"><p>My work today is scalable architecture and agentic AI systems. Before that came Java backend services, and before that Angular and the Spring framework.</p></div>
+    </article>
+    <article class="ex" data-slot="L2" data-chips="Java,Spring,Angular,Python,Agentic AI,LangChain,Gemini API,RAG,React,FastAPI">
+      <p class="ek">On the bench</p>
+      <h3>Tools I work with</h3>
+      <p class="es">Java, Spring, Angular, Python, LangChain, Gemini and more.</p>
+      <div class="eb"><p>Java · Spring · Angular · Python · Agentic AI · LangChain · Gemini API · RAG · React · Next.js · FastAPI · MongoDB · three.js</p></div>
+    </article>
+    <article class="ex" data-slot="R2" data-mark="三年">
+      <p class="ek">Since July 2023</p>
+      <h3>3½ years on this line</h3>
+      <p class="es">Full-time since 2023, Senior AVP since September 2026.</p>
+      <div class="eb"><p>I joined full-time straight after graduating, and I've been building there ever since.</p></div>
+    </article>
+  </section>
+  <section class="car" data-no="3" data-ja="工房" data-name="Workshop" data-theme="workshop" data-color="#9a3427" data-seat="#8e2f2a">
+    <article class="ex" data-slot="H" data-mark="工房">
+      <p class="ek">3号車 · the workshop</p>
+      <h3>Things I've built</h3>
+      <p class="es">Every poster is a project, and most of them are running right now.</p>
+      <div class="eb"><p>Look left and right as you walk. The card under each poster has the link.</p></div>
+    </article>
+    <article class="ex" data-slot="L1" data-img="img/lightbend.jpg" data-alt="Lightbend's black hole page">
+      <p class="ek">No. 0001 · 運行中 live</p>
+      <h3>Lightbend</h3>
+      <p class="es">A black hole and the deep sea, computed live from real physics in your browser.</p>
+      <div class="eb"><p>Every pixel is a traced ray of light. Built with WebGL shaders and Python physics.</p><p><a class="btn" href="https://lightbend.adityakr1001.workers.dev/" target="_blank" rel="noopener">Open Lightbend</a></p></div>
+    </article>
+    <article class="ex" data-slot="R1" data-img="img/uploadsaathi.jpg" data-alt="UploadSaathi's photo resizer">
+      <p class="ek">No. 0002 · 運行中 live</p>
+      <h3>UploadSaathi</h3>
+      <p class="es">Photos, signatures and PDFs resized to the rules of 139 Indian exams and forms.</p>
+      <div class="eb"><p>Everything happens on your device, in English and Hindi.</p><p><a class="btn" href="https://uploadsaathi.in" target="_blank" rel="noopener">Open UploadSaathi</a></p></div>
+    </article>
+    <article class="ex" data-slot="L2" data-img="img/looseleaf.jpg" data-alt="Loose Leaf's desk of posts">
+      <p class="ek">No. 0003 · 運行中 live</p>
+      <h3>Loose Leaf</h3>
+      <p class="es">A scrapbook-style journal for my writing, now opening to other writers.</p>
+      <div class="eb"><p>Built on Cloudflare Workers, with its own editor.</p><p><a class="btn" href="https://looseleaf.adityakr1001.workers.dev" target="_blank" rel="noopener">Open Loose Leaf</a></p></div>
+    </article>
+    <article class="ex" data-slot="R2" data-img="img/crackjlpt.jpg" data-alt="Crack JLPT's icon and app screens">
+      <p class="ek">No. 0004 · 運行中 live</p>
+      <h3>Crack JLPT</h3>
+      <p class="es">Kanji by radicals, with mnemonics and spaced repetition. No ads.</p>
+      <div class="eb"><p>An Android app with 100+ downloads, and N4 is next.</p><p><a class="btn" href="https://play.google.com/store/apps/details?id=com.thedarknorthcompany.crackjlpt.app" target="_blank" rel="noopener">See it on Google Play</a></p></div>
+    </article>
+    <article class="ex" data-slot="H2" data-mark="他">
+      <p class="ek">More from the workshop</p>
+      <h3>Shipped and on GitHub</h3>
+      <p class="es">An AI code reviewer, a news app, a PDF chatbot, cell imaging and a social network.</p>
+      <div class="eb"><ul class="erows">
+        <li><b><a href="https://github.com/aditya-10012002/PR-Review-AI-Agent" target="_blank" rel="noopener">PR Review AI Agent</a></b>A GitHub App that reviews code when a pull request opens.</li>
+        <li><b><a href="https://github.com/aditya-10012002/NewsGenie-AI_News_Tool" target="_blank" rel="noopener">NewsGenie</a></b>Personalised, summarised news with a daily refresh.</li>
+        <li><b><a href="https://github.com/aditya-10012002/PDF-Chatbot_RAG" target="_blank" rel="noopener">PDF chatbot</a></b>Ask questions of your PDFs, images included.</li>
+        <li><b><a href="https://github.com/aditya-10012002/Nuclei-Segmentation-Using-Stardist" target="_blank" rel="noopener">Nuclei segmentation</a></b>Finds and tracks cell nuclei with StarDist.</li>
+        <li><b><a href="https://socialbook-xu7i.onrender.com/login" target="_blank" rel="noopener">SocialBook</a></b>A full social network with a live timeline.</li>
+      </ul></div>
+    </article>
+  </section>
+  <section class="car" data-no="2" data-ja="書斎" data-name="Words &amp; frames" data-theme="gallery" data-color="#b07a1f" data-seat="#c08a2c">
+    <article class="ex" data-slot="H" data-mark="写">
+      <p class="ek">2号車 · the gallery</p>
+      <h3>Words and frames</h3>
+      <p class="es">I write to think, and I keep a camera in hand while I do it.</p>
+      <div class="eb"><p>Photos hang on the left. The chairs on the right face the windows, if you'd rather watch the world go by.</p></div>
+    </article>
+    <article class="ex" data-slot="L1" data-img="img/kyoto.jpg" data-alt="Kyoto Imperial Palace walls under a wide blue sky">
+      <p class="ek">From my camera</p>
+      <h3>Kyoto, 2024</h3>
+      <p class="es">The Imperial Palace walls under a wide blue sky.</p>
+      <div class="eb"><p>I shoot on an Olympus OM-D E-M10 III, mostly when I travel.</p><p><a class="btn ghost" href="https://www.instagram.com/passerby_captures" target="_blank" rel="noopener">passerby_captures</a></p></div>
+    </article>
+    <article class="ex" data-slot="R1" data-rows="Travel|A lost hotel reservation;Travel|10 things before Japan;Life|What is your purpose?;Work|Bullshit jobs and AI;Experiment|30 days of YouTube">
+      <p class="ek">On Medium and Loose Leaf</p>
+      <h3>Things I've written</h3>
+      <p class="es">Mostly about Japan, work and what a good life looks like.</p>
+      <div class="eb"><ul class="erows">
+        <li><b>Travel</b>How a lost hotel reservation led me to my favourite place in Japan</li>
+        <li><b>Travel</b>10 things you need to know before your Japan trip</li>
+        <li><b>Life</b>What is your purpose in life?</li>
+        <li><b>Work</b>Are bullshit jobs the true crisis of the AI age?</li>
+        <li><b>Experiment</b>I posted one YouTube video every day for over 30 days</li>
+      </ul><p class="elinks"><a class="btn" href="https://medium.com/@adityakr1001" target="_blank" rel="noopener">Read on Medium</a><a class="btn ghost" href="https://looseleaf.adityakr1001.workers.dev" target="_blank" rel="noopener">Read on Loose Leaf</a></p></div>
+    </article>
+    <article class="ex" data-slot="L2" data-img="img/kanazawa.jpg" data-alt="Wooden ema plaques and paper fortunes at a shrine in Kanazawa">
+      <p class="ek">Higashi Chaya, Kanazawa</p>
+      <h3>My favourite place in Japan</h3>
+      <p class="es">I found it because a hotel lost my reservation.</p>
+      <div class="eb"><p>It's the story I've told most. It's on Loose Leaf, with the rest of my Japan trip.</p><p><a class="btn" href="https://looseleaf.adityakr1001.workers.dev" target="_blank" rel="noopener">Read it on Loose Leaf</a></p></div>
+    </article>
+    <article class="ex" data-slot="R2" data-img="img/shrine.jpg" data-alt="A mossy torii and stone steps on a forest trail">
+      <p class="ek">Utatsuyama trail</p>
+      <h3>Stories in still frames</h3>
+      <p class="es">A mossy torii and stone steps on a forest trail.</p>
+      <div class="eb"><p>More of these are on Instagram.</p><p><a class="btn ghost" href="https://www.instagram.com/passerby_captures" target="_blank" rel="noopener">passerby_captures</a></p></div>
+    </article>
+  </section>
+  <section class="car" data-no="1" data-ja="寄り道" data-name="Life comes first" data-theme="zashiki" data-color="#c8432c" data-seat="#2c4677">
+    <article class="ex" data-slot="H" data-mark="寄">
+      <p class="ek">1号車 · the front coach</p>
+      <h3>Life comes first</h3>
+      <p class="es">“I'm here to live fully, not just exist.”</p>
+      <div class="eb"><p>A tatami coach for the things I do because I love them. The driver's cab is through the door at the end.</p></div>
+    </article>
+    <article class="ex" data-slot="L1" data-mark="日本語" data-draw="mark">
+      <p class="ek">日本語 · JLPT ~N4</p>
+      <h3>Japan, one kanji at a time</h3>
+      <p class="es">Two trips so far, and learning the language for real.</p>
+      <div class="eb"><p>Kanazawa is my favourite place so far. My app Crack JLPT teaches kanji by their radicals.</p></div>
+    </article>
+    <article class="ex" data-slot="R1" data-draw="bh">
+      <p class="ek">宇宙 · space and physics</p>
+      <h3>Big questions, bent light</h3>
+      <p class="es">The questions behind Lightbend.</p>
+      <div class="eb"><p>I chase questions about space, physics and purpose. Lightbend traces real light around a black hole, right in your browser.</p><p><a class="btn" href="https://lightbend.adityakr1001.workers.dev/" target="_blank" rel="noopener">Open Lightbend</a></p></div>
+    </article>
+    <article class="ex" data-slot="L2" data-mark="楽">
+      <p class="ek">Off the clock</p>
+      <h3>Piano and very long stories</h3>
+      <p class="es">A happy beginner at the piano, and a reader of webnovels.</p>
+      <div class="eb"><p>And the big questions: purpose, meaning, and whether we work to live.</p></div>
+    </article>
+    <article class="ex" data-slot="R2" data-img="img/robotics.svg" data-alt="Illustration of a small robot arm">
+      <p class="ek">Next service · 建設中</p>
+      <h3>Learning robotics in public</h3>
+      <p class="es">Building on a real robot from day one with ROS 2.</p>
+      <div class="eb"><p>I'm filming the whole ride for YouTube.</p></div>
+    </article>
+  </section>
+  <div class="cabin">
+    <p class="ek">運転室 · driver's cab</p>
+    <h3>Take the controls</h3>
+    <p class="es">The cab is through this door.</p>
+    <div class="eb"><p>Step in and you'll drive the train into the next station. After that, scroll to run the line.</p><p><button type="button" class="btn" data-cab>Enter the cab</button></p></div>
+  </div>
+</div>
+
 <script src="vendor/three.min.js"></script>
+<script src="walk.js"></script>
 <script src="main.js"></script>
 </body>
 </html>
