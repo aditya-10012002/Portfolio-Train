@@ -766,6 +766,8 @@ if (!renderer) {
   addEventListener('pointermove', e => { mouse.tx = e.clientX / W - 0.5; mouse.ty = e.clientY / H - 0.5; }, { passive: true });
 
   /* --- riding round the loop: going back to Departure from the far end goes forward --- */
+  const ACC = 42;                                   // how fast the train can pick up speed (units per second, each second)
+  let runV = 0;
   let trainS = Sx(progress()), lastS = trainS, dist = 0, prevT = performance.now(), joint = 0, wasMoving = false, still = 0, first = true;
   const dbg = location.search.includes('debug');
   let loopMode = false, lastP = progress(), pStill = 0;
@@ -829,6 +831,13 @@ if (!renderer) {
     if (loopMode) step = Math.max(step, Math.min(target - trainS, 6 * dt));
     const maxV = reduce ? 1e9 : 110 * dt;
     step = Math.max(-maxV, Math.min(maxV, step));
+    // pulling away: the train builds speed gently, as it slows gently on arrival
+    if (!reduce && dt > 0) {
+      const want = step / dt;
+      if (Math.sign(want) === Math.sign(runV) && Math.abs(want) <= Math.abs(runV)) runV = want;     // easing off or arriving
+      else runV += Math.max(-ACC * dt, Math.min(ACC * dt, want - runV));                           // speeding up, from a stop too
+      step = runV * dt;
+    }
     trainS += step;
     if (loopMode && trainS >= S[0] + L - 0.05) { trainS = S[0]; lastS -= L; loopMode = false; }
     const vel = (trainS - lastS) / Math.max(dt, 1e-3); lastS = trainS; dist += Math.abs(vel * dt);
