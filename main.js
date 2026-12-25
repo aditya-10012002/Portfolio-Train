@@ -174,6 +174,37 @@ if (!renderer) {
   const weight = (p, i, s = 1.1) => smooth(0, 1, 1 - Math.abs(p - i) * s);
   const std = (color, o = {}) => new T.MeshStandardMaterial(Object.assign({ color, roughness: 0.85, metalness: 0, flatShading: true }, o));
   const shadowy = m => { m.castShadow = true; m.receiveShadow = true; return m; };
+  // many small static parts merged into one mesh, coloured per vertex: one draw call instead of dozens
+  const batchMat = std('#ffffff', { vertexColors: true }), batchMatSmooth = new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.5, flatShading: false });
+  function Batch() {
+    const pos = [], nor = [], col = [], uvs = [], m4 = new T.Matrix4(), q = new T.Quaternion(), e = new T.Euler(), v = new T.Vector3(), n = new T.Vector3(), sv = new T.Vector3(), pv = new T.Vector3(), m3 = new T.Matrix3(), c = new T.Color();
+    const B = {
+      add(geo, color, x = 0, y = 0, z = 0, rx = 0, ry = 0, rz = 0, sx = 1, sy = 1, sz = 1, uvs2) {
+        q.setFromEuler(e.set(rx, ry, rz)); m4.compose(pv.set(x, y, z), q, sv.set(sx, sy, sz)); return B.addM(geo, color, m4, uvs2);
+      },
+      addM(geo, color, m, uvScale) {            // uvScale: [u, v] to repeat a texture on this part, as texture.repeat would
+        const g = geo.index ? geo.toNonIndexed() : geo, P = g.attributes.position, Nn = g.attributes.normal, U = g.attributes.uv;
+        m3.getNormalMatrix(m); c.set(color);
+        for (let k = 0; k < P.count; k++) {
+          v.fromBufferAttribute(P, k).applyMatrix4(m); pos.push(v.x, v.y, v.z);
+          n.fromBufferAttribute(Nn, k).applyMatrix3(m3).normalize(); nor.push(n.x, n.y, n.z);
+          col.push(c.r, c.g, c.b);
+          if (U) uvs.push(U.getX(k) * (uvScale ? uvScale[0] : 1), U.getY(k) * (uvScale ? uvScale[1] : 1)); else uvs.push(0, 0);
+        }
+        if (g !== geo) g.dispose(); geo.dispose();
+        return B;
+      },
+      count() { return pos.length / 3; },
+      mesh(mat = batchMat, shadow = true) {
+        const g = new T.BufferGeometry();
+        g.setAttribute('position', new T.Float32BufferAttribute(pos, 3)); g.setAttribute('normal', new T.Float32BufferAttribute(nor, 3));
+        g.setAttribute('color', new T.Float32BufferAttribute(col, 3)); g.setAttribute('uv', new T.Float32BufferAttribute(uvs, 2));
+        g.computeBoundingSphere();
+        const m = new T.Mesh(g, mat); if (shadow) shadowy(m); return m;
+      }
+    };
+    return B;
+  }
 
   /* --- the loop: the stations on the front line, a return line round the back --- */
   const RZ = 58;                                   // the return line runs behind the camera
@@ -265,6 +296,8 @@ if (!renderer) {
     else if (z < RZ + 50) hgt *= 0.3;
     else hgt = hgt * 0.6 + (z - RZ - 50) * 0.3;
     hgt *= 1 - 0.85 * smooth(45, 20, Math.abs(x - cityX)) * smooth(3, 8, Math.abs(z - zf(x))) * (z < zf(x) ? 1 : 0);
+    // flat ground under each station's platform, which runs back about ten units from the line
+    { const si = Math.round(x / SP), lz = z - zf(x); if (si >= 0 && si < N) hgt *= 1 - smooth(si === N - 1 ? 14 : 12, si === N - 1 ? 12 : 10, Math.abs(x - si * SP)) * smooth(-13, -10.5, lz) * smooth(1, -1, lz); }
     return hgt * (1 - seaW(x, z)) - 3.2 * seaW(x, z);
   }
   {
@@ -383,28 +416,39 @@ if (!renderer) {
   const ST = [['出発', 'しゅっぱつ', 'Departure'], ['原点', 'げんてん', 'Origins'], ['本業', 'ほんぎょう', 'Day job'], ['工房', 'こうぼう', 'Workshop'], ['書斎', 'しょさい', 'Writing'], ['寄り道', 'よりみち', 'Detours'], ['終点', 'しゅうてん', 'Terminus']];
 
   /* --- stations: platform, canopy, sign, lanterns --- */
-  const lampMats = [], signW = [];                 // signW: where each station's sign stands, for the driver's glance
+  const lampMats = [], signW = [], stInfo = [];    // signW: where each station's sign stands, for the driver's glance; stInfo: for life.js
   function station(i) {
     const x = i * SP, z = zf(x), a = -Math.atan(dzf(x));
     const g = new T.Group(); g.position.set(x, 0, z); g.rotation.y = a;
-    const len = i === N - 1 ? 22 : 15;
-    const plat = shadowy(new T.Mesh(new T.BoxGeometry(len, 0.9, 3), std('#d8cfbd'))); plat.position.set(0, 0.45, -3.1); g.add(plat);
-    const edge = new T.Mesh(new T.BoxGeometry(len, 0.04, 0.35), std('#e9c43a')); edge.position.set(0, 0.92, -1.85); g.add(edge);
-    for (let k = -1; k <= 1; k += 2) { const post = shadowy(new T.Mesh(new T.BoxGeometry(0.22, 3.2, 0.22), std('#3c4c46'))); post.position.set(k * len * 0.3, 2.5, -3.6); g.add(post); }
-    const roof = shadowy(new T.Mesh(new T.BoxGeometry(len * 0.8, 0.18, 2.6), std(i % 2 ? '#3f6a57' : '#b5452f'))); roof.position.set(0, 4.15, -3.2); roof.rotation.x = 0.08; g.add(roof);
+    const len = i === N - 1 ? 22 : 18;
+    const SB = Batch();
+    SB.add(new T.BoxGeometry(len, 0.9, 3), '#d8cfbd', 0, 0.45, -3.1);
+    SB.add(new T.BoxGeometry(len, 0.04, 0.35), '#e9c43a', 0, 0.92, -1.85);
+    for (let k = -1; k <= 1; k += 2) SB.add(new T.BoxGeometry(0.22, 3.2, 0.22), '#3c4c46', k * len * 0.3, 2.5, -3.6);
+    SB.add(new T.BoxGeometry(len * 0.8, 0.18, 2.6), i % 2 ? '#3f6a57' : '#b5452f', 0, 4.15, -3.2, 0.08);
     const s = ST[i];
-    const sign = new T.Mesh(new T.PlaneGeometry(4.4, 1.72), new T.MeshBasicMaterial({ map: signTexture(s[0], s[1], s[2], ST[(i + N - 1) % N][2], ST[(i + 1) % N][2]) }));
-    sign.position.set(len * 0.2, 2.2, -2.2); g.add(sign);
+    // the station's name board beside the driver's car (a group of its own: while you walk the coaches it stands by the cab instead)
+    const signMap = signTexture(s[0], s[1], s[2], ST[(i + N - 1) % N][2], ST[(i + 1) % N][2]);
+    const signG = new T.Group(), sign = new T.Mesh(new T.PlaneGeometry(4.4, 1.72), new T.MeshBasicMaterial({ map: signMap }));
+    sign.position.set(len * 0.2, 2.2, -2.2); signG.add(sign); g.add(signG);
     signW.push(sign.getWorldPosition(new T.Vector3()));
-    const back = shadowy(new T.Mesh(new T.BoxGeometry(4.6, 1.9, 0.12), std('#2f3a37'))); back.position.set(len * 0.2, 2.2, -2.29); g.add(back);
-    for (let k = -1; k <= 1; k += 2) { const lg = new T.Mesh(new T.BoxGeometry(0.12, 1.4, 0.12), std('#2f3a37')); lg.position.set(len * 0.2 + k * 1.9, 0.9, -2.3); g.add(lg); }
+    const FB = Batch();
+    FB.add(new T.BoxGeometry(4.6, 1.9, 0.12), '#2f3a37', len * 0.2, 2.2, -2.29);
+    for (let k = -1; k <= 1; k += 2) FB.add(new T.BoxGeometry(0.12, 1.4, 0.12), '#2f3a37', len * 0.2 + k * 1.9, 0.9, -2.3);
+    signG.add(FB.mesh());
+    g.add(SB.mesh());
     const lm = new T.MeshStandardMaterial({ color: '#ffe2a8', emissive: '#ffb050', emissiveIntensity: 0 }); lampMats.push(lm);
-    for (let k = -1; k <= 1; k += 2) { const l = new T.Mesh(new T.CylinderGeometry(0.22, 0.22, 0.5, 8), lm); l.position.set(k * len * 0.3, 3.6, -3.3); g.add(l); }
-    // a bench and a flower box
-    const bench = shadowy(new T.Mesh(new T.BoxGeometry(1.8, 0.12, 0.5), std('#8a5a3a'))); bench.position.set(-len * 0.2, 1.4, -3.9); g.add(bench);
-    const fb = shadowy(new T.Mesh(new T.BoxGeometry(1.6, 0.4, 0.5), std('#7a5a3c'))); fb.position.set(len * 0.42, 1.1, -4.2); g.add(fb);
-    const fl = new T.Mesh(new T.IcosahedronGeometry(0.42, 0), std(i % 2 ? '#e8708a' : '#f0b13a')); fl.scale.set(1.8, 0.7, 0.6); fl.position.set(len * 0.42, 1.45, -4.2); g.add(fl);
+    const LB = Batch();
+    for (let k = -1; k <= 1; k += 2) LB.add(new T.CylinderGeometry(0.22, 0.22, 0.5, 8), '#ffffff', k * len * 0.3, 3.6, -3.3);
+    lm.vertexColors = true; g.add(LB.mesh(lm, false));
+    // a bench and a flower box (life.js replaces these with each station's own furniture)
+    const EB = Batch();
+    EB.add(new T.BoxGeometry(1.8, 0.12, 0.5), '#8a5a3a', -len * 0.2, 1.4, -3.9);
+    EB.add(new T.BoxGeometry(1.6, 0.4, 0.5), '#7a5a3c', len * 0.42, 1.1, -4.2);
+    EB.add(new T.IcosahedronGeometry(0.42, 0), i % 2 ? '#e8708a' : '#f0b13a', len * 0.42, 1.45, -4.2, 0, 0, 0, 1.8, 0.7, 0.6);
+    const extras = EB.mesh(); g.add(extras);
     scene.add(g);
+    stInfo.push({ x, z, a, len, extras: [extras], signG, signMap, signX: len * 0.2 });
   }
   for (let i = 0; i < N; i++) station(i);
 
@@ -439,21 +483,24 @@ if (!renderer) {
   const box = (w, h, d, c, x, y, z, ry = 0) => { const m = shadowy(new T.Mesh(new T.BoxGeometry(w, h, d), typeof c === 'string' ? std(c) : c)); m.position.set(x, y, z); m.rotation.y = ry; scene.add(m); return m; };
 
   /* --- Departure: a little town --- */
-  [[-14, -12, '#efe3cb', '#a8432f'], [-7, -17, '#f6ecd8', '#3f6a57'], [8, -13, '#eadbbf', '#a8432f'], [15, -18, '#f3e9d5', '#46536b'], [23, -12, '#ecdfc6', '#3f6a57'], [-22, -16, '#f1e4cc', '#46536b']].forEach(([dx, dz, wall, roofC]) => {
-    const x = dx, z = zf(x) + dz, y = height(x, z);
-    box(4, 3, 4, wall, x, y + 1.5, z);
-    const roof = shadowy(new T.Mesh(new T.ConeGeometry(3.4, 2, 4), std(roofC))); roof.position.set(x, y + 4, z); roof.rotation.y = Math.PI / 4; scene.add(roof);
-  });
+  { const HB = Batch();
+    [[-14, -12, '#efe3cb', '#a8432f'], [-7, -17, '#f6ecd8', '#3f6a57'], [8, -13, '#eadbbf', '#a8432f'], [15, -18, '#f3e9d5', '#46536b'], [23, -12, '#ecdfc6', '#3f6a57'], [-22, -16, '#f1e4cc', '#46536b']].forEach(([dx, dz, wall, roofC]) => {
+      const x = dx, z = zf(x) + dz, y = height(x, z);
+      HB.add(new T.BoxGeometry(4, 3, 4), wall, x, y + 1.5, z);
+      HB.add(new T.ConeGeometry(3.4, 2, 4), roofC, x, y + 4, z, 0, Math.PI / 4);
+    });
+    scene.add(HB.mesh()); }
 
   /* --- Origins: campus with a clock tower --- */
   {
-    const x = SP + 6, z = zf(x) - 20, y = height(x, z);
-    box(16, 6, 7, '#c06d50', x, y + 3, z);
-    box(4, 14, 4, '#b5604a', x, y + 7, z + 0.5);
-    const face = new T.Mesh(new T.CircleGeometry(1.3, 24), new T.MeshStandardMaterial({ color: '#fbf6ea' })); face.position.set(x, y + 11.5, z + 2.55); scene.add(face);
-    const hand = new T.Mesh(new T.BoxGeometry(0.12, 1, 0.05), std('#222')); hand.position.set(x, y + 11.8, z + 2.6); scene.add(hand);
-    const cap = shadowy(new T.Mesh(new T.ConeGeometry(3.2, 3, 4), std('#3f6a57'))); cap.position.set(x, y + 15.5, z + 0.5); cap.rotation.y = Math.PI / 4; scene.add(cap);
-    box(10, 4, 6, '#cc8366', x - 14, y + 2, z + 3);
+    const x = SP + 6, z = zf(x) - 20, y = height(x, z), CB = Batch();
+    CB.add(new T.BoxGeometry(16, 6, 7), '#c06d50', x, y + 3, z);
+    CB.add(new T.BoxGeometry(4, 14, 4), '#b5604a', x, y + 7, z + 0.5);
+    CB.add(new T.CircleGeometry(1.3, 24), '#fbf6ea', x, y + 11.5, z + 2.55);
+    CB.add(new T.BoxGeometry(0.12, 1, 0.05), '#222222', x, y + 11.8, z + 2.6);
+    CB.add(new T.ConeGeometry(3.2, 3, 4), '#3f6a57', x, y + 15.5, z + 0.5, 0, Math.PI / 4);
+    CB.add(new T.BoxGeometry(10, 4, 6), '#cc8366', x - 14, y + 2, z + 3);
+    scene.add(CB.mesh());
   }
 
   /* --- Day job: towers with lit windows --- */
@@ -463,29 +510,33 @@ if (!renderer) {
     for (let y = 4; y < 128; y += 10) for (let x = 4; x < 64; x += 10) { if (rand() < 0.55) { g.fillStyle = rand() < 0.8 ? '#ffd58a' : '#bfe6ff'; g.fillRect(x, y, 6, 6); } }
     const t = new T.CanvasTexture(c); t.wrapS = t.wrapT = T.RepeatWrapping; t.magFilter = T.NearestFilter; return t;
   })();
-  const towerMats = [];
-  const towerMat = (c, rx, ry) => { const tx = winTex.clone(); tx.needsUpdate = true; tx.repeat.set(rx, ry); const m = new T.MeshStandardMaterial({ color: c, roughness: 0.55, metalness: 0.1, flatShading: true, emissive: '#ffc070', emissiveMap: tx, emissiveIntensity: 0 }); towerMats.push(m); return m; };
+  // all the towers in one mesh: each keeps its own colour (per vertex) and its own window repeat (in its UVs)
+  const towerMat = new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.55, metalness: 0.1, flatShading: true, emissive: '#ffc070', emissiveMap: winTex, emissiveIntensity: 0 });
+  const towerMats = [towerMat], TWB = Batch(), RFB = Batch();
   const towerCols = ['#e2d6c0', '#a9c0d2', '#d2bea2', '#8aa2b6', '#ece4d3'];
   for (let i = 0; i < 34; i++) {
     const x = cityX - 26 + rand() * 60, z = zf(x) - 16 - rand() * 34;
     const h = 6 + Math.pow(rand(), 1.4) * 24 * smooth(40, 8, Math.abs(x - cityX - 4) + Math.abs(z - zf(x) + 25) * 0.3);
     const w = 3 + rand() * 4, d = 3 + rand() * 4;
-    const b = box(w, h, d, towerMat(towerCols[i % 5], Math.max(1, w / 4), Math.max(1, h / 8)), x, h / 2, z);
-    if (h > 14) box(w * 0.5, 1.2, d * 0.5, '#7e8a92', x, h + 0.6, z);
+    TWB.add(new T.BoxGeometry(w, h, d), towerCols[i % 5], x, h / 2, z, 0, 0, 0, 1, 1, 1, [Math.max(1, w / 4), Math.max(1, h / 8)]);
+    if (h > 14) RFB.add(new T.BoxGeometry(w * 0.5, 1.2, d * 0.5), '#7e8a92', x, h + 0.6, z);
   }
   const bigX = cityX + 6, bigZ = zf(cityX + 6) - 26;
-  box(5, 36, 5, towerMat('#9cb6ca', 1.2, 4.5), bigX, 18, bigZ); box(0.3, 8, 0.3, '#888888', bigX, 40, bigZ);
+  TWB.add(new T.BoxGeometry(5, 36, 5), '#9cb6ca', bigX, 18, bigZ, 0, 0, 0, 1, 1, 1, [1.2, 4.5]); RFB.add(new T.BoxGeometry(0.3, 8, 0.3), '#888888', bigX, 40, bigZ);
+  scene.add(TWB.mesh(towerMat), RFB.mesh());
   const beacon = new T.Mesh(new T.SphereGeometry(0.45, 10, 8), new T.MeshBasicMaterial({ color: '#ff3b2a' }));
   beacon.position.set(bigX, 44.2, bigZ); scene.add(beacon);
 
   /* --- Writing: lighthouse, paper boats, paper planes --- */
   {
     const x = seaX + 12, z = zf(x) - 30;
-    const rock = shadowy(new T.Mesh(new T.DodecahedronGeometry(5, 0), std('#8c8276'))); rock.position.set(x, -1.5, z); rock.scale.set(1.3, 0.6, 1); scene.add(rock);
-    for (let k = 0; k < 5; k++) { const seg = shadowy(new T.Mesh(new T.CylinderGeometry(1.25 - k * 0.12, 1.37 - k * 0.12, 2.2, 14), std(k % 2 ? '#c0392b' : '#f6f1e6'))); seg.position.set(x, 1.6 + k * 2.2, z); scene.add(seg); }
+    const LB = Batch();
+    LB.add(new T.DodecahedronGeometry(5, 0), '#8c8276', x, -1.5, z, 0, 0, 0, 1.3, 0.6, 1);
+    for (let k = 0; k < 5; k++) LB.add(new T.CylinderGeometry(1.25 - k * 0.12, 1.37 - k * 0.12, 2.2, 14), k % 2 ? '#c0392b' : '#f6f1e6', x, 1.6 + k * 2.2, z);
     const lampM = new T.MeshStandardMaterial({ color: '#fff3c4', emissive: '#ffd36b', emissiveIntensity: 1 }); lampMats.push(lampM);
     const lamp = new T.Mesh(new T.CylinderGeometry(0.75, 0.75, 1.2, 10), lampM); lamp.position.set(x, 12.6, z); scene.add(lamp);
-    const capL = shadowy(new T.Mesh(new T.ConeGeometry(1.1, 1.2, 10), std('#2f3a37'))); capL.position.set(x, 13.8, z); scene.add(capL);
+    LB.add(new T.ConeGeometry(1.1, 1.2, 10), '#2f3a37', x, 13.8, z);
+    scene.add(LB.mesh());
   }
   const paperM = new T.MeshStandardMaterial({ color: '#fbf7ec', side: T.DoubleSide, flatShading: true });
   const triGeo = arr => { const g = new T.BufferGeometry(); g.setAttribute('position', new T.Float32BufferAttribute(arr, 3)); g.computeVertexNormals(); return g; };
@@ -497,22 +548,27 @@ if (!renderer) {
   /* --- Detours: Fuji and a torii --- */
   {
     const fz = -120;
-    const fuji = shadowy(new T.Mesh(new T.ConeGeometry(52, 44, 11, 3, true), std('#7f88b6'))); fuji.position.set(fujiX, 20, fz); scene.add(fuji);
-    const cap = new T.Mesh(new T.ConeGeometry(17, 14.4, 11, 1, true), std('#f6f3f2')); cap.position.set(fujiX, 35.2, fz + 0.4); scene.add(cap);
-    const x = fujiX - 10, z = zf(x) - 9, y = height(x, z), red = std('#d1442d');
-    box(0.7, 7, 0.7, red, x - 2.6, y + 3.5, z); box(0.7, 7, 0.7, red, x + 2.6, y + 3.5, z);
-    box(8, 0.6, 0.9, red, x, y + 5.6, z); box(8.8, 0.7, 1, '#2b2522', x, y + 7.2, z); box(0.5, 1.4, 0.6, red, x, y + 6.3, z);
+    const FB = Batch();
+    FB.add(new T.ConeGeometry(52, 44, 11, 3, true), '#7f88b6', fujiX, 20, fz);
+    FB.add(new T.ConeGeometry(17, 14.4, 11, 1, true), '#f6f3f2', fujiX, 35.2, fz + 0.4);
+    scene.add(FB.mesh());
+    const x = fujiX - 10, z = zf(x) - 9, y = height(x, z), red = '#d1442d', TB = Batch();
+    TB.add(new T.BoxGeometry(0.7, 7, 0.7), red, x - 2.6, y + 3.5, z); TB.add(new T.BoxGeometry(0.7, 7, 0.7), red, x + 2.6, y + 3.5, z);
+    TB.add(new T.BoxGeometry(8, 0.6, 0.9), red, x, y + 5.6, z); TB.add(new T.BoxGeometry(8.8, 0.7, 1), '#2b2522', x, y + 7.2, z); TB.add(new T.BoxGeometry(0.5, 1.4, 0.6), red, x, y + 6.3, z);
+    scene.add(TB.mesh());
   }
 
   /* --- images: project billboards at the Workshop, photo prints at Detours --- */
   const loader = new T.TextureLoader();
   const loadTex = src => { const t = loader.load(src); t.anisotropy = 4; return t; };
   [['img/lightbend.jpg', 2], ['img/uploadsaathi.jpg', 11], ['img/looseleaf.jpg', 20], ['img/crackjlpt.jpg', 29]].forEach(([src, dx], i) => {
-    const x = 3 * SP + dx, z = zf(x) - 8.5 - (i % 2) * 2.5, g = new T.Group();
+    const x = 3 * SP + dx, z = zf(x) - 10.5 - (i % 2) * 2.5, g = new T.Group();
     g.position.set(x, height(x, z), z); g.rotation.y = -0.05 - i * 0.07;
-    const frame = shadowy(new T.Mesh(new T.BoxGeometry(7.4, 4.4, 0.3), std('#2c2724'))); frame.position.y = 5.2; g.add(frame);
+    const BB = Batch();
+    BB.add(new T.BoxGeometry(7.4, 4.4, 0.3), '#2c2724', 0, 5.2, 0);
+    for (let k = -1; k <= 1; k += 2) BB.add(new T.BoxGeometry(0.25, 3.2, 0.25), '#2c2724', k * 2.6, 1.6, 0);
+    g.add(BB.mesh());
     const pic = new T.Mesh(new T.PlaneGeometry(7, 3.94), new T.MeshBasicMaterial({ map: loadTex(src) })); pic.position.set(0, 5.2, 0.16); g.add(pic);
-    for (let k = -1; k <= 1; k += 2) { const leg = shadowy(new T.Mesh(new T.BoxGeometry(0.25, 3.2, 0.25), std('#2c2724'))); leg.position.set(k * 2.6, 1.6, 0); g.add(leg); }
     const lampB = new T.Mesh(new T.BoxGeometry(5, 0.15, 0.4), new T.MeshStandardMaterial({ color: '#333', emissive: '#ffd98a', emissiveIntensity: 0 })); lampB.position.set(0, 7.55, 0.3); g.add(lampB); lampMats.push(lampB.material);
     scene.add(g);
   });
@@ -553,54 +609,86 @@ if (!renderer) {
   scene.add(bh);
 
   /* --- clouds, hot air balloons, birds --- */
-  const clouds = new T.Group();
-  { const cm = std('#ffffff', { roughness: 1 }), cg = new T.IcosahedronGeometry(1, 0);
+  // all thirty clouds are one mesh; each frame only their x positions move
+  const cloudX = [], cloudV = [];
+  const clouds = (() => {
+    const CB = Batch(), spans = [];
     for (let i = 0; i < 30; i++) {
-      const cl = new T.Group(), x = X0 + rand() * (X1 - X0), z = -45 - rand() * 90, y = 24 + rand() * 18;
-      for (let k = 0; k < 4; k++) { const b = new T.Mesh(cg, cm); b.position.set(k * 2.4 - 3.6 + rand(), rand() * 1.2, rand() * 1.5); b.scale.setScalar(1.6 + rand() * 1.8); cl.add(b); }
-      cl.position.set(x, y, z); cl.userData.v = 0.3 + rand() * 0.5; clouds.add(cl);
-    } }
+      const x = X0 + rand() * (X1 - X0), z = -45 - rand() * 90, y = 24 + rand() * 18, a = [];
+      for (let k = 0; k < 4; k++) a.push([k * 2.4 - 3.6 + rand(), rand() * 1.2, rand() * 1.5, 1.6 + rand() * 1.8]);
+      cloudX.push(x); cloudV.push(0.3 + rand() * 0.5);
+      a.forEach(([bx, by, bz, sc]) => { const before = CB.count(); CB.add(new T.IcosahedronGeometry(1, 0), '#ffffff', bx, y + by, z + bz, 0, 0, 0, sc, sc, sc); spans.push([i, before, CB.count()]); });
+    }
+    const m = CB.mesh(std('#ffffff', { roughness: 1 }), false), P = m.geometry.attributes.position;
+    const owner = new Uint8Array(P.count), base = new Float32Array(P.count);
+    spans.forEach(([i, a, b]) => { for (let k = a; k < b; k++) { owner[k] = i; base[k] = P.getX(k); } });
+    m.userData = { P, owner, base }; m.frustumCulled = false; P.setUsage(T.DynamicDrawUsage);
+    return m;
+  })();
   scene.add(clouds);
   const balloons = [[70, 22, -40, '#cf3f28'], [205, 26, -50, '#2b4f8e'], [330, 20, -30, '#e9b23a']].map(([x, y, z, c]) => {
-    const g = new T.Group();
-    const env = new T.Mesh(new T.SphereGeometry(2.6, 12, 10), std(c)); env.scale.set(1, 1.15, 1); g.add(env);
-    const band = new T.Mesh(new T.SphereGeometry(2.62, 12, 10, 0, Math.PI * 2, Math.PI * 0.42, Math.PI * 0.16), std('#f6eedb')); band.scale.set(1, 1.15, 1); g.add(band);
-    const bask = new T.Mesh(new T.BoxGeometry(0.9, 0.7, 0.9), std('#8a5a3a')); bask.position.y = -3.9; g.add(bask);
-    g.traverse(o => { o.castShadow = true; });
+    const g = new T.Group(), BB = Batch();
+    BB.add(new T.SphereGeometry(2.6, 12, 10), c, 0, 0, 0, 0, 0, 0, 1, 1.15, 1);
+    BB.add(new T.SphereGeometry(2.62, 12, 10, 0, Math.PI * 2, Math.PI * 0.42, Math.PI * 0.16), '#f6eedb', 0, 0, 0, 0, 0, 0, 1, 1.15, 1);
+    BB.add(new T.BoxGeometry(0.9, 0.7, 0.9), '#8a5a3a', 0, -3.9, 0);
+    const bm = BB.mesh(); bm.receiveShadow = false; g.add(bm);
     g.position.set(x, y, z); g.userData = { y, x }; scene.add(g); return g;
   });
   const birdG = triGeo([0, 0, 0, -0.9, 0.25, -0.2, -0.2, 0, 0.25, 0, 0, 0, 0.9, 0.25, -0.2, 0.2, 0, 0.25]);
   const birdPos = birdG.attributes.position;
   const birdM = new T.MeshBasicMaterial({ color: '#3b3530', side: T.DoubleSide });
-  const birds = Array.from({ length: 9 }, (_, k) => { const b = new T.Mesh(birdG.clone(), birdM); b.userData.k = k; scene.add(b); return b; });
+  const birdBase = birdG.attributes.position.array;
+  const birds = (() => { const g = new T.BufferGeometry(), a = new Float32Array(9 * 18); g.setAttribute('position', new T.BufferAttribute(a, 3).setUsage(T.DynamicDrawUsage));
+    const m = new T.Mesh(g, birdM); m.frustumCulled = false; scene.add(m); return m; })();
 
   /* --- the train: a cream and vermilion streamliner with two coaches --- */
   const train = [], wheels = [];
-  const cream = std('#f6eedb', { flatShading: false, roughness: 0.45 }), verm = std('#c8432c', { flatShading: false, roughness: 0.45 }), dark = std('#2b2f33', { flatShading: false, roughness: 0.7 });
+  const trainMat = new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.5, flatShading: false }), lampBasic = new T.MeshBasicMaterial({ vertexColors: true });
   const winMat = new T.MeshStandardMaterial({ color: '#2a3540', roughness: 0.25, metalness: 0.3, emissive: '#ffcf7a', emissiveIntensity: 0 });
   function car(kind) {
-    const g = new T.Group(), Lc = 5.2;
-    const body = shadowy(new T.Mesh(new T.BoxGeometry(Lc, 1.7, 1.9), cream)); body.position.y = 1.55; g.add(body);
-    const roof = shadowy(new T.Mesh(new T.BoxGeometry(Lc, 0.32, 1.7), dark)); roof.position.y = 2.55; g.add(roof);
-    const band = new T.Mesh(new T.BoxGeometry(Lc + 0.02, 0.36, 1.94), verm); band.position.y = 1.0; g.add(band);
-    const win = new T.Mesh(new T.BoxGeometry(Lc * 0.86, 0.5, 1.95), winMat); win.position.y = 1.85; g.add(win);
-    const skirt = shadowy(new T.Mesh(new T.BoxGeometry(Lc - 0.4, 0.4, 1.6), dark)); skirt.position.y = 0.55; g.add(skirt);
-    for (let k = -1; k <= 1; k += 2) for (let s = -1; s <= 1; s += 2) {
-      const w = new T.Mesh(new T.CylinderGeometry(0.34, 0.34, 0.2, 14), dark); w.rotation.x = Math.PI / 2; w.position.set(k * 1.7, 0.5, s * 0.78); g.add(w); wheels.push(w);
-    }
+    // each car is three meshes: the painted body, its glass, and its lamps
+    const g = new T.Group(), Lc = 5.2, PB = Batch(), GB = Batch(), KB = Batch();
+    const CR = '#f6eedb', VM = '#c8432c', DK = '#2b2f33';
+    PB.add(new T.BoxGeometry(Lc, 1.7, 1.9), CR, 0, 1.55, 0);
+    PB.add(new T.BoxGeometry(Lc, 0.32, 1.7), DK, 0, 2.55, 0);
+    PB.add(new T.BoxGeometry(Lc + 0.02, 0.36, 1.94), VM, 0, 1.0, 0);
+    GB.add(new T.BoxGeometry(Lc * 0.86, 0.5, 1.95), '#ffffff', 0, 1.85, 0);
+    PB.add(new T.BoxGeometry(Lc - 0.4, 0.4, 1.6), DK, 0, 0.55, 0);
+    for (let k = -1; k <= 1; k += 2) for (let s = -1; s <= 1; s += 2) PB.add(new T.CylinderGeometry(0.34, 0.34, 0.2, 14), DK, k * 1.7, 0.5, s * 0.78, Math.PI / 2);
     if (kind === 'loco') {
-      const nose = shadowy(new T.Mesh(new T.SphereGeometry(1, 22, 14, 0, Math.PI), cream)); nose.rotation.y = Math.PI / 2; nose.scale.set(0.96, 0.95, 1.5); nose.position.set(Lc / 2, 1.55, 0); g.add(nose);
-      const nb = new T.Mesh(new T.SphereGeometry(1, 22, 8, 0, Math.PI, Math.PI * 0.55, Math.PI * 0.2), verm); nb.rotation.y = Math.PI / 2; nb.scale.set(0.98, 0.97, 1.52); nb.position.set(Lc / 2, 1.55, 0); g.add(nb);
-      const lamp = new T.Mesh(new T.SphereGeometry(0.18, 10, 8), new T.MeshBasicMaterial({ color: '#fff4cf' })); lamp.position.set(Lc / 2 + 1.45, 1.75, 0); g.add(lamp);
-      const chim = shadowy(new T.Mesh(new T.CylinderGeometry(0.22, 0.3, 0.7, 10), dark)); chim.position.set(Lc / 2 - 0.4, 2.95, 0); g.add(chim);
-      const ws = new T.Mesh(new T.BoxGeometry(0.5, 0.45, 1.5), winMat); ws.position.set(Lc / 2 + 0.6, 2.0, 0); ws.rotation.z = -0.6; g.add(ws);
+      PB.add(new T.SphereGeometry(1, 22, 14, 0, Math.PI), CR, Lc / 2, 1.55, 0, 0, Math.PI / 2, 0, 0.96, 0.95, 1.5);
+      PB.add(new T.SphereGeometry(1, 22, 8, 0, Math.PI, Math.PI * 0.55, Math.PI * 0.2), VM, Lc / 2, 1.55, 0, 0, Math.PI / 2, 0, 0.98, 0.97, 1.52);
+      KB.add(new T.SphereGeometry(0.18, 10, 8), '#fff4cf', Lc / 2 + 1.45, 1.75, 0);
+      PB.add(new T.CylinderGeometry(0.22, 0.3, 0.7, 10), DK, Lc / 2 - 0.4, 2.95, 0);
+      GB.add(new T.BoxGeometry(0.5, 0.45, 1.5), '#ffffff', Lc / 2 + 0.6, 2.0, 0, 0, 0, -0.6);
     }
-    if (kind === 'tail') {
-      for (let s = -1; s <= 1; s += 2) { const tl = new T.Mesh(new T.SphereGeometry(0.13, 8, 6), new T.MeshBasicMaterial({ color: '#ff3b2a' })); tl.position.set(-Lc / 2 - 0.05, 1.2, s * 0.6); g.add(tl); }
-    }
+    // side doorways (dark recesses); the leaves themselves are one instanced mesh for the whole train
+    const dx = kind === 'loco' ? [-1.6] : [1.3, -1.3];
+    dx.forEach(x => { for (const s of [-1, 1]) PB.add(new T.BoxGeometry(0.86, 1.47, 0.02), '#1d2024', x, 1.47, s * 0.952); });
+    g.userData.doors = dx;
+    if (kind === 'tail') for (let s = -1; s <= 1; s += 2) KB.add(new T.SphereGeometry(0.13, 8, 6), '#ff3b2a', -Lc / 2 - 0.05, 1.2, s * 0.6);
+    g.add(PB.mesh(trainMat), GB.mesh(winMat, false));
+    if (KB.count()) g.add(KB.mesh(lampBasic, false));
     scene.add(g); return g;
   }
   train.push(car('loco'), car(''), car('tail'));
+  // door leaves: two per doorway, both sides; the platform side (the car's -z) slides open at stations
+  const leafSlots = [];
+  train.forEach((g, k) => g.userData.doors.forEach(x => { for (const s of [-1, 1]) for (const e of [-1, 1]) leafSlots.push({ k, x, s, e }); }));
+  const trainLeaves = new T.InstancedMesh(new T.BoxGeometry(0.42, 1.45, 0.03), new T.MeshStandardMaterial({ color: '#ece2cc', roughness: 0.5 }), leafSlots.length);
+  trainLeaves.frustumCulled = false; trainLeaves.castShadow = true; scene.add(trainLeaves);
+  let outDoor = 0;
+  const _lm = new T.Matrix4(), _lp = new T.Vector3(), _lq = new T.Quaternion(), _ls = new T.Vector3(1, 1, 1);
+  function placeLeaves() {
+    trainLeaves.visible = train[0].visible;
+    if (!trainLeaves.visible) return;
+    leafSlots.forEach((l, n) => {
+      const g = train[l.k], slide = l.s < 0 ? outDoor * 0.41 : 0;
+      _lm.compose(_lp.set(l.x + l.e * (0.215 + slide), 1.47, l.s * 0.968), _lq, _ls).premultiply(g.matrix);
+      trainLeaves.setMatrixAt(n, _lm);
+    });
+    trainLeaves.instanceMatrix.needsUpdate = true;
+  }
   const puffs = [], puffG = new T.IcosahedronGeometry(0.5, 1);
   for (let i = 0; i < 14; i++) { const m = new T.Mesh(puffG, new T.MeshStandardMaterial({ color: '#ffffff', transparent: true, opacity: 0.8, roughness: 1, depthWrite: false })); m.userData.t = i / 14; scene.add(m); puffs.push(m); }
 
@@ -813,6 +901,9 @@ if (!renderer) {
   const fine = matchMedia('(pointer: fine)').matches;
   const EYE = -8.5;                                  // the driver's eye, along the line from the train's marker: stopped, the platform and its sign are just ahead
   const eye = new T.Vector3(), fLook = new T.Vector3(), fA = new T.Vector3(), fB = new T.Vector3(), cabE = new T.Euler(0, 0, 0, 'YXZ');
+  // stopped at a station, the camera leans in to here (station-local: camera x, y, z, then where it looks)
+  const LEANW = [-10.5, 11.3, 24, -6, 3, -9], LEANP = [0, 13.5, 27, 1.5, -4, -6];
+  let lean2 = 0;
   let fSnap = true, lean = 0, glance = 0, hYaw = 0, hPitch = 0, jolt = 0, joltV = 0, swZ = 0, swZv = 0, swX = 0, swXv = 0, accS = 0, prevVel = 0, needle = 0;
   const uAt = s => (((s % L) + L) % L) / L;
   function setCab(on) {
@@ -853,10 +944,62 @@ if (!renderer) {
   const walkBtn = document.getElementById('walkbtn'), doorsEl = document.getElementById('doors'), toast = document.getElementById('toast');
   const VW = 12;                                     // the train's easy pace while you walk (it slows through stations)
   let stopAt = -1, stopTarget = null, arrivedT = 0, toastT = 0;
+  // while you walk, the train keeps a real timetable: it stops at every station, waits with its doors open, then runs on
+  const DWELL = 12;
+  let svcTarget = null, svcK = -1, dwellT = -1;      // dwellT < 0: running; >= 0: seconds stood at svcK
+  let chimeT = -1, doorsClosing = false, prevSvc = null;   // prevSvc: the station just left, so its board can slide away behind             // when the departure chime rang; the doors shut from then
+  // where a point in the coaches is in the world (and at station k), from where the walker stands and the world eye this frame
+  const wEye = new T.Vector3(), wTg = new T.Vector3(1, 0, 0), _cw = { x: 0, z: 0 };
+  function coachToLocal(k, px, pz) {
+    const p = walk.pos(), along = p.z - pz, side = px - p.x;
+    const wx = wEye.x + wTg.x * along - wTg.z * side, wz = wEye.z + wTg.z * along + wTg.x * side;
+    const inf = stInfo[k], dx = wx - inf.x, dz = wz - inf.z, c = Math.cos(inf.a), sn = Math.sin(inf.a);
+    _cw.x = dx * c - dz * sn; _cw.z = dx * sn + dz * c; return { x: _cw.x, z: _cw.z };
+  }
+  // where the board beside the cab stands on station svcK's platform, so people there keep behind it rather than walk through it
+  function walkSignZone() {
+    if (svcK < 0 || !walk._signs) return null;
+    const b = walk._signs()[0]; if (!b || !b.vis) return null;
+    const p = walk.pos(), at = (px, pz) => dwellT >= 0 ? coachToLocal(svcK, px, pz) : { x: walk.offset() + (p.z - pz), z: px - p.x };
+    const a = at(b.x + 0.1, b.z - 2.3), c = at(b.x + 0.1, b.z + 2.3), zb = Math.min(a.z, c.z);
+    if (!(zb > -8 && zb < -1.6)) return null;   // nowhere on this platform
+    return { cx: (a.x + c.x) / 2, half: Math.abs(a.x - c.x) / 2, zb };
+  }
+  // the coach doors that open onto the platform at station k (while the train stands there, or as it comes in)
+  function coachDoorsAt(k) {
+    const out = [], ids = new Set();
+    if (!walk || !walk.doorPoints || k < 0) { if (walk && walk.setUsable) walk.setUsable(ids); return out; }
+    const inf = stInfo[k], p = walk.pos();
+    let ds = ((trainS - S[k]) % L + L) % L; if (ds > L / 2) ds -= L;
+    walk.doorPoints().forEach(d => {
+      // stood at the platform: exactly where the world shows it; coming in: where it will be when the train stops
+      const q = dwellT >= 0 ? coachToLocal(k, d.x, d.z) : { x: walk.offset() + (p.z - d.z), z: d.x - p.x };
+      if (Math.abs(q.x) <= inf.len / 2 - 0.7) { out.push({ id: d.id, x: q.x, z: q.z }); ids.add(d.id); }
+    });
+    walk.setUsable(ids);
+    return out;
+  }
   const walkEnv = { hor: new T.Color('#ffe4bf'), sunC: new T.Color('#ffffff'), sunI: 1, sunDir: new T.Vector3(0, 1, 0), lights: 0, lat: 0, jolt: 0, joltV: 0, acc: 0, heading: 0 };
   if (window.AdityaWalk && walkBtn) {
-    try { walk = window.AdityaWalk(T, { reduce, mobile, canvas, onDoor: () => { if (soundOn()) hiss(0.6); }, onCab: walkToCab }); }
+    try { walk = window.AdityaWalk(T, { reduce, mobile, canvas, onDoor: () => { if (soundOn()) hiss(0.6); }, onCab: walkToCab,
+      // a rider stepped out of a coach door onto the platform: the station's people carry them on from the same spot
+      onAlight: (look, px, pz) => { if (life && svcK >= 0) { const q = coachToLocal(svcK, px, pz); life.alightAt(svcK, look, q.x, q.z); } } }); }
     catch (e) { walk = null; console.warn('coach walk unavailable', e); }
+    if (dbg && walk) window.__walk = walk;
+  }
+  /* --- life at the stations: furniture, signals, people, pigeons and a cat (life.js) --- */
+  let life = null;
+  if (window.AdityaLife) {
+    try {
+      life = window.AdityaLife(T, {
+        scene, stations: stInfo, N, reduce, mobile, getAudio: () => audio, soundOn,
+        seatCount: () => (walk && walk.seatCount ? walk.seatCount() : 0),
+        seatsFor: id => (walk && walk.seatsFor ? walk.seatsFor(id) : []),
+        onRiders: list => { if (walk && walk.setRiders) walk.setRiders(list); }
+      });
+      stInfo.forEach(s => s.extras.forEach(m => { m.visible = false; }));
+      if (dbg) window.__life = life;
+    } catch (e) { life = null; console.warn('station life unavailable', e); }
   }
   function setWalkBtn(on, label) {
     walkBtn.setAttribute('aria-pressed', on);
@@ -869,8 +1012,15 @@ if (!renderer) {
     toastT = setTimeout(() => { toast.classList.remove('on'); toastT = setTimeout(() => { toast.hidden = true; }, 500); }, 5200);
   }
   // the next station the train can stop at from its speed, and where that is along the line ahead
+  function nextStation() {
+    const need = Math.max(4, runV * runV / 10) + 1;
+    let k = 0, bd = 1e9;
+    for (let i = 0; i < N; i++) { let d = S[i] - trainS; while (d < need) d += L; if (d < bd) { bd = d; k = i; } }
+    return { k, target: trainS + bd };
+  }
   function pickStop() {
     if (stopTarget !== null) return { k: stopAt, target: stopTarget };
+    if (svcTarget !== null) return { k: svcK, target: dwellT >= 0 ? trainS : svcTarget };   // it is stopping there anyway
     const need = Math.max(4, runV * runV / 10) + 1;
     let k = 0, bd = 1e9;
     for (let i = 0; i < N; i++) { let d = S[i] - trainS; while (d < need) d += L; if (d < bd) { bd = d; k = i; } }
@@ -889,9 +1039,12 @@ if (!renderer) {
     if (soundOn()) { pinpon(); setTimeout(() => { if (soundOn()) hiss(); }, 380); }
     shut(() => {
       if (cab) setCab(false);
-      walking = true; stopTarget = null; stopAt = -1; arrivedT = 0; loopMode = false;
+      walking = true; stopTarget = null; stopAt = -1; arrivedT = 0; loopMode = false; chimeT = -1; doorsClosing = false; prevSvc = null;
       const off = trainS - lastS; trainS = ((trainS % L) + L) % L; lastS = trainS - off;
       runV = Math.min(runV, 20);
+      // boarded at a platform: the train waits there first, a little less than a full stop
+      svcTarget = null; svcK = -1; dwellT = -1;
+      for (let i = 0; i < N; i++) { const d = trainS - S[i]; if (Math.abs(d) < 1.5 && Math.abs(runV) < 1) { svcK = i; svcTarget = trainS = S[i]; lastS = trainS; runV = 0; dwellT = DWELL * 0.45; } }
       train.forEach(g => { g.visible = false; }); puffs.forEach(m => { m.visible = false; });
       root.classList.add('walking'); walk.enter(); applyProj(); lastLed = '';
       setWalkBtn(true);
@@ -906,7 +1059,7 @@ if (!renderer) {
   }
   // back out of the coaches: on the platform at station k, or into the driver's seat
   function finishWalk(k, toCab) {
-    walking = false; stopTarget = null; stopAt = -1; arrivedT = 0;
+    walking = false; stopTarget = null; stopAt = -1; arrivedT = 0; svcTarget = null; svcK = -1; dwellT = -1; chimeT = -1; doorsClosing = false;
     if (trainS >= L) { trainS -= L; lastS -= L; }
     if (toCab && k === 0 && trainS > S[0] + 0.5) { loopMode = true; pStill = 0; }
     root.classList.remove('walking'); walk.leave();
@@ -937,12 +1090,13 @@ if (!renderer) {
     walkBtn.addEventListener('click', () => { if (walking) stepOff(); else enterWalk(); });
     addEventListener('keydown', e => { if (e.key === 'Escape' && walking) stepOff(); });
   }
-  let lastWalkLed = '';
+  let lastWalkLed = '', signsWalking = false;
   function walkBoard(cp) {
     let k, t;
     const ci = Math.round(cp), near = Math.abs(cp - ci) < 0.1;
     if (stopTarget !== null) { k = trainS >= stopTarget - 0.05 ? 'ただいま' : '次は'; t = names[stopAt]; }
-    else if (near) { k = runV > 3 ? '通過' : 'ただいま'; t = names[((ci % N) + N) % N]; }
+    else if (near && runV <= 3) { k = 'ただいま'; t = names[((ci % N) + N) % N]; }
+    else if (svcK >= 0) { k = '次は'; t = names[svcK]; }                 // the train stops everywhere now: the board names the next stop
     else { k = '次は'; t = names[Math.ceil(cp) % N]; }
     if (k + t !== lastWalkLed) { ledK.textContent = k; led.textContent = t; lastWalkLed = k + t; walk.setLed(k, t.split(' · ')[0]); }
     routeLinks.forEach(a => a.classList.remove('on'));
@@ -959,15 +1113,27 @@ if (!renderer) {
       let want;
       if (stopTarget !== null) { const d = stopTarget - trainS; want = d > 0.03 ? Math.min(d > 150 ? 48 : VW, Math.sqrt(10 * d)) : 0; }
       else {
-        let near = 1e9;
-        for (let i = 0; i < N; i++) { const d = ((trainS - S[i]) % L + L) % L; near = Math.min(near, d, L - d); }
-        want = 7 + (VW - 7) * smooth(8, 26, near);
+        if (svcTarget === null) { const n = nextStation(); svcTarget = n.target; svcK = n.k; dwellT = -1; }
+        if (dwellT >= 0) {
+          want = 0; dwellT += dt;
+          // once everyone is off and on (or after a long wait), the chime rings and the doors shut; then off we go
+          if (chimeT < 0 && dwellT >= DWELL - 2.4 && (!(walk.busy && walk.busy()) || dwellT > DWELL + 8)) {
+            chimeT = dwellT; doorsClosing = true;
+            if (soundOn()) { pinpon(); setTimeout(() => { if (soundOn()) hiss(0.6); }, 900); }
+          }
+          if (chimeT >= 0 && dwellT > chimeT + 2.4) { prevSvc = { k: svcK, target: svcTarget }; svcTarget = null; svcK = -1; dwellT = -1; chimeT = -1; doorsClosing = false; walk.notice(''); }
+        } else { const d = svcTarget - trainS; want = d > 0.03 ? Math.min(d > 150 ? 30 : VW, Math.sqrt(7 * d)) : 0; }
       }
       if (reduce) runV = want;
-      else runV += Math.max(-9 * dt, Math.min((stopTarget !== null ? (stopTarget - trainS > 150 ? 10 : 6) : 4) * dt, want - runV));
+      else runV += Math.max(-9 * dt, Math.min((stopTarget !== null ? (stopTarget - trainS > 150 ? 10 : 6) : 3.5) * dt, want - runV));
       trainS += runV * dt;
       if (stopTarget !== null && (trainS >= stopTarget || (stopTarget - trainS < 0.03 && runV < 0.6))) { trainS = stopTarget; runV = 0; }
-      if (stopTarget === null && trainS >= L) { trainS -= L; lastS -= L; }
+      if (stopTarget === null && svcTarget !== null && dwellT < 0 && (trainS >= svcTarget || (svcTarget - trainS < 0.03 && runV < 0.6))) {
+        trainS = svcTarget; runV = 0; dwellT = 0;
+        if (soundOn()) hiss(0.7);
+        walk.notice(`Now at ${ST[svcK][2]}. The doors are open.`);
+      }
+      if (stopTarget === null && trainS >= L) { trainS -= L; lastS -= L; if (svcTarget !== null) svcTarget -= L; if (prevSvc) prevSvc.target -= L; }
     } else {
     let target = loopMode ? S[0] + L : Sx(p);
     if (!loopMode && trainS > L) trainS -= L;
@@ -988,7 +1154,17 @@ if (!renderer) {
     const vel = (trainS - lastS) / Math.max(dt, 1e-3); lastS = trainS; dist += Math.abs(vel * dt);
     const speed = Math.min(1, Math.abs(vel) / 40);
     const cp = sToP(trainS);
-    train.forEach((g, k) => placeCar(g, trainS - k * 5.6));
+    train.forEach((g, k) => { placeCar(g, trainS - k * 5.6); g.updateMatrix(); });
+    // the station name boards: on the platforms, except while you walk the coaches, when they stand beside the cab
+    if (signsWalking !== walking) { signsWalking = walking; stInfo.forEach(si => { si.signG.visible = !walking; }); }
+    if (walking && walk.setSigns) walk.setSigns([
+      svcK >= 0 && svcTarget !== null ? { map: stInfo[svcK].signMap, offset: svcTarget - trainS } : null,
+      prevSvc ? { map: stInfo[prevSvc.k].signMap, offset: prevSvc.target - trainS, leaving: true } : null
+    ]);
+    { const want = life && life.doorsOpen({ shut: doorsClosing }) ? 1 : 0;
+      outDoor = reduce ? want : Math.max(0, Math.min(1, outDoor + Math.sign(want - outDoor) * dt * 1.6));
+      if (walking && walk.setDoors) walk.setDoors(want);
+      placeLeaves(); }
     wheels.forEach(w => { w.rotation.y = dist / 0.34; });
 
     // camera: outside the loop's front, a little above; follows the train all the way round
@@ -1005,7 +1181,8 @@ if (!renderer) {
       Object.assign(walkEnv, { lat: dh / 12 * vel * Math.abs(vel), jolt, joltV, acc: accS, heading: Math.atan2(tg.z, tg.x) });
       const w = walk.update(dt, walkEnv);
       curve.getPointAt(uAt(trainS + w.s), eye); curve.getTangentAt(uAt(trainS + w.s), tg);
-      eye.y = 1.6 + w.bob;
+      wEye.copy(eye); wTg.copy(tg).setY(0).normalize();
+      eye.y = 2.45 + w.bob;                          // the coach floor stands level with the platforms
       fA.set(eye.x + tg.x, eye.y, eye.z + tg.z);
       camera.position.copy(eye); camera.lookAt(fA);
       camera.rotateY(w.yaw); camera.rotateX(w.pitch); camera.rotateZ(w.roll);
@@ -1015,6 +1192,16 @@ if (!renderer) {
     else { v3.set(tx - 13 + orbit + mouse.x * 4, 12.5 + speed * 1.5 - mouse.y * 2.5 + rear * 7, tz + 30 + rear * 6); look.set(tx - 9, 3, tz - 8 - rear * 10); }
     // smooth the camera's offset from the train, not its world position, so it never falls behind
     anchor.set(tx, 0, tz); v3.sub(anchor); look.sub(anchor);
+    // stopped at a station, the camera leans in a little on the platform, where the people are
+    const atSt = Math.abs(vel) < 0.6 && Math.abs(cp - Math.round(cp)) < 0.05 && rear < 0.05 && Math.round(cp) % N !== 3;   // not at the Workshop: its tickets cover the screen and the billboards are the view
+    lean2 = reduce ? (atSt ? 1 : 0) : lean2 + ((atSt ? 1 : 0) - lean2) * Math.min(1, dt * (atSt ? 0.7 : 2.2));
+    if (lean2 > 0.001) {
+      // to a framing set from the station itself, so every platform looks the same however the line curves there
+      const ci = ((Math.round(cp) % N) + N) % N, sx = ci * SP, sz = zf(sx), a = -Math.atan(dzf(sx)), ca = Math.cos(a), sa = Math.sin(a);
+      const P = portrait ? LEANP : LEANW, at = (lx, y, lz, out) => out.set(sx + lx * ca + lz * sa - anchor.x, y, sz - lx * sa + lz * ca - anchor.z);
+      at(P[0] + mouse.x * 3, P[1] - mouse.y * 1.5, P[2], fA); at(P[3], P[4], P[5], fB);
+      v3.lerp(fA, lean2); look.lerp(fB, lean2);
+    }
     if (first || reduce) { camPos.copy(v3); lookS.copy(look); } else { const a = 1 - Math.exp(-dt * 5); camPos.lerp(v3, a); lookS.lerp(look, a * 1.2); }
     first = false;
     camera.position.copy(camPos).add(anchor); camera.lookAt(look.copy(lookS).add(anchor));
@@ -1094,24 +1281,27 @@ if (!renderer) {
     }
     beacon.visible = Math.sin(t * 3) > 0.2;
     bhU.uTime.value = t; bhU.uA.value = weight(cp, 3, 0.9); bh.lookAt(camera.position); bh.visible = bhU.uA.value > 0.01;
-    petU.uTime.value = t; petU.uA.value = weight(cp, 5, 0.8) * 0.9;
+    petU.uTime.value = t; petU.uA.value = weight(cp, 5, 0.8) * 0.9; petals.visible = petU.uA.value > 0.01;
 
     // living details
-    clouds.children.forEach(c => { c.position.x += c.userData.v * dt; if (c.position.x > X1 + 20) c.position.x = X0 - 20; });
+    for (let i = 0; i < cloudX.length; i++) { cloudX[i] += cloudV[i] * dt; if (cloudX[i] > X1 + 20) cloudX[i] = X0 - 20; }
+    { const { P, owner, base } = clouds.userData, a = P.array; for (let k = 0; k < P.count; k++) a[k * 3] = base[k] + cloudX[owner[k]]; P.needsUpdate = true; }
     balloons.forEach((b, i) => { b.position.y = b.userData.y + Math.sin(t * 0.4 + i * 2) * 1.2; b.position.x = b.userData.x + Math.sin(t * 0.05 + i) * 12; b.rotation.y = t * 0.1 + i; });
     boats.forEach((b, i) => { b.position.y = -0.25 + Math.sin(t * 1.4 + i) * 0.12; b.rotation.z = Math.sin(t * 1.1 + i) * 0.08; b.rotation.y = i; });
     planes.forEach(pl => { const k = pl.userData.k, a = t * 0.35 + k * 2.1, r = 9 + k * 2.5;
       pl.position.set(seaX - 4 + Math.cos(a) * r, 7 + k * 1.5 + Math.sin(t * 1.3 + k) * 0.8, zf(seaX) - 16 + Math.sin(a) * r * 0.6);
       pl.rotation.set(Math.sin(t + k) * 0.2, -a, Math.cos(a) * 0.35); });
     prints.forEach(g => { g.position.y = g.userData.y + Math.sin(t * 0.9 + g.userData.k) * 0.25; g.rotation.y = Math.sin(t * 0.5 + g.userData.k) * 0.18; g.rotation.z = Math.sin(t * 0.7 + g.userData.k * 2) * 0.04; });
-    birds.forEach(b => {
-      const k = b.userData.k, row = Math.floor((k + 1) / 2), side = k % 2 ? 1 : -1;
-      const fx = ((t * 6 + 200) % 700) - 300 + tx * 0.6;
-      b.position.set(fx - row * 1.8, 17 + Math.sin(t * 0.7) * 1.5 + row * 0.3, tz - 26 + side * row * 1.6);
-      const flap = Math.sin(t * 9 + k) * 0.45, arr = b.geometry.attributes.position;
-      arr.setY(1, 0.25 + flap); arr.setY(4, 0.25 + flap); arr.needsUpdate = true;
-      b.rotation.y = -Math.PI / 2;
-    });
+    { const BA = birds.geometry.attributes.position, a = BA.array, fx = ((t * 6 + 200) % 700) - 300 + tx * 0.6;
+      for (let k = 0; k < 9; k++) {
+        const row = Math.floor((k + 1) / 2), side = k % 2 ? 1 : -1, flap = Math.sin(t * 9 + k) * 0.45;
+        const px = fx - row * 1.8, py = 17 + Math.sin(t * 0.7) * 1.5 + row * 0.3, pz = tz - 26 + side * row * 1.6;
+        for (let v = 0; v < 6; v++) {          // rotation.y = -PI/2: local (x, y, z) -> world (-z, y, x)
+          const lx = birdBase[v * 3], ly = (v === 1 || v === 4) ? 0.25 + flap : birdBase[v * 3 + 1], lz = birdBase[v * 3 + 2], o = (k * 6 + v) * 3;
+          a[o] = px - lz; a[o + 1] = py + ly; a[o + 2] = pz + lx;
+        }
+      }
+      BA.needsUpdate = true; }
     const loco = train[0], hx = Math.cos(loco.rotation.y), hz = -Math.sin(loco.rotation.y);
     const cx = loco.position.x + hx * 2.2, cz = loco.position.z + hz * 2.2;
     puffs.forEach(m => {
@@ -1121,9 +1311,16 @@ if (!renderer) {
       m.scale.setScalar(0.5 + u * 1.8); m.material.opacity = 0.75 * (1 - u) * (u < 0.08 ? u / 0.08 : 1);
     });
 
+    if (dbg && window.__cam) { const c = window.__cam; camera.position.set(c[0], c[1], c[2]); camera.lookAt(c[3], c[4], c[5]); }
+    if (life) {
+      try { life.update(dt, t, { trainS, vel, S, L, walking, cab, cabEye: EYE, stopTarget, stopAt, lights, camera, shut: doorsClosing, walkDoors: walking ? coachDoorsAt(svcK) : null, walkSign: walking ? walkSignZone() : null, svcK }); }
+      catch (e) { console.warn('station life stopped', e); life = null; }
+    }
+    if (!(dbg && window.__noRender)) {                // (tests only: run the logic without drawing)
     renderer.render(scene, camera);
     if (cab) { renderer.autoClear = false; renderer.clearDepth(); renderer.render(cabScene, cabCam); renderer.autoClear = true; }
     else if (walking) { renderer.autoClear = false; renderer.clearDepth(); renderer.render(walk.scene, walk.cam); renderer.autoClear = true; }
+    }
 
     // rail clacks, arrival chime (by scrolling or by the station buttons), LED board
     const j = Math.floor(trainS / 12);
@@ -1137,7 +1334,8 @@ if (!renderer) {
       if (stopTarget !== null && trainS === stopTarget) { arrivedT += dt; if (arrivedT > 1.2 && !switching) { switching = true; const k = stopAt; if (soundOn()) hiss(); shut(() => finishWalk(k, false), 520); } }
       else arrivedT = 0;
     } else updateBoard(cp, moving, vel);
-    if (dbg) window.__line = { s: trainS, L, cp, loopMode, cab, walking, stopAt, walk: walk && walking ? walk.debug() : null, x: train[0].position.x, z: train[0].position.z, cam: camera.position.toArray().map(v => +v.toFixed(1)), scr: train[0].position.clone().project(camera).toArray().map(v => +v.toFixed(2)) };
+    if (dbg) { window.__c2l = (px, pz) => coachToLocal(svcK, px, pz); window.__wsz = () => walking ? walkSignZone() : null; window.__cam3 = camera; if (window.__each) try { window.__each(); } catch (e) { (window.__errs = window.__errs || []).push(String(e)); } }
+    if (dbg) window.__line = { calls: renderer.info.render.calls, tris: renderer.info.render.triangles, geos: renderer.info.memory.geometries, s: trainS, L, cp, loopMode, cab, walking, stopAt, walk: walk && walking ? walk.debug() : null, life: life ? life.debug() : null, lean2: +lean2.toFixed(2), vel: +vel.toFixed(2), svcK, dwellT: +dwellT.toFixed(1), x: train[0].position.x, z: train[0].position.z, cam: camera.position.toArray().map(v => +v.toFixed(1)), scr: train[0].position.clone().project(camera).toArray().map(v => +v.toFixed(2)) };
     requestAnimationFrame(frame);
   }
   requestAnimationFrame(frame);

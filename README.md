@@ -21,6 +21,21 @@ A personal portfolio as a little 3D railway. Scroll and the train runs from stat
   </tr>
 </table>
 
+### Life at the stations
+
+Every station has its own furniture and its own crowd: vending machines and a sleepy cat in the hill town, a chai stall and a big clock at Origins, a kiosk and single seats in the city, a standing soba counter at the Workshop, a post box and a book shelf by the sea, an ekiben stand and a station stamp under the sakura. A few low-poly people wander, sit, buy drinks, pet the cat and chat in speech bubbles, in English, Japanese and Hindi. When the train comes in, some of them walk to the doors and get on, riders whose stop it is get off, and the riders on board sit in the coaches you can walk through. While you walk the coaches the train keeps a timetable: it stops at every station and the sliding doors open on the platform side. Riders whose stop it is get up, walk to a door that opens onto the platform and step off, then carry on along the platform; new riders walk up to the door, step in and walk down the aisle to sit down. Once everyone is through, the chime sounds, the doors close and the train runs on. Every person walks one unbroken way: up the steps from the street, along the platform, through a door, to a seat, and back out again, so nobody pops in or out in view. From the driver's seat the cars are behind you, so people get on and off just behind the cab, and never cross the tracks in front of you. Each station's name board stands at the front of the train, beside the driver's coach, in every view, so it never blocks a door, and people walk round it. People never leave the platform, and the crowd stays small so the site stays quick. Japanese-style signals guard each platform: the home signal shows caution as a train comes in to stop, the starter turns green a few seconds into the stop with a short departure melody, and pigeons take off as the train arrives. The clocks keep Indian time.
+
+![The train pulls into Origins: people walk to the doors, chat in speech bubbles in Hindi and English, and the starter signal turns green](docs/screenshots/stations.gif)
+
+![Inside the last coach at the Day job stop: a rider steps in through the open door and walks down the aisle, another walks out onto the platform and away, then the doors close](docs/screenshots/doors.gif)
+
+<table>
+  <tr>
+    <td width="50%"><img src="docs/screenshots/life-writing.jpg" alt="The seaside station under the lighthouse, with people on the platform, a clock, a vending machine and the starter signal past the train's nose"><br><sub><b>By the sea.</b> The camera leans in on the platform while the train waits.</sub></td>
+    <td width="50%"><img src="docs/screenshots/life-cab.jpg" alt="From the driver's cab: the Detours platform with a vending machine, a hanging clock and two people talking in speech bubbles, one in Hindi"><br><sub><b>From the cab.</b> Pulling in to Detours while two riders talk.</sub></td>
+  </tr>
+</table>
+
 Two more ways to ride: the driver's view (V) puts you in the cab, and "Walk the coaches" lets you walk through the train while it runs on by itself, from the oldest stories at the back to the present at the front, and on into the cab. "Step off" stops the train at the next station.
 
 Plain HTML, CSS and JavaScript with three.js r128 (vendored in `vendor/`, MIT licence). No build step: serve the folder as static files.
@@ -28,6 +43,7 @@ Plain HTML, CSS and JavaScript with three.js r128 (vendored in `vendor/`, MIT li
 - `index.html`: all the content
 - `style.css`: the paper and ticket look
 - `main.js`: the 3D world, the train, the station board, the driver's view and the synthesised sound
+- `life.js`: life at the stations: each station's furniture, the signals, the clocks, pigeons, a cat and the people (their looks, what they do, what they say and the riders on the train)
 - `walk.js`: the walk through the coaches ("Walk the coaches"): five coaches and the cab, built at human scale and drawn over the world from inside the moving train. Each coach's posters and cards are in `index.html`, inside `#coaches`
 - `img/`: project screenshots, illustrated covers and photos
 

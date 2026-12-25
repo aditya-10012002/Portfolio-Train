@@ -12,6 +12,7 @@ window.AdityaWalk = function (T, opt) {
   const CL = 16, GW = 1.2, HW = 1.4, HT = 2.35, EYE = 1.6, TAU = Math.PI * 2;
   const PITCH = CL + GW, zR = i => -i * PITCH, zF = i => zR(i) - CL;
   const WINS = [3, 8, 13], PANS = [5.5, 10.5], W0 = 0.85, W1 = 1.85, WW = 2.4;
+  const SDOOR = [0.6, CL - 0.6], DWD = 0.74, DH = 1.9;   // side doors near each end: distance from the coach's rear, width, height
   const CAB = zF(NC - 1), CABL = 2.7;
   const ZMAX = -0.8, ZMIN = CAB + 0.6;
   const JP = '"Zen Kaku Gothic New", "Hiragino Kaku Gothic ProN", sans-serif', SANS = '"IBM Plex Sans", sans-serif', DOT = '"DotGothic16", monospace';
@@ -78,7 +79,7 @@ window.AdityaWalk = function (T, opt) {
   mat('seatFrame', '#3a3330', { roughness: 0.7 }); mat('heater', '#8e8577', { roughness: 0.6, metalness: 0.3 });
   mat('door', '#b48a5e', { roughness: 0.5 }); mat('tatami', '#ffffff', { map: tatamiTex, roughness: 1 }); mat('lacquer', '#3d1b14', { roughness: 0.25 });
   mat('zabuton', '#2c4677', { roughness: 1 }); mat('cabWall', '#8db3a1'); mat('dash', '#456457'); mat('dashTop', '#2c3934', { roughness: 0.95 }); mat('black', '#1c1b1a', { roughness: 0.4 });
-  mat('frameWood', '#5a3a24', { roughness: 0.45 }); mat('gwall', '#2f4b45', { roughness: 0.9 }); mat('mat', '#f7f3ea', { roughness: 0.95 });
+  mat('frameWood', '#5a3a24', { roughness: 0.45 }); mat('stepLine', '#e8b830', { roughness: 0.6 }); mat('doorLeaf', '#cfd3d4', { metalness: 0.45, roughness: 0.4 }); mat('gwall', '#2f4b45', { roughness: 0.9 }); mat('mat', '#f7f3ea', { roughness: 0.95 });
   const lampMats = [mat('lamp', '#fff3d6', { emissive: '#ffd08a', emissiveIntensity: 0.4 }), mat('lantern', '#fbe9c4', { emissive: '#ffb45a', emissiveIntensity: 0.5 })];
   M.glass = new T.MeshBasicMaterial({ map: glassTex, transparent: true, opacity: 0.07, depthWrite: false, side: T.DoubleSide });
   cars.forEach((c, i) => {
@@ -126,14 +127,19 @@ window.AdityaWalk = function (T, opt) {
     put(key, g, x, y, z, rx, ry);
   }
   const rectPath = (p, x0, y0, x1, y1) => { p.moveTo(x0, y0); p.lineTo(x1, y0); p.lineTo(x1, y1); p.lineTo(x0, y1); p.lineTo(x0, y0); return p; };
-  function holed(key, x0, y0, x1, y1, holes, px, py, pz, ry) {     // a wall with openings cut out of it
-    const s = rectPath(new T.Shape(), x0, y0, x1, y1);
+  function holed(key, x0, y0, x1, y1, holes, px, py, pz, ry, notches) {     // a wall with openings cut out of it (notches: door gaps up from the bottom edge)
+    let s;
+    if (notches) {
+      s = new T.Shape(); s.moveTo(x0, y0);
+      notches.forEach(([a, b, top]) => { s.lineTo(a, y0); s.lineTo(a, top); s.lineTo(b, top); s.lineTo(b, y0); });
+      s.lineTo(x1, y0); s.lineTo(x1, y1); s.lineTo(x0, y1); s.lineTo(x0, y0);
+    } else s = rectPath(new T.Shape(), x0, y0, x1, y1);
     holes.forEach(h => s.holes.push(rectPath(new T.Path(), h[0], h[1], h[2], h[3])));
     put(key, new T.ShapeGeometry(s), px, py, pz, 0, ry);
   }
 
   /* ---------- the coaches ---------- */
-  const doors = [];
+  const doors = [], sideDoors = [];
   const doorway = [-0.46, 0, 0.46, 1.96];
   function doorFrame(z, dz) {
     box('frame', 0.07, 2.0, 0.07, -0.495, 1.0, z + dz); box('frame', 0.07, 2.0, 0.07, 0.495, 1.0, z + dz); box('frame', 1.06, 0.07, 0.07, 0, 1.995, z + dz);
@@ -185,9 +191,20 @@ window.AdityaWalk = function (T, opt) {
     // side walls: cream above with the windows cut out, wood below
     for (const s of [-1, 1]) {
       const wallOnly = th === 'gallery' && s < 0;      // the gallery's left wall is all photographs, no windows
-      holed(wallOnly ? 'gwall' : 'cream', -0.04, W0 - 0.06, CL + 0.04, HT + 0.04, wallOnly ? [] : WINS.map(d => [d - WW / 2, W0, d + WW / 2, W1]), s * HW, 0, r, Math.PI / 2);
-      plane('panel', CL + 0.04, W0 - 0.02, s * (HW - 0.006), (W0 - 0.02) / 2, mid, 0, Math.PI / 2, 11, 0.3);
-      box('brass', 0.04, 0.03, CL, s * (HW - 0.02), W0 - 0.05, mid);
+      holed(wallOnly ? 'gwall' : 'cream', -0.04, W0 - 0.06, CL + 0.04, HT + 0.04, wallOnly ? [] : WINS.map(d => [d - WW / 2, W0, d + WW / 2, W1]), s * HW, 0, r, Math.PI / 2, SDOOR.map(d => [d - DWD / 2, d + DWD / 2, DH]));
+      // the wood below the windows and its brass rail, in pieces between the doors
+      [[-0.02, SDOOR[0] - DWD / 2], [SDOOR[0] + DWD / 2, SDOOR[1] - DWD / 2], [SDOOR[1] + DWD / 2, CL + 0.02]].forEach(([a, b]) => {
+        plane('panel', b - a, W0 - 0.02, s * (HW - 0.006), (W0 - 0.02) / 2, r - (a + b) / 2, 0, Math.PI / 2, 11 * (b - a) / CL, 0.3);
+        box('brass', 0.04, 0.03, b - a, s * (HW - 0.02), W0 - 0.05, r - (a + b) / 2);
+      });
+      // side doors: a steel frame, a yellow-edged step plate, and leaves that slide away into the wall
+      SDOOR.forEach(d => {
+        const zc = r - d, x = s * (HW - 0.025);
+        box('silver', 0.06, DH + 0.04, 0.05, x, DH / 2, zc + DWD / 2 + 0.025); box('silver', 0.06, DH + 0.04, 0.05, x, DH / 2, zc - DWD / 2 - 0.025);
+        box('silver', 0.06, 0.06, DWD + 0.1, x, DH + 0.02, zc);
+        box('silver', 0.3, 0.012, DWD, s * (HW - 0.12), 0.006, zc); box('stepLine', 0.04, 0.014, DWD, s * (HW - 0.26), 0.008, zc);
+        sideDoors.push({ x: s * (HW + 0.03), z: zc, s, ci: i, id: sideDoors.length });
+      });
       if (wallOnly) { rodZ('brass', 0.012, CL - 0.6, s * (HW - 0.03), 2.2, mid); continue; }
       WINS.forEach(d => {
         const zc = r - d, x = s * (HW - 0.03);
@@ -235,6 +252,7 @@ window.AdityaWalk = function (T, opt) {
     else if (th === 'zashiki') { for (let z = r - 4.9; z > f + 1.2; z -= 3.3) lantern(0, z); }
     else for (let z = r - 1.6; z > f + 1; z -= 2.6) { put('lamp', new T.SphereGeometry(0.12, 14, 8, 0, TAU, 0, Math.PI / 2), 0, HT - 0.005, z, Math.PI); put('brass', new T.CylinderGeometry(0.14, 0.14, 0.015, 16), 0, HT - 0.006, z); }
   }
+  const seatList = [];                               // where a rider can sit: x, seat height, z, which way they face, kneeling?
   function boxSeats(i) {
     const r = zR(i), key = 'seat' + i;
     for (const d of WINS) for (const s of [-1, 1]) {
@@ -246,6 +264,7 @@ window.AdityaWalk = function (T, opt) {
         box(key, 0.86, 0.7, 0.12, xc, 0.84, zb, f * 0.12);
         box('cloth', 0.34, 0.2, 0.014, xc - 0.2, 1.06, zb - f * 0.04, f * 0.12); box('cloth', 0.34, 0.2, 0.014, xc + 0.2, 1.06, zb - f * 0.04, f * 0.12);
         box('seatFrame', 0.06, 0.18, 0.44, s * 0.5, 0.6, zs);
+        for (const dx of [-0.2, 0.2]) seatList.push({ x: xc + dx, y: 0.485, z: zs, ry: f > 0 ? Math.PI : 0, sp: [xc + dx, zc] });
       }
       box('sill', 0.3, 0.03, 0.46, s * (HW - 0.17), 0.79, zc); box('brass', 0.02, 0.14, 0.02, s * (HW - 0.06), 0.72, zc);
     }
@@ -262,6 +281,7 @@ window.AdityaWalk = function (T, opt) {
       rodZ('chrome', 0.014, CL - 1.6, s * 0.62, 2.2, mid);
       for (let z = r - 1; z > f + 0.9; z -= 2) box('chrome', 0.012, 0.15, 0.012, s * 0.62, 2.28, z);
       for (let z = r - 1.1; z > f + 1.1; z -= 0.56) straps.push([s * 0.62, z]);
+      for (let z = r - 1.5; z > f + 1.4; z -= 0.62) seatList.push({ x: s * (HW - 0.34), y: 0.46, z, ry: -s * Math.PI / 2, sp: [s * (HW - 0.82), z] });
     }
     for (const z of [r - 3.4, mid, f + 3.4]) for (const s of [-1, 1]) rodY('chrome', 0.018, 2.2, s * 0.86, 1.1, z);   // grab poles at the seat ends
   }
@@ -275,10 +295,12 @@ window.AdityaWalk = function (T, opt) {
         box(key, 0.52, 0.12, 0.52, 0.86, 0.42, z);
         box(key, 0.12, 0.62, 0.52, 0.56, 0.8, z, 0, 0, 0.16);
         box('woodDark', 0.5, 0.05, 0.06, 0.82, 0.62, z + 0.27); box('woodDark', 0.5, 0.05, 0.06, 0.82, 0.62, z - 0.27);
+        seatList.push({ x: 0.9, y: 0.48, z, ry: Math.PI / 2, sp: [0.86, zc] });
       }
       box('sill', 0.3, 0.03, 0.6, HW - 0.17, 0.79, zc);
       // on the left, a padded bench under each window to sit and look at the photos opposite
       box('woodDark', 0.42, 0.34, 2.0, -(HW - 0.24), 0.17, zc); box(key, 0.48, 0.12, 2.0, -(HW - 0.26), 0.4, zc);
+      for (const dz of [-0.5, 0.5]) seatList.push({ x: -(HW - 0.32), y: 0.46, z: zc + dz, ry: Math.PI / 2, sp: [-(HW - 0.78), zc + dz] });
     }
   }
   function lantern(x, z) {
@@ -296,7 +318,7 @@ window.AdityaWalk = function (T, opt) {
         const zc = r - d;
         box('lacquer', 0.6, 0.04, 0.8, s * 0.98, 0.64, zc);
         for (const a of [-1, 1]) for (const b of [-1, 1]) box('lacquer', 0.04, 0.32, 0.04, s * 0.98 + a * 0.26, 0.47, zc + b * 0.36);
-        for (const b of [-1, 1]) box('zabuton', 0.5, 0.07, 0.5, s * 0.98, 0.335, zc + b * 0.72);
+        for (const b of [-1, 1]) { box('zabuton', 0.5, 0.07, 0.5, s * 0.98, 0.335, zc + b * 0.72); seatList.push({ x: s * 0.98, y: 0.37, z: zc + b * 0.72, ry: b > 0 ? Math.PI : 0, seiza: true, sp: [s * 0.42, zc + b * 0.72] }); }
       });
     }
     // a noren hangs in the doorway as you come in
@@ -330,6 +352,50 @@ window.AdityaWalk = function (T, opt) {
   cars.forEach((c, i) => coach(i));
   cabRoom();
   flush();
+
+  /* ---------- the station's name board, seen from inside: it stands on the platform beside the cab, clear of every door ----------
+     (two of them: the station you're at or coming to, and the one you just left as it slides away behind) */
+  const SIGNZ = CAB - 3.2, SIGNX = -(HW + 1.6);   // its near end a good metre past the front coach's last door, beside the cab
+  const signBoards = [0, 1].map(() => {
+    const g = new T.Group(), fr = new T.Group();
+    const face = new T.Mesh(new T.PlaneGeometry(4.4, 1.72), new T.MeshBasicMaterial({ color: '#ffffff' }));
+    face.position.set(0, 1.1, 0.07); g.add(face);   // low enough that its name shows through the coach windows
+    const back = new T.Mesh(new T.BoxGeometry(4.6, 1.9, 0.12), M.black); back.position.set(0, 1.1, 0); fr.add(back);
+    for (const k of [-1, 1]) { const p = new T.Mesh(new T.BoxGeometry(0.12, 0.2, 0.12), M.black); p.position.set(k * 1.9, 0.1, 0); fr.add(p); }
+    g.add(fr); g.rotation.y = Math.PI / 2; g.visible = false; scene.add(g);
+    return { g, face };
+  });
+  function setSigns(list) {
+    signBoards.forEach((b, k) => {
+      const it = list[k];
+      if (!it || !it.map || Math.abs(it.offset) > 95) { b.g.visible = false; return; }
+      // the board of the station you just left slides back along the front coach as you pull out, and is gone behind its end wall;
+      // it never stands beside another coach's doors (the coaches are longer than a platform)
+      if (it.leaving && (it.offset < -(SIGNZ - zR(NC - 1)) - 2.4 || st.z > zR(NC - 1) + 0.5)) { b.g.visible = false; return; }
+      if (b.face.material.map !== it.map) { b.face.material.map = it.map; b.face.material.needsUpdate = true; }
+      b.g.position.set(SIGNX, 0, SIGNZ - it.offset); b.g.visible = true;
+    });
+  }
+
+  /* ---------- the side doors' leaves: one instanced mesh for every coach; the platform side (left) opens at stations ---------- */
+  const LW = DWD / 2 + 0.01;
+  const leafShape = rectPath(new T.Shape(), 0, 0, LW, DH);
+  leafShape.holes.push(rectPath(new T.Path(), 0.07, 1.05, LW - 0.06, 1.72));
+  const leafI = new T.InstancedMesh(new T.ExtrudeGeometry(leafShape, { depth: 0.03, bevelEnabled: false }), M.doorLeaf, sideDoors.length * 2);
+  leafI.frustumCulled = false; scene.add(leafI);
+  const doorSt = { open: 0, want: 0, shown: -1 };
+  const _lq = new T.Quaternion().setFromEuler(new T.Euler(0, Math.PI / 2, 0)), _ls = new T.Vector3();
+  function placeLeaves() {
+    if (doorSt.shown === doorSt.open) return;
+    doorSt.shown = doorSt.open;
+    sideDoors.forEach((d, n) => [1, -1].forEach((k, j) => {
+      const off = d.s < 0 ? -k * LW * 0.98 * doorSt.open : 0;
+      _m.compose(_p.set(d.x - 0.015, 0, d.z + off), _lq, _ls.set(k, 1, 1));
+      leafI.setMatrixAt(n * 2 + j, _m);
+    }));
+    leafI.instanceMatrix.needsUpdate = true;
+  }
+  placeLeaves();
 
   /* ---------- straps that swing as the train sways ---------- */
   let bandI = null, ringI = null;
@@ -475,7 +541,7 @@ window.AdityaWalk = function (T, opt) {
       else cols.push([list[k]]);
     }
     const wOf = c => c.length > 1 || (+c[0].el.dataset.ar || 1) > 1 ? 1.0 : 0.7;
-    const u0 = 2.25, u1 = CL - 0.6, used = cols.reduce((m, c) => m + wOf(c) + 0.12, 0), gap = (u1 - u0 - used) / Math.max(1, cols.length - 1);
+    const u0 = 2.25, u1 = CL - 1.15, used = cols.reduce((m, c) => m + wOf(c) + 0.12, 0), gap = (u1 - u0 - used) / Math.max(1, cols.length - 1);
     let u = u0, r = zR(i);
     cols.forEach(c => {
       const cw = wOf(c), zc = r - (u + (cw + 0.12) / 2);
@@ -657,6 +723,108 @@ window.AdityaWalk = function (T, opt) {
   });
   addEventListener('blur', () => { keys.f = keys.b = keys.l = keys.r = 0; });
 
+  /* ---------- riders: the people who got on at the stations, in the seats (life.js chooses who and where) ---------- */
+  const riderMeshes = new Map(), riderGroup = new T.Group(); scene.add(riderGroup);
+  // every rider walks one unbroken way: in through an open door, along the aisle, a step to the seat and down into it;
+  // out the same way, onto the platform, where the station takes them over. Nobody appears or vanishes in view.
+  const OUTX = -(HW + 0.55), SILLX = -(HW - 0.3);
+  const seatCoach = seat => Math.max(0, Math.min(NC - 1, Math.floor(-seat.z / PITCH)));
+  const platformDoors = ci => sideDoors.filter(d => d.s < 0 && d.ci === ci);
+  let usable = new Set();
+  const wp = (x, z, o) => Object.assign([x, z], o || {});
+  function setRiders(list) {
+    const PPL = window.AdityaPeople;
+    if (!PPL) return;
+    const keep = new Set();
+    list.forEach(r => {
+      const seat = seatList[r.seat];
+      if (!seat) return;
+      keep.add(r.id);
+      if (riderMeshes.has(r.id)) return;
+      const P = PPL.make(T, r.look);
+      const k = r.id % 4; P.arm = k === 0 ? 'phone' : k === 1 ? 'hold' : 'lap';
+      P.seat = seat; P.seed = r.id * 1.7; P.ph = 0; P.rid = r.id;
+      const door = r.door !== undefined ? sideDoors[r.door] : null;
+      if (st.active && !reduce && door && door.s < 0) {
+        // stepping in from the platform through the door they walked up to
+        P.path = [wp(OUTX, door.z), wp(SILLX, door.z, { gate: true }), wp(-0.05, door.z), wp(0, seat.sp[1]), wp(seat.sp[0], seat.sp[1], { sit: true })];
+        P.root.position.set(OUTX, 0, door.z); P.root.rotation.y = Math.PI / 2;   // facing in, toward +x
+        P.hold(null);
+      } else {
+        P.root.position.set(seat.x, 0, seat.z); P.root.rotation.y = seat.ry;
+        P.hold(k === 0 ? 'phone' : k === 1 ? 'book' : null);
+      }
+      riderGroup.add(P.root); riderMeshes.set(r.id, P);
+    });
+    riderMeshes.forEach((P, id) => {
+      if (keep.has(id) || P.leaving) return;
+      if (!st.active || reduce) { dropRider(id, P); return; }
+      // their stop: get up, walk to a door that opens onto the platform, and step out
+      P.leaving = true; P.hold(null); P.arm = 'none';
+      const doors = platformDoors(seatCoach(P.seat)), sz = P.seat.sp[1];
+      const pick = doors.filter(d => usable.has(d.id)).sort((a, b) => Math.abs(a.z - sz) - Math.abs(b.z - sz))[0]
+        || doors.sort((a, b) => Math.abs(a.z - sz) - Math.abs(b.z - sz))[0];
+      P.door = pick;
+      P.trans = { k: 0, sit: false, from: [P.seat.x, P.seat.z], to: P.seat.sp.slice() };
+      P.path = [wp(0, sz), wp(0, pick.z), wp(SILLX, pick.z, { sill: true }), wp(OUTX, pick.z, { gate: true, out: true })];
+    });
+  }
+  function dropRider(id, P) { riderGroup.remove(P.root); P.mesh.geometry.dispose(); riderMeshes.delete(id); }
+  function sitOpts(P, t) { return { sit: true, seatY: P.seat.y / P.look.h, seiza: P.seat.seiza, arm: P.arm, t: t + P.seed, cross: P.seed % 3 < 1 }; }
+  function riderStep(P, id, dt, t) {
+    const PPL = window.AdityaPeople, pos = P.root.position;
+    // sitting down or getting up: half a second, from the step beside the seat into it (or back)
+    if (P.trans) {
+      const tr = P.trans; tr.k = Math.min(1, tr.k + dt / 0.55);
+      const e = tr.k * tr.k * (3 - 2 * tr.k), [fx, fz] = tr.from, [tx, tz] = tr.to;
+      pos.x = fx + (tx - fx) * e; pos.z = fz + (tz - fz) * e;
+      if (tr.sit) P.root.rotation.y += angDiff(P.seat.ry, P.root.rotation.y) * Math.min(1, dt * 7);
+      const stand = { walk: 0, arm: 'none', t: t + P.seed };
+      if (tr.sit) PPL.blendPose(P, stand, sitOpts(P, t), tr.k); else PPL.blendPose(P, sitOpts(P, t), stand, tr.k);
+      P.body.rotation.z = 0;
+      if (tr.k >= 1) {
+        P.trans = null;
+        if (tr.sit) { P.path = null; const k = P.rid % 4; P.hold(k === 0 ? 'phone' : k === 1 ? 'book' : null); }
+      }
+      return;
+    }
+    const w = P.path[0], [tx, tz] = w, dx = tx - pos.x, dz = tz - pos.z, d = Math.hypot(dx, dz);
+    // at the sill on the way out: if this door doesn't open onto the platform, use the coach's other one
+    if (w.out && P.leaving && !usable.has(P.door.id)) {
+      const other = platformDoors(P.door.ci).find(o2 => o2.id !== P.door.id && usable.has(o2.id));
+      if (other) { P.door = other; P.path = [wp(-0.05, pos.z), wp(0, other.z), wp(SILLX, other.z, { sill: true }), wp(OUTX, other.z, { gate: true, out: true })]; return; }
+      dropRider(id, P); return;                         // a coach you're not in, its door away from the platform: off out of sight
+    }
+    const held = w.gate && doorSt.open < 0.85;          // the doors are shut: wait at them
+    const v = held ? 0 : 1.05 * dt;
+    if (!held) {
+      if (d <= v) {
+        pos.x = tx; pos.z = tz; P.path.shift();
+        if (w.sit) { P.trans = { k: 0, sit: true, from: [tx, tz], to: [P.seat.x, P.seat.z] }; P.path = []; }
+        else if (w.out) { if (opt.onAlight) opt.onAlight(P.look, pos.x, pos.z); dropRider(id, P); return; }
+      } else { pos.x += dx / d * v; pos.z += dz / d * v; }
+      const hd = d > 1e-4 ? Math.atan2(dx, dz) : P.root.rotation.y;
+      P.root.rotation.y += angDiff(hd, P.root.rotation.y) * Math.min(1, dt * 8);
+      P.ph += dt * 6.5;
+    }
+    PPL.pose(P, { walk: held ? 0 : 1, phase: P.ph, arm: 'none', t: t + P.seed });
+    P.body.rotation.z = 0;
+  }
+  function poseRiders(t) {
+    const PPL = window.AdityaPeople;
+    if (!PPL || !riderMeshes.size) return;
+    riderMeshes.forEach((P, id) => {
+      const lk = P.look;
+      P.root.scale.set(lk.w, lk.h, lk.w);
+      const dt = Math.min(0.05, t - (P.lastT === undefined ? t : P.lastT)); P.lastT = t;
+      if (P.path || P.trans) { riderStep(P, id, dt, t); return; }
+      const seat = P.seat;
+      PPL.pose(P, sitOpts(P, t));
+      P.root.rotation.y = seat.ry + (reduce ? 0 : Math.sin(t * 0.3 + P.seed) * 0.08);
+      P.body.rotation.z = reduce ? 0 : st.roll * 0.6;
+    });
+  }
+
   /* ---------- each frame ---------- */
   const sv = new T.Vector3();
   function update(dt, env) {
@@ -728,6 +896,9 @@ window.AdityaWalk = function (T, opt) {
       });
       bandI.instanceMatrix.needsUpdate = ringI.instanceMatrix.needsUpdate = true;
     }
+    doorSt.open = reduce ? doorSt.want : Math.max(0, Math.min(1, doorSt.open + Math.sign(doorSt.want - doorSt.open) * dt * 1.6));
+    placeLeaves();
+    poseRiders(st.t);
     let bob = 0;
     if (!reduce && Math.abs(st.v) > 0.2) { st.step += Math.abs(st.v) * dt * 0.9; bob = Math.sin(st.step * TAU) * 0.014 * Math.min(1, Math.abs(st.v) / 1.4); }
     cam.position.set(st.x, EYE + bob + (reduce ? 0 : env.jolt * 0.004), st.z);
@@ -740,13 +911,27 @@ window.AdityaWalk = function (T, opt) {
     sunL.position.copy(sv).normalize(); sunL.color.copy(env.sunC); sunL.intensity = env.sunI * 0.32;
     lamp.position.set(0, 2.1, st.z - 0.6); lamp.intensity = 0.15 + env.lights * 0.75;
     lampMats.forEach(m => { m.emissiveIntensity = 0.25 + env.lights * 1.3; });
-    return { s: -9.6 - (st.z - ZMIN) * 0.14, yaw: st.yaw, pitch: st.pitch, roll: st.roll, bob };
+    return { s: 2.5 - (st.z - ZMIN) * 0.06, yaw: st.yaw, pitch: st.pitch, roll: st.roll, bob };
   }
 
   return {
     scene, cam,
-    offset: () => -9.6 - (st.z - ZMIN) * 0.14,
+    offset: () => 2.5 - (st.z - ZMIN) * 0.06,
     update,
+    setRiders,
+    seatCount: () => seatList.length,
+    setDoors(open) { doorSt.want = open ? 1 : 0; },
+    setSigns,
+    _signs: () => signBoards.map(b => ({ vis: b.g.visible, z: b.g.position.z, x: b.g.position.x })),
+    _riders: () => [...riderMeshes].map(([id, P]) => ({ id, x: P.root.position.x, z: P.root.position.z, moving: !!(P.path || P.trans), leaving: !!P.leaving, ci: seatCoach(P.seat), door: P.door ? P.door.id : null })),
+    _walkerCoach: () => Math.max(0, Math.min(NC - 1, Math.floor(-st.z / PITCH))),
+    _view(z, yaw, pitch = 0, x = 0) { Object.assign(st, { z, x, xT: x, yaw, yawT: yaw, pitch, pitchT: pitch, v: 0, glide: null, glanced: true, gz: z, lookT: st.t + 1e9 }); },   // for the debug camera only
+    busy: () => { for (const P of riderMeshes.values()) if (P.path || P.trans) return true; return false; },
+    // the doors on the platform side, at the spot just outside each (where riders hand over to the station), and where you stand
+    doorPoints: () => sideDoors.filter(d => d.s < 0).map(d => ({ id: d.id, x: OUTX, z: d.z })),
+    pos: () => ({ x: st.x, z: st.z }),
+    setUsable(ids) { usable = ids; },
+    seatsFor(id) { const d = sideDoors[id]; if (!d) return []; return seatList.map((s2, k) => [k, s2]).filter(([, s2]) => seatCoach(s2) === d.ci).sort((a, b) => Math.abs(a[1].sp[1] - d.z) - Math.abs(b[1].sp[1] - d.z)).map(([k]) => k); },
     setProjection(pm, pmi) { cam.projectionMatrix.copy(pm); cam.projectionMatrixInverse.copy(pmi); },
     setLed(k, t) { if (k === led[0] && t === led[1]) return; led = [k, t]; ledTex.redraw(); },
     notice(text) { notice = text || ''; setHint('', 0); },
@@ -756,8 +941,12 @@ window.AdityaWalk = function (T, opt) {
       notice = ''; shown = null; card.classList.remove('on'); card.innerHTML = '';
       ui.hidden = false; setHint(startHint, 9000); loadPrints();
     },
-    leave() { st.active = false; keys.f = keys.b = keys.l = keys.r = 0; drag.on = false; notice = ''; ui.hidden = true; showCard(null); },
+    leave() {
+      setSigns([]);
+      st.active = false; keys.f = keys.b = keys.l = keys.r = 0; drag.on = false; notice = ''; ui.hidden = true; showCard(null);
+      riderMeshes.forEach((P, id) => { if (P.leaving) dropRider(id, P); else if (P.path || P.trans) { P.path = null; P.trans = null; P.root.position.set(P.seat.x, 0, P.seat.z); P.root.rotation.y = P.seat.ry; } });
+    },
     get active() { return st.active; },
-    debug: () => ({ z: +st.z.toFixed(2), x: +st.x.toFixed(2), yaw: +st.yaw.toFixed(2), pitch: +st.pitch.toFixed(2), cur: st.cur, curName: st.cur >= 0 && stops[st.cur].el ? stops[st.cur].el.querySelector('h3').textContent : '', glide: !!st.glide, focus: st.focus ? (st.focus.cab ? 'cab' : st.focus.el.querySelector('h3').textContent) : null })
+    debug: () => ({ riders: riderMeshes.size, moving: [...riderMeshes.values()].filter(P => P.path || P.trans).length, mz: [...riderMeshes.values()].filter(P => P.path || P.trans).map(P => [+P.root.position.x.toFixed(2), +P.root.position.z.toFixed(1), P.leaving ? 'out' : 'in']), door: +doorSt.open.toFixed(2), z: +st.z.toFixed(2), x: +st.x.toFixed(2), yaw: +st.yaw.toFixed(2), pitch: +st.pitch.toFixed(2), cur: st.cur, curName: st.cur >= 0 && stops[st.cur].el ? stops[st.cur].el.querySelector('h3').textContent : '', glide: !!st.glide, focus: st.focus ? (st.focus.cab ? 'cab' : st.focus.el.querySelector('h3').textContent) : null })
   };
 };
