@@ -9,12 +9,13 @@
 
   /* ---------- a merged, vertex-coloured mesh from many small parts ---------- */
   function Batch(T) {
-    const pos = [], nor = [], col = [], m4 = new T.Matrix4(), q = new T.Quaternion(), e = new T.Euler(), v = new T.Vector3(), n = new T.Vector3(), s = new T.Vector3(), p = new T.Vector3(), m3 = new T.Matrix3(), c = new T.Color();
+    const pos = [], nor = [], col = [], sk = [], m4 = new T.Matrix4(), q = new T.Quaternion(), e = new T.Euler(), v = new T.Vector3(), n = new T.Vector3(), s = new T.Vector3(), p = new T.Vector3(), m3 = new T.Matrix3(), c = new T.Color();
     return {
       add(geo, color, x = 0, y = 0, z = 0, rx = 0, ry = 0, rz = 0, sx = 1, sy = 1, sz = 1) {
         q.setFromEuler(e.set(rx, ry, rz)); m4.compose(p.set(x, y, z), q, s.set(sx, sy, sz));
         this.addM(geo, color, m4);
       },
+      bone: -1,                                  // set before add() to bind the next parts to a bone (people, the cat)
       addM(geo, color, m) {
         const g = geo.index ? geo.toNonIndexed() : geo, P = g.attributes.position;
         if (!g.attributes.normal) g.computeVertexNormals();
@@ -24,6 +25,7 @@
           v.fromBufferAttribute(P, k).applyMatrix4(m); pos.push(v.x, v.y, v.z);
           n.fromBufferAttribute(Nn, k).applyMatrix3(m3).normalize(); nor.push(n.x, n.y, n.z);
           col.push(c.r, c.g, c.b);
+          if (this.bone >= 0) sk.push(this.bone);
         }
         if (g !== geo) g.dispose();
         geo.dispose();
@@ -33,6 +35,11 @@
         g.setAttribute('position', new T.Float32BufferAttribute(pos, 3));
         g.setAttribute('normal', new T.Float32BufferAttribute(nor, 3));
         g.setAttribute('color', new T.Float32BufferAttribute(col, 3));
+        if (sk.length) {
+          const si = new Uint16Array(sk.length * 4), sw = new Float32Array(sk.length * 4);
+          sk.forEach((b, k) => { si[k * 4] = b; sw[k * 4] = 1; });
+          g.setAttribute('skinIndex', new T.Uint16BufferAttribute(si, 4)); g.setAttribute('skinWeight', new T.Float32BufferAttribute(sw, 4));
+        }
         g.computeBoundingSphere();
         return g;
       },
@@ -48,7 +55,7 @@
   const mats = new WeakMap();
   function bodyMat(T) {
     let m = mats.get(T);
-    if (!m) { m = new T.MeshStandardMaterial({ vertexColors: true, flatShading: true, roughness: 0.85 }); mats.set(T, m); }
+    if (!m) { m = new T.MeshStandardMaterial({ vertexColors: true, flatShading: true, roughness: 0.85, skinning: true }); mats.set(T, m); }
     return m;
   }
   const pick = (r, a) => a[Math.floor(r() * a.length) % a.length];
@@ -64,17 +71,37 @@
       glasses: r() < 0.25, long: r() < 0.35, h: 0.93 + r() * 0.12, w: 0.92 + r() * 0.14, voice: 0.7 + r() * 0.7
     };
   }
+  // one skinned mesh per person, so a person is one draw call: a bone for the body, each thigh, shin and arm
+  const itemCache = new WeakMap();
+  function items(T) {
+    let it = itemCache.get(T);
+    if (!it) {
+      it = {
+        can: [new T.CylinderGeometry(0.035, 0.035, 0.12, 8), new T.MeshStandardMaterial({ color: '#c8432c', roughness: 0.4, metalness: 0.4 })],
+        cup: [new T.CylinderGeometry(0.04, 0.03, 0.09, 8), new T.MeshStandardMaterial({ color: '#f4efe4', roughness: 0.5 })],
+        book: [new T.BoxGeometry(0.14, 0.19, 0.03), new T.MeshStandardMaterial({ color: '#2b4f8e', roughness: 0.8 })],
+        phone: [new T.BoxGeometry(0.07, 0.13, 0.012), new T.MeshStandardMaterial({ color: '#1c1b1a', roughness: 0.3 })]
+      };
+      itemCache.set(T, it);
+    }
+    return it;
+  }
   function makePerson(T, look) {
-    const L = look, root = new T.Group(), body = new T.Group(); root.add(body);
+    const L = look, root = new T.Group();
     const B = Batch(T), box = (w, h, d, c, x, y, z, rx = 0, ry = 0, rz = 0) => B.add(new T.BoxGeometry(w, h, d), c, x, y, z, rx, ry, rz);
     const longTop = L.kind === 'kurta' || L.kind === 'dress';
-    // torso, hips, neck, head, hair
+    // bones: 0 body, 1 right hip, 2 right knee, 3 left hip, 4 left knee, 5 right shoulder, 6 left shoulder (the right side is at -x)
+    const bones = [0, 1, 2, 3, 4, 5, 6].map(() => new T.Bone());
+    bones[1].position.set(-0.09, 0.85, 0); bones[2].position.y = -0.42; bones[3].position.set(0.09, 0.85, 0); bones[4].position.y = -0.42;
+    bones[5].position.set(-0.245, 1.36, 0); bones[6].position.set(0.245, 1.36, 0);
+    bones[0].add(bones[1], bones[3], bones[5], bones[6]); bones[1].add(bones[2]); bones[3].add(bones[4]);
+    B.bone = 0;
     box(0.36, 0.5, 0.21, L.top, 0, 1.13, 0);
     box(0.4, 0.12, 0.22, L.top, 0, 1.33, 0);                                   // shoulders
-    if (L.kind === 'suit') { box(0.1, 0.3, 0.01, '#f4f1ea', 0, 1.24, 0.106); box(0.035, 0.24, 0.012, pick(Math.random, ['#c8432c', '#2b4f8e', '#3f6a57']), 0, 1.22, 0.112); }
+    if (L.kind === 'suit') { box(0.1, 0.3, 0.01, '#f4f1ea', 0, 1.24, 0.106); box(0.035, 0.24, 0.012, ['#c8432c', '#2b4f8e', '#3f6a57'][Math.floor(L.voice * 7) % 3], 0, 1.22, 0.112); }
     if (L.kind === 'uniform') box(0.36, 0.05, 0.215, '#f4f1ea', 0, 1.32, 0.0);
     if (L.kind === 'jacket') { box(0.37, 0.5, 0.215, L.bottom, 0, 1.13, -0.002); box(0.12, 0.5, 0.01, L.top, 0, 1.13, 0.108); }
-    if (longTop) B.add(new T.CylinderGeometry(0.19, L.kind === 'dress' ? 0.27 : 0.22, L.kind === 'dress' ? 0.42 : 0.3, 8), L.kind === 'dress' ? L.top : L.top, 0, L.kind === 'dress' ? 0.7 : 0.76, 0);
+    if (longTop) B.add(new T.CylinderGeometry(0.19, L.kind === 'dress' ? 0.27 : 0.22, L.kind === 'dress' ? 0.42 : 0.3, 8), L.top, 0, L.kind === 'dress' ? 0.7 : 0.76, 0);
     box(0.33, 0.14, 0.2, L.bottom, 0, 0.86, 0);
     box(0.09, 0.08, 0.09, L.skin, 0, 1.42, 0);
     B.add(new T.IcosahedronGeometry(0.125, 1), L.skin, 0, 1.53, 0.005, 0, 0, 0, 1, 1.08, 1);
@@ -87,35 +114,26 @@
     if (L.hat === 'beanie') B.add(new T.SphereGeometry(0.14, 10, 6, 0, TAU, 0, Math.PI * 0.55), L.hatC, 0, 1.56, -0.005);
     if (L.bag === 'back') box(0.28, 0.34, 0.14, L.bagC, 0, 1.15, -0.17);
     if (L.bag === 'shoulder') { box(0.06, 0.26, 0.2, L.bagC, 0.23, 0.92, 0.0); box(0.03, 0.5, 0.22, L.bagC, 0.05, 1.2, 0.0, 0, 0, 0.55); }
-    const mat = bodyMat(T);
-    const torso = new T.Mesh(B.geometry(), mat); torso.castShadow = true; body.add(torso);
-    // legs: a thigh and a shin each; arms: one piece from the shoulder
-    const limb = (parts) => { const b = Batch(T); parts.forEach(a => b.add(...a)); const m = new T.Mesh(b.geometry(), mat); m.castShadow = true; return m; };
-    const legs = [], arms = [];
-    for (const sx of [-1, 1]) {
-      const hip = new T.Group(); hip.position.set(sx * 0.09, 0.85, 0); body.add(hip);
-      hip.add(limb([[new T.BoxGeometry(0.14, 0.42, 0.15), L.kind === 'dress' ? L.skin : L.bottom, 0, -0.21, 0]]));
-      const knee = new T.Group(); knee.position.y = -0.42; hip.add(knee);
-      knee.add(limb([[new T.BoxGeometry(0.12, 0.38, 0.13), L.kind === 'dress' || L.kind === 'kurta' && false ? L.skin : L.bottom, 0, -0.19, 0], [new T.BoxGeometry(0.13, 0.07, 0.24), L.shoe, 0, -0.395, 0.04]]));
-      legs.push({ hip, knee });
-      const sh = new T.Group(); sh.position.set(sx * 0.245, 1.36, 0); body.add(sh);
-      sh.add(limb([[new T.BoxGeometry(0.1, 0.5, 0.11), L.kind === 'dress' && false ? L.skin : (L.kind === 'jacket' ? L.bottom : L.top), 0, -0.24, 0], [new T.BoxGeometry(0.085, 0.1, 0.09), L.skin, 0, -0.53, 0]]));
-      arms.push(sh);
+    for (const [k, sx] of [[0, -1], [1, 1]]) {
+      const hip = 1 + k * 2;
+      B.bone = hip; box(0.14, 0.42, 0.15, L.kind === 'dress' ? L.skin : L.bottom, sx * 0.09, 0.85 - 0.21, 0);
+      B.bone = hip + 1; box(0.12, 0.38, 0.13, L.kind === 'dress' ? L.skin : L.bottom, sx * 0.09, 0.43 - 0.19, 0); box(0.13, 0.07, 0.24, L.shoe, sx * 0.09, 0.43 - 0.395, 0.04);
+      B.bone = 5 + k; box(0.1, 0.5, 0.11, L.kind === 'jacket' ? L.bottom : L.top, sx * 0.245, 1.36 - 0.24, 0); box(0.085, 0.1, 0.09, L.skin, sx * 0.245, 1.36 - 0.53, 0);
     }
-    // something to hold in the right hand: a can, a cup, a book or a phone
-    const held = new T.Group(); held.position.set(0, -0.6, 0.04); arms[0].add(held);
-    const items = {
-      can: new T.Mesh(new T.CylinderGeometry(0.035, 0.035, 0.12, 8), new T.MeshStandardMaterial({ color: '#c8432c', roughness: 0.4, metalness: 0.4 })),
-      cup: new T.Mesh(new T.CylinderGeometry(0.04, 0.03, 0.09, 8), new T.MeshStandardMaterial({ color: '#f4efe4', roughness: 0.5 })),
-      book: new T.Mesh(new T.BoxGeometry(0.14, 0.19, 0.03), new T.MeshStandardMaterial({ color: '#2b4f8e', roughness: 0.8 })),
-      phone: new T.Mesh(new T.BoxGeometry(0.07, 0.13, 0.012), new T.MeshStandardMaterial({ color: '#1c1b1a', roughness: 0.3 })),
-      case: new T.Mesh(new T.BoxGeometry(0.36, 0.26, 0.08), new T.MeshStandardMaterial({ color: '#3a2a20', roughness: 0.6 }))
-    };
-    items.case.position.y = -0.12;
-    Object.values(items).forEach(m => { m.visible = false; held.add(m); });
+    const mesh = new T.SkinnedMesh(B.geometry(), bodyMat(T));
+    mesh.add(bones[0]); mesh.updateMatrixWorld(true); mesh.bind(new T.Skeleton(bones));
+    mesh.castShadow = true;
+    root.add(mesh);
+    const held = new T.Group(); held.position.set(0, -0.6, 0.04); bones[5].add(held);
     root.scale.set(L.w, L.h, L.w);
-    const P = { root, body, legs, arms, items, look: L, holding: null };
-    P.hold = what => { if (P.holding === what) return; Object.entries(items).forEach(([k, m]) => { m.visible = k === what; }); P.holding = what || null; };
+    const P = { root, mesh, body: bones[0], legs: [{ hip: bones[1], knee: bones[2] }, { hip: bones[3], knee: bones[4] }], arms: [bones[5], bones[6]], look: L, holding: null, held };
+    P.hold = what => {
+      if (P.holding === (what || null)) return;
+      if (P.item) { held.remove(P.item); P.item = null; }
+      P.holding = what || null;
+      const it = what && items(T)[what];
+      if (it) { P.item = new T.Mesh(it[0], it[1]); held.add(P.item); }
+    };
     return P;
   }
   // pose: walking, standing, sitting on a seat of a given height, kneeling seiza, with arms doing something
@@ -226,10 +244,36 @@
     const rand = (() => { let s = 4242; return () => (s = (s * 16807) % 2147483647) / 2147483647; })();
     const std = (c, x = {}) => new T.MeshStandardMaterial(Object.assign({ color: c, roughness: 0.85, flatShading: true }, x));
     const propMat = new T.MeshStandardMaterial({ vertexColors: true, flatShading: true, roughness: 0.85 });
+    const propMatFlat = propMat;
+    // static meshes that are direct children of a station and share a material become one mesh (fewer draw calls)
+    function mergeByMaterial(g) {
+      const by = new Map();
+      g.children.slice().forEach(m => { if (m.isMesh && !m.isSkinnedMesh && !m.userData.keep) { if (!by.has(m.material)) by.set(m.material, []); by.get(m.material).push(m); } });
+      const v = new T.Vector3(), n = new T.Vector3(), m3 = new T.Matrix3();
+      by.forEach((list, mat) => {
+        if (list.length < 2) return;
+        const pos = [], nor = [], uv = [];
+        list.forEach(m => {
+          m.updateMatrix(); m3.getNormalMatrix(m.matrix);
+          const geo = m.geometry.index ? m.geometry.toNonIndexed() : m.geometry, P = geo.attributes.position, Nn = geo.attributes.normal, U = geo.attributes.uv;
+          for (let k = 0; k < P.count; k++) {
+            v.fromBufferAttribute(P, k).applyMatrix4(m.matrix); pos.push(v.x, v.y, v.z);
+            n.fromBufferAttribute(Nn, k).applyMatrix3(m3).normalize(); nor.push(n.x, n.y, n.z);
+            if (U) uv.push(U.getX(k), U.getY(k)); else uv.push(0, 0);
+          }
+          g.remove(m); m.geometry.dispose(); if (geo !== m.geometry) geo.dispose();
+        });
+        const geo = new T.BufferGeometry();
+        geo.setAttribute('position', new T.Float32BufferAttribute(pos, 3)); geo.setAttribute('normal', new T.Float32BufferAttribute(nor, 3)); geo.setAttribute('uv', new T.Float32BufferAttribute(uv, 2));
+        geo.computeBoundingSphere();
+        g.add(new T.Mesh(geo, mat));
+      });
+    }
     const glowMats = [];                    // vending machines, lamps: brighter as the light goes
+    const lanternMat = new T.MeshStandardMaterial({ color: '#fbe9c4', emissive: '#ffb45a', emissiveIntensity: 0.6, roughness: 0.85 }); glowMats.push([lanternMat, 0.4, 1.6]);
     const H = 0.9;                          // the platform's top
     const SC = 0.78;                        // people and furniture are built in metres; the world is a little smaller
-    const ZB = -8.7;                        // the back fence (station-local z); the platform's edge is at -1.6
+    const ZB = -8.7, EDGE = -1.95;          // the back fence and the yellow line (station-local z); the platform's edge is at -1.6
 
     function canvasTex(w, h, draw) {
       const c = document.createElement('canvas'); c.width = w; c.height = h;
@@ -265,7 +309,9 @@
     const vendMats = [['#f2f0ea', '#c8432c'], ['#c8432c', '#f2ead8'], ['#2b4f8e', '#e9b23a'], ['#3f6a57', '#f2ead8']].map(([b, a]) => {
       const t = vendTex(b, a), m = new T.MeshStandardMaterial({ map: t, emissive: '#ffffff', emissiveMap: t, emissiveIntensity: 0.3, roughness: 0.5 }); glowMats.push([m, 0.25, 0.9]); return m;
     });
-    const clockTex = canvasTex(256, 256, (g) => {
+    let clockHands = [0, 0, 0];                // hours, minutes, seconds, as turns
+    const drawClock = (g) => {
+      g.clearRect(0, 0, 256, 256);
       g.fillStyle = '#fbf8f0'; g.beginPath(); g.arc(128, 128, 124, 0, TAU); g.fill();
       g.strokeStyle = '#1c1a17'; g.lineWidth = 10; g.beginPath(); g.arc(128, 128, 119, 0, TAU); g.stroke();
       for (let k = 0; k < 60; k++) {
@@ -273,11 +319,15 @@
         g.lineWidth = big ? 8 : 3; g.beginPath(); g.moveTo(128 + Math.cos(a) * r0, 128 + Math.sin(a) * r0); g.lineTo(128 + Math.cos(a) * 110, 128 + Math.sin(a) * 110); g.stroke();
       }
       g.fillStyle = '#1c1a17'; g.font = '700 22px "IBM Plex Sans", sans-serif'; g.textAlign = 'center'; g.fillText('IST', 128, 178);
-    });
+      const hand = (turn, len, w, c) => { const a = turn * TAU - Math.PI / 2; g.strokeStyle = c; g.lineWidth = w; g.lineCap = 'round'; g.beginPath(); g.moveTo(128 - Math.cos(a) * 14, 128 - Math.sin(a) * 14); g.lineTo(128 + Math.cos(a) * len, 128 + Math.sin(a) * len); g.stroke(); };
+      hand(clockHands[0], 58, 11, '#1c1a17'); hand(clockHands[1], 88, 7, '#1c1a17'); hand(clockHands[2], 96, 3, '#c8432c');
+      g.fillStyle = '#1c1a17'; g.beginPath(); g.arc(128, 128, 8, 0, TAU); g.fill();
+    };
+    const clockCanvas = document.createElement('canvas'); clockCanvas.width = clockCanvas.height = 256;
+    drawClock(clockCanvas.getContext('2d'));
+    const clockTex = new T.CanvasTexture(clockCanvas); clockTex.anisotropy = 4;
     const clockMat = new T.MeshStandardMaterial({ map: clockTex, emissive: '#ffffff', emissiveMap: clockTex, emissiveIntensity: 0.15, roughness: 0.6 });
     glowMats.push([clockMat, 0.12, 0.5]);
-    const handMat = std('#1c1a17'), secMat = std('#c8432c');
-    const clocks = [];                      // each: { h, m, s } hand groups, set each second from Indian time
     const signMats = {};
     const getSign = (k, lines, bg, fg, w, h) => signMats[k] || (signMats[k] = new T.MeshStandardMaterial({ map: signTex(lines, bg, fg, w, h), roughness: 0.7, emissive: '#ffffff', emissiveIntensity: 0.12 }));
     // the emissive on signs follows a separate map: give each its own map as emissiveMap
@@ -285,18 +335,10 @@
 
     /* ---------- a station's furniture ---------- */
     const ST = [];
-    function addClock(g, x, y, z, ry, size, hang) {
-      const c = new T.Group(); c.position.set(x, y, z); c.rotation.y = ry; g.add(c);
-      const rim = new T.Mesh(new T.CylinderGeometry(size * 1.06, size * 1.06, 0.12, 24), std('#2f3a37')); rim.rotation.x = Math.PI / 2; rim.castShadow = true; c.add(rim);
-      const hands = [];
-      for (const side of [1, -1]) {
-        const f = new T.Mesh(new T.CircleGeometry(size, 24), clockMat); f.position.z = side * 0.062; if (side < 0) f.rotation.y = Math.PI; c.add(f);
-        const mk = (len, w, mat, z) => { const h = new T.Group(); h.position.z = side * z; if (side < 0) h.rotation.y = Math.PI; const m = new T.Mesh(new T.BoxGeometry(w, len, 0.01), mat); m.position.y = len * 0.38; h.add(m); c.add(h); return h; };
-        hands.push({ h: mk(size * 0.55, size * 0.08, handMat, 0.07), m: mk(size * 0.8, size * 0.06, handMat, 0.075), s: mk(size * 0.85, size * 0.025, secMat, 0.08), side });
-      }
-      if (hang) { const rod = new T.Mesh(new T.BoxGeometry(0.04, hang, 0.04), std('#2f3a37')); rod.position.y = size + hang / 2; c.add(rod); }
-      clocks.push(hands);
-      return c;
+    function addClock(B, g, x, y, z, size, hang) {     // a double-faced clock, facing the track and the back
+      B.add(new T.CylinderGeometry(size * 1.06, size * 1.06, 0.12, 24), '#2f3a37', x, y, z, Math.PI / 2);
+      if (hang) B.add(new T.BoxGeometry(0.04, hang, 0.04), '#2f3a37', x, y + size + hang / 2, z);
+      for (const side of [1, -1]) { const f = new T.Mesh(new T.CircleGeometry(size, 24), clockMat); f.position.set(x, y, z + side * 0.062); if (side < 0) f.rotation.y = Math.PI; g.add(f); }
     }
     function vending(B, g, x, z, mi, ry = 0) {
       // the body in the batch, the lit front as its own mesh
@@ -423,12 +465,12 @@
         seats.push(...bench(B, P(-1.6), -8.0, 2.2, 'wood'));
         uses.push(vending(B, g, P(1.2), -8.25, 0), vending(B, g, P(2.0), -8.25, 1));
         bins(B, P(3.2), -8.3); plant(B, P(4.6), -8.25); plant(B, P(-3.6), -8.25); plant(B, P(5.4), -8.25);
-        addClock(g, P(-0.4), 3.3, -3.2, 0, 0.36, 0.42);
+        addClock(B, g, P(-0.4), 3.3, -3.2, 0.36, 0.42);
       } else if (i === 1) {   // a campus town in India: a chai stall, steel benches, a big clock on a post, a water tap
         uses.push(stall(B, g, P(1.6), -8.1, 'chai'));
         seats.push(...bench(B, P(-1.8), -8.0, 2.0, 'steel'), ...bench(B, P(4.4), -8.0, 1.6, 'steel'));
         B.add(new T.BoxGeometry(0.12, 2.6, 0.12), '#3c4c46', P(-4.2), H + 1.3, -6.8);
-        addClock(g, P(-4.2), H + 2.75, -6.8, 0, 0.5, 0);
+        addClock(B, g, P(-4.2), H + 2.75, -6.8, 0.5, 0);
         B.add(new T.BoxGeometry(0.45, 0.6, 0.35), '#9fb3bd', P(-3.2), H + 0.3, -8.255); B.add(new T.BoxGeometry(0.08, 0.05, 0.1), '#c9ccce', P(-3.2), H + 0.5, -8.1);
         const tap = new T.Mesh(new T.PlaneGeometry(0.62, 0.22), finishSign(getSign('water', [['पीने का पानी', 50, 52, DEV], ['DRINKING WATER', 30, 112]], '#2b6fa8', '#fbf8f0', 512, 150))); tap.position.set(P(-3.2), H + 0.85, -8.12); g.add(tap);
         uses.push({ x: P(-3.2), z: -7.7, face: Math.PI, item: 'cup', arm: 'reach', sound: null });
@@ -440,101 +482,116 @@
         const board = new T.Mesh(new T.PlaneGeometry(2.2, 0.5), finishSign(getSign('board', [['普通  アディティヤ線  終点ゆき', 36, 40], ['LOCAL  for TERMINUS   ·   on time', 30, 100]], '#16110d', '#ff9b30', 768, 140)));
         board.position.set(P(-0.6), 3.45, -3.25); g.add(board);
         B.add(new T.BoxGeometry(2.3, 0.6, 0.1), '#1c1a17', P(-0.6), 3.45, -3.31);
-        addClock(g, P(1.2), 3.35, -3.2, 0, 0.3, 0.4);
+        addClock(B, g, P(1.2), 3.35, -3.2, 0.3, 0.4);
       } else if (i === 3) {   // the evening workshop: a standing soba counter, lanterns, a bench
         uses.push(stall(B, g, P(1.6), -8.1, 'soba'));
         seats.push(...bench(B, P(-1.8), -8.0, 2.0, 'wood'));
         uses.push(vending(B, g, P(4.0), -8.25, 3));
         plant(B, P(-3.8), -8.25);
         for (let k = 0; k < 6; k++) {
-          const lx = P(-3) + k * 1.2 * f, lm = std('#fbe9c4', { emissive: '#ffb45a', emissiveIntensity: 0.6, flatShading: false });
-          glowMats.push([lm, 0.4, 1.6]);
+          const lx = P(-3) + k * 1.2 * f, lm = lanternMat;
           const lan = new T.Mesh(new T.CylinderGeometry(0.12, 0.12, 0.28, 10), lm); lan.position.set(lx, 3.25, -3.4); g.add(lan);
         }
-        addClock(g, P(-0.4), 3.4, -3.0, 0, 0.32, 0.3);
+        addClock(B, g, P(-0.4), 3.4, -3.0, 0.32, 0.3);
       } else if (i === 4) {   // by the sea: a post box, a little library, benches
         uses.push(stall(B, g, P(1.2), -8.1, 'post'), stall(B, g, P(2.6), -8.35, 'library'));
         seats.push(...bench(B, P(-1.8), -8.0, 2.0, 'wood'), ...bench(B, P(4.6), -8.0, 1.6, 'wood'));
         uses.push(vending(B, g, P(-3.6), -8.25, 2));
-        addClock(g, P(-0.4), 3.3, -3.2, 0, 0.34, 0.42);
+        addClock(B, g, P(-0.4), 3.3, -3.2, 0.34, 0.42);
       } else if (i === 5) {   // Fuji and sakura: an ekiben stand, a station stamp desk, a sakura in a pot
         uses.push(stall(B, g, P(1.4), -8.1, 'ekiben'), stall(B, g, P(-4.0), -8.1, 'stamp'));
         seats.push(...bench(B, P(-1.6), -8.0, 2.0, 'wood'));
         plant(B, P(3.4), -8.25, true); plant(B, P(4.6), -8.25, true);
         uses.push(vending(B, g, P(5.6), -8.25, 1));
-        addClock(g, P(-0.4), 3.3, -3.2, 0, 0.34, 0.42);
+        addClock(B, g, P(-0.4), 3.3, -3.2, 0.34, 0.42);
       } else {                // the terminus: a bigger station with a bit of everything
         uses.push(vending(B, g, P(0.4), -8.25, 0), vending(B, g, P(1.15), -8.25, 1), vending(B, g, P(1.9), -8.25, 2));
         uses.push(stall(B, g, P(-1.6), -8.1, 'kiosk'), stall(B, g, P(5.0), -8.1, 'chai'));
         seats.push(...bench(B, P(3.2), -8.0, 2.0, 'seats'), ...bench(B, P(-6.8) + 0.3, -8.0, 1.8, 'wood'));
         bins(B, P(2.6), -8.3); plant(B, P(6.4), -8.25, true);
-        addClock(g, P(0.2), 3.35, -3.2, 0, 0.42, 0.4);
+        addClock(B, g, P(0.2), 3.35, -3.2, 0.42, 0.4);
       }
-      const mesh = new T.Mesh(B.geometry(), propMat); mesh.castShadow = true; mesh.receiveShadow = true; g.add(mesh);
 
       /* signals: a home signal before the platform, a starter past the train's nose, and a white starter indicator on the platform */
+      const _m = new T.Matrix4(), _q = new T.Quaternion(), _e = new T.Euler(), _p = new T.Vector3(), _s = new T.Vector3();
       const sig = (lx, lamps) => {
-        const sg = new T.Group(); sg.position.set(lx, 0, -2.4); g.add(sg);
-        const pole = new T.Mesh(new T.CylinderGeometry(0.07, 0.09, 4.8, 8), std('#9aa3a8', { metalness: 0.3, roughness: 0.5 })); pole.position.y = 2.4; pole.castShadow = true; sg.add(pole);
-        const head = new T.Group(); head.position.set(0, 4.2, 0); head.rotation.y = -Math.PI / 2 + 0.5; sg.add(head);   // facing the train, turned a little toward the viewer
-        const hgt = lamps.length * 0.36 + 0.14;
-        const back = new T.Mesh(new T.BoxGeometry(0.5, hgt, 0.08), std('#1c1a17')); head.add(back);
-        const disk = new T.Mesh(new T.CylinderGeometry(0.42, 0.42, 0.03, 20), std('#1c1a17')); disk.rotation.x = Math.PI / 2; disk.scale.set(0.9, 1, hgt / 0.84); disk.position.z = -0.05; head.add(disk);
-        const ms = lamps.map((col, k) => {
-          const m = new T.MeshStandardMaterial({ color: '#222', emissive: col, emissiveIntensity: 0, roughness: 0.3 });
-          const l = new T.Mesh(new T.CylinderGeometry(0.12, 0.12, 0.06, 14), m); l.rotation.x = Math.PI / 2; l.position.set(0, hgt / 2 - 0.25 - k * 0.36, 0.06); head.add(l);
-          const hood = new T.Mesh(new T.CylinderGeometry(0.15, 0.15, 0.16, 12, 1, true, -Math.PI / 2, Math.PI), std('#1c1a17', { side: T.DoubleSide })); hood.rotation.x = Math.PI / 2; hood.position.set(0, hgt / 2 - 0.25 - k * 0.36, 0.13); head.add(hood);
-          return m;
-        });
-        return { g: sg, lamps: ms, aspect: '', col: lamps };
+        // the mast, head and hoods go in the station's batch; only the lit lamp is its own mesh, moved to whichever lamp is lit
+        B.add(new T.CylinderGeometry(0.07, 0.09, 4.8, 8), '#9aa3a8', lx, 2.4, -2.4);
+        const head = new T.Group(); head.position.set(lx, 4.2, -2.4); head.rotation.y = -Math.PI / 2 + 0.5; head.updateMatrix(); g.add(head);   // facing the train, turned a little toward the viewer
+        const part = (geo, col, x, y, z, rx = 0, sx = 1, sy = 1, sz = 1) => { _m.compose(_p.set(x, y, z), _q.setFromEuler(_e.set(rx, 0, 0)), _s.set(sx, sy, sz)); B.addM(geo, col, _m.premultiply(head.matrix)); };
+        const hgt = lamps.length * 0.36 + 0.14, ys = lamps.map((c, k) => hgt / 2 - 0.25 - k * 0.36);
+        part(new T.BoxGeometry(0.5, hgt, 0.08), '#1c1a17', 0, 0, 0);
+        part(new T.CylinderGeometry(0.42, 0.42, 0.03, 20), '#1c1a17', 0, 0, -0.05, Math.PI / 2, 0.9, 1, hgt / 0.84);
+        ys.forEach(y => { part(new T.CylinderGeometry(0.12, 0.12, 0.06, 14), '#2a2826', 0, y, 0.06, Math.PI / 2); part(new T.CylinderGeometry(0.15, 0.15, 0.16, 12, 1, false, -Math.PI / 2, Math.PI), '#1c1a17', 0, y, 0.13, Math.PI / 2); });
+        const litM = new T.MeshStandardMaterial({ color: '#ffffff', emissive: '#ffffff', emissiveIntensity: 2.2, roughness: 0.3 });
+        const lit = new T.Mesh(new T.CylinderGeometry(0.125, 0.125, 0.07, 14), litM); lit.rotation.x = Math.PI / 2; lit.userData.keep = true; head.add(lit);
+        return { lit, ys, aspect: '', col: lamps };
       };
       const home = sig(-26, ['#ffb020', '#2cff8a', '#ffb020', '#ff2a1a']);    // top to bottom: yellow, green, yellow, red
       const start = sig(len / 2 + 1.8, ['#2cff8a', '#ffb020', '#ff2a1a']);    // green, yellow, red
       // the starter indicator: a white light on the platform end that comes on when the starter clears
-      const indM = new T.MeshStandardMaterial({ color: '#333', emissive: '#ffffff', emissiveIntensity: 0, roughness: 0.3 });
-      { const ip = new T.Mesh(new T.BoxGeometry(0.06, 1.6, 0.06), std('#3c4c46')); ip.position.set(len / 2 - 0.4, H + 0.8, -2.5); g.add(ip);
-        const ib = new T.Mesh(new T.BoxGeometry(0.34, 0.34, 0.12), std('#1c1a17')); ib.position.set(len / 2 - 0.4, H + 1.7, -2.5); g.add(ib);
-        const il = new T.Mesh(new T.CircleGeometry(0.12, 16), indM); il.position.set(len / 2 - 0.4, H + 1.7, -2.43); g.add(il);
-        const ring = new T.Mesh(new T.RingGeometry(0.09, 0.13, 16), std('#1c1a17')); ring.position.set(len / 2 - 0.4, H + 1.7, -2.425); g.add(ring); }
+      const indM = new T.MeshBasicMaterial({ color: '#ffffff' });
+      B.add(new T.BoxGeometry(0.06, 1.6, 0.06), '#3c4c46', len / 2 - 0.4, H + 0.8, -2.5);
+      B.add(new T.BoxGeometry(0.34, 0.34, 0.12), '#1c1a17', len / 2 - 0.4, H + 1.7, -2.5);
+      B.add(new T.CylinderGeometry(0.12, 0.12, 0.01, 16), '#2a2826', len / 2 - 0.4, H + 1.7, -2.435, Math.PI / 2);
+      const ind = new T.Mesh(new T.CircleGeometry(0.11, 16), indM); ind.position.set(len / 2 - 0.4, H + 1.7, -2.425); ind.visible = false; ind.userData.keep = true; g.add(ind);
 
       /* pigeons and a cat */
+      // a pigeon is two merged meshes, wings down and wings up; flying swaps them, so only one is ever drawn
       const pigeons = [];
-      const pgM = std('#8d929a'), pgD = std('#5e646c'), pgW = std('#b9bdc2');
-      for (let k = 0; k < (mobile ? 3 : 5); k++) {
-        const pg = new T.Group(), b = new T.Mesh(new T.SphereGeometry(0.09, 8, 6), k === 2 && i === 4 ? std('#f4f1ea') : pgM); b.scale.set(1, 0.85, 1.45); pg.add(b);
-        const hd = new T.Mesh(new T.SphereGeometry(0.05, 8, 6), pgD); hd.position.set(0, 0.08, 0.11); pg.add(hd);
-        const bk = new T.Mesh(new T.ConeGeometry(0.015, 0.04, 4), std('#e9b23a')); bk.rotation.x = Math.PI / 2; bk.position.set(0, 0.075, 0.16); pg.add(bk);
-        const wings = [-1, 1].map(s => { const w = new T.Mesh(new T.BoxGeometry(0.14, 0.01, 0.11), pgW); w.position.set(s * 0.09, 0.03, -0.01); pg.add(w); return w; });
+      const pigeonMesh = (white, up) => {
+        const pb = Batch(T), body = white ? '#f1eee8' : '#8d929a', wing = white ? '#dcd8d0' : '#b9bdc2';
+        pb.add(new T.SphereGeometry(0.09, 8, 6), body, 0, 0.12, 0, 0, 0, 0, 1, 0.85, 1.45);
+        pb.add(new T.SphereGeometry(0.05, 8, 6), white ? '#e6e2da' : '#5e646c', 0, 0.2, 0.11);
+        pb.add(new T.ConeGeometry(0.015, 0.04, 4), '#e9b23a', 0, 0.195, 0.16, Math.PI / 2);
+        pb.add(new T.ConeGeometry(0.05, 0.1, 4), white ? '#cfcac0' : '#6f747b', 0, 0.13, -0.15, -Math.PI / 2 + 0.3);
+        for (const sx of [-1, 1]) {
+          pb.add(new T.BoxGeometry(0.14, 0.01, 0.11), wing, sx * (up ? 0.1 : 0.085), up ? 0.2 : 0.15, -0.01, 0, 0, sx * (up ? 0.9 : 0.25));
+          pb.add(new T.BoxGeometry(0.012, 0.07, 0.012), '#c96a5a', sx * 0.03, 0.035, 0.01);
+        }
+        return new T.Mesh(pb.geometry(), propMatFlat);
+      };
+      for (let k = 0; k < (mobile ? 2 : 3); k++) {
+        const white = k === 2 && i === 4, pg = new T.Group(), down = pigeonMesh(white, false), up = pigeonMesh(white, true);
+        up.visible = false; pg.add(down, up);
         const px = (rand() - 0.5) * len * 0.8, pz = -2.6 - rand() * 5;
         pg.position.set(px, H, pz); pg.rotation.y = rand() * TAU; g.add(pg);
-        pigeons.push({ g: pg, hd, wings, home: new T.Vector3(px, H, pz), state: 'peck', t: rand() * 5, fly: 0, dir: rand() * TAU });
+        pigeons.push({ g: pg, down, up, home: new T.Vector3(px, H, pz), state: 'peck', t: rand() * 5, fly: 0, dir: rand() * TAU });
       }
+      // the cat: one skinned mesh, with bones for its body, head, tail and legs
       const cat = (() => {
-        const [c1, c2] = STYLE[i].cat, m1 = std(c1), m2 = std(c2);
-        const cg = new T.Group(), body = new T.Mesh(new T.BoxGeometry(0.16, 0.14, 0.36), m1); body.position.y = 0.15; cg.add(body);
-        const chest = new T.Mesh(new T.BoxGeometry(0.12, 0.1, 0.05), m2); chest.position.set(0, 0.14, 0.18); cg.add(chest);
-        const head = new T.Group(); head.position.set(0, 0.26, 0.19); cg.add(head);
-        const hm = new T.Mesh(new T.BoxGeometry(0.15, 0.12, 0.12), m1); head.add(hm);
-        for (const s of [-1, 1]) { const ear = new T.Mesh(new T.ConeGeometry(0.035, 0.07, 4), m1); ear.position.set(s * 0.045, 0.08, -0.01); head.add(ear); }
-        const muz = new T.Mesh(new T.BoxGeometry(0.07, 0.05, 0.03), m2); muz.position.set(0, -0.025, 0.065); head.add(muz);
-        const tail = new T.Group(); tail.position.set(0, 0.2, -0.18); cg.add(tail);
-        const tm = new T.Mesh(new T.CylinderGeometry(0.018, 0.022, 0.3, 6), m1); tm.position.y = 0.14; tail.add(tm);
-        const legs = [];
-        for (const [lx, lz] of [[-0.05, 0.13], [0.05, 0.13], [-0.05, -0.13], [0.05, -0.13]]) { const l = new T.Mesh(new T.BoxGeometry(0.04, 0.1, 0.04), m1); l.position.set(lx, 0.05, lz); cg.add(l); legs.push(l); }
-        cg.traverse(o2 => { if (o2.isMesh) o2.castShadow = true; });
+        const [c1, c2] = STYLE[i].cat, cb = Batch(T), bones = [0, 1, 2, 3, 4, 5, 6, 7].map(() => new T.Bone());
+        bones[1].position.set(0, 0.15, 0); bones[2].position.set(0, 0.26, 0.19); bones[3].position.set(0, 0.2, -0.18);
+        const legXZ = [[-0.05, 0.13], [0.05, 0.13], [-0.05, -0.13], [0.05, -0.13]];
+        legXZ.forEach(([lx, lz], k) => bones[4 + k].position.set(lx, 0.1, lz));
+        bones.slice(1).forEach(b => bones[0].add(b));
+        cb.bone = 1; cb.add(new T.BoxGeometry(0.16, 0.14, 0.36), c1, 0, 0.15, 0); cb.add(new T.BoxGeometry(0.12, 0.1, 0.05), c2, 0, 0.14, 0.18);
+        cb.bone = 2; cb.add(new T.BoxGeometry(0.15, 0.12, 0.12), c1, 0, 0.26, 0.19);
+        for (const sx of [-1, 1]) cb.add(new T.ConeGeometry(0.035, 0.07, 4), c1, sx * 0.045, 0.34, 0.18);
+        cb.add(new T.BoxGeometry(0.07, 0.05, 0.03), c2, 0, 0.235, 0.255);
+        cb.add(new T.BoxGeometry(0.02, 0.02, 0.01), '#1c1a17', -0.035, 0.275, 0.251); cb.add(new T.BoxGeometry(0.02, 0.02, 0.01), '#1c1a17', 0.035, 0.275, 0.251);
+        cb.bone = 3; cb.add(new T.CylinderGeometry(0.018, 0.022, 0.3, 6), c1, 0, 0.34, -0.18);
+        legXZ.forEach(([lx, lz], k) => { cb.bone = 4 + k; cb.add(new T.BoxGeometry(0.04, 0.1, 0.04), c1, lx, 0.05, lz); });
+        const mesh = new T.SkinnedMesh(cb.geometry(), bodyMat(T));
+        mesh.add(bones[0]); mesh.updateMatrixWorld(true); mesh.bind(new T.Skeleton(bones)); mesh.castShadow = true;
+        const cg = new T.Group(); cg.add(mesh);
         cg.scale.setScalar(SC * 1.4);
         const cx = (seats[0] ? seats[0].x + 1.1 : 0), cz = -7.3;
         cg.position.set(cx, H, cz); g.add(cg);
-        return { g: cg, head, tail, body, legs, state: 'sit', t: 2 + rand() * 4, target: new T.Vector3(cx, H, cz), lie: 0 };
+        return { g: cg, head: bones[2], tail: bones[3], body: bones[1], legs: bones.slice(4), state: 'sit', t: 2 + rand() * 4, target: new T.Vector3(cx, H, cz), lie: 0 };
       })();
 
+      // the furniture in one mesh; textured things (vending fronts, signs, clock faces, lanterns) merged by material
+      const mesh = new T.Mesh(B.geometry(), propMat); mesh.castShadow = true; mesh.receiveShadow = true; mesh.userData.keep = true; g.add(mesh);
+      mergeByMaterial(g);
+
       const st = {
-        i, info, g, len, seats, uses, doors, home, start, indM, pigeons, cat, gateX, people: [], d: 1e9, startGreen: 0, dwell: 0, opened: false, boarded: false, bell: false,
+        i, info, g, len, seats, uses, doors, home, start, ind, pigeons, cat, gateX, people: [], d: 1e9, startGreen: 0, dwell: 0, opened: false, boarded: false, bell: false,
         homeAspect: '', startAspect: '', pigeonAway: 0, lastArrive: -9, chat: null, chatCool: 3 + rand() * 4, soloCool: 6, nextSpawn: 0
       };
       ST.push(st);
       // people already on the platform when the page opens
-      const n = mobile ? 5 : 7 + Math.floor(rand() * 2);
+      const n = mobile ? 3 : 4 + Math.floor(rand() * 2);
       for (let k = 0; k < n; k++) spawn(st, true);
       return st;
     }
@@ -546,9 +603,9 @@
       const P = makePerson(T, look);
       P.root.scale.multiplyScalar(SC);
       const man = { P, id: ++pid, st, state: 'idle', t: 1 + rand() * 3, x: 0, z: -3.5, face: Math.PI, faceT: Math.PI, phase: rand() * 6, walkSpd: (0.9 + rand() * 0.35) * SC * 1.25, target: null, then: null, arm: 'none', seat: null, partner: null, talkT: 0, bubble: null, appear: 1, look };
-      if (fromDoor !== undefined) { man.x = fromDoor; man.z = -1.3; man.appear = 0; man.state = 'alight'; man.face = man.faceT = Math.PI; }
+      if (fromDoor !== undefined) { man.x = fromDoor; man.z = EDGE; man.appear = 0; man.state = 'alight'; man.face = man.faceT = Math.PI; }
       else if (already) { man.x = (rand() - 0.5) * st.len * 0.7; man.z = -5.4 - rand() * 2.3; man.face = man.faceT = rand() * TAU; if (rand() < 0.5) pickSeat(man); }
-      else { man.x = st.gateX; man.z = ZB - 1.0; man.appear = 1; man.face = man.faceT = 0; walkTo(man, st.gateX + (rand() - 0.5) * 2, -7.2 - rand() * 0.6, () => decide(man)); }
+      else { man.x = st.gateX; man.z = ZB + 0.3; man.appear = 0; man.face = man.faceT = 0; walkTo(man, st.gateX + (rand() - 0.5) * 2, -7.2 - rand() * 0.6, () => decide(man)); }
       P.root.position.set(man.x, H, man.z);
       st.g.add(P.root);
       st.people.push(man);
@@ -559,7 +616,7 @@
       if (man.seat) man.seat.taken = null;
       if (man.bubble) killBubble(man);
       st.g.remove(man.P.root);
-      man.P.root.traverse(ob => { if (ob.isMesh) ob.geometry.dispose(); });
+      man.P.mesh.geometry.dispose();
       st.people.splice(st.people.indexOf(man), 1);
     }
     function walkTo(man, x, z, then) {
@@ -591,7 +648,7 @@
     function decide(man) {
       const st = man.st, r = rand();
       man.arm = 'none'; if (man.P.holding && man.P.holding !== 'can' && man.P.holding !== 'cup') man.P.hold(null);
-      if (st.people.length > (mobile ? 6 : 10) && r < 0.4) { walkTo(man, st.gateX, ZB - 0.2, () => { man.state = 'leave'; }); return; }
+      if (st.people.length > (mobile ? 3 : 5) && r < 0.4) { walkTo(man, st.gateX, ZB + 0.3, () => { man.state = 'fade'; }); return; }
       if (r < 0.28 && goSit(man)) return;
       if (r < 0.48 && st.uses.length) {
         const u = st.uses[Math.floor(rand() * st.uses.length)];
@@ -627,60 +684,16 @@
     const ridersChanged = () => { if (o.onRiders) o.onRiders(riders.slice()); };
     ridersChanged();
 
-    /* ---------- speech: bubbles, and the browser's own voices ---------- */
+    /* ---------- speech bubbles ---------- */
     const layer = document.createElement('div'); layer.className = 'chatter'; layer.setAttribute('aria-hidden', 'true');
     const canvasEl = document.getElementById('view'); canvasEl.after(layer);
-    const synth = window.speechSynthesis || null;
-    let voices = [];
-    const loadVoices = () => { try { voices = synth ? synth.getVoices() : []; } catch (e) { voices = []; } };
-    if (synth) { loadVoices(); synth.addEventListener && synth.addEventListener('voiceschanged', loadVoices); }
-    const voiceFor = (lang, k) => {
-      const want = { en: ['en-IN', 'en-GB', 'en-US', 'en'], ja: ['ja-JP', 'ja'], hi: ['hi-IN', 'hi'] }[lang];
-      for (const w of want) {
-        const vs = voices.filter(v => v.lang && v.lang.replace('_', '-').toLowerCase().startsWith(w.toLowerCase()));
-        if (vs.length) return vs[k % vs.length];
-      }
-      return null;
-    };
-    let speaking = null, mumbleUntil = 0;
-    function mumble(text, pitch) {
-      const audio = o.getAudio && o.getAudio();
-      if (!audio) return 0;
-      const { ctx } = audio, n = Math.max(3, Math.min(14, Math.round(text.length / 3.2)));
-      const out = ctx.createGain(); out.gain.value = 0.05; out.connect(ctx.destination);
-      let t0 = ctx.currentTime + 0.02;
-      for (let k = 0; k < n; k++) {
-        const o1 = ctx.createOscillator(); o1.type = 'triangle';
-        const f = 180 * pitch * (1 + 0.25 * Math.sin(k * 2.3) + (rand() - 0.5) * 0.25);
-        o1.frequency.setValueAtTime(f, t0); o1.frequency.exponentialRampToValueAtTime(f * 0.86, t0 + 0.09);
-        const bp = ctx.createBiquadFilter(); bp.type = 'bandpass'; bp.frequency.value = 900 + rand() * 900; bp.Q.value = 1.2;
-        const g = ctx.createGain(); g.gain.setValueAtTime(0.0001, t0); g.gain.linearRampToValueAtTime(1, t0 + 0.015); g.gain.exponentialRampToValueAtTime(0.0001, t0 + 0.1);
-        o1.connect(bp).connect(g).connect(out); o1.start(t0); o1.stop(t0 + 0.12);
-        t0 += 0.085 + rand() * 0.05 + (k % 4 === 3 ? 0.08 : 0);
-      }
-      return t0 - ctx.currentTime;
-    }
-    function voice(man, lang, text) {
-      if (!o.soundOn() || document.hidden || !(o.getAudio && o.getAudio())) return;
-      const v = synth && voiceFor(lang, man.id);
-      if (v) {
-        try {
-          synth.cancel();
-          const u = new SpeechSynthesisUtterance(text);
-          u.voice = v; u.lang = v.lang; u.volume = 0.42; u.rate = lang === 'en' ? 1.04 : 1.0; u.pitch = Math.max(0.5, Math.min(1.8, man.look.voice));
-          speaking = u; u.onend = () => { if (speaking === u) speaking = null; };
-          synth.speak(u);
-          return;
-        } catch (e) { /* fall through to a mumble */ }
-      }
-      mumbleUntil = performance.now() + mumble(text, man.look.voice) * 1000;
-    }
     function bubble(man, lang, text, en) {
       killBubble(man);
       const b = document.createElement('div'); b.className = 'bub';
       const p = document.createElement('p'); p.textContent = text; p.lang = lang; b.appendChild(p);
       if (en && lang !== 'en') { const s = document.createElement('small'); s.textContent = en; b.appendChild(s); }
       layer.appendChild(b);
+      b._w = b.offsetWidth || 120; b._h = b.offsetHeight || 40;          // measured once, so following heads never forces a layout
       requestAnimationFrame(() => b.classList.add('on'));
       man.bubble = b; man.bubbleT = Math.max(2.4, 1.2 + text.length * 0.07 + (en ? 0.6 : 0));
     }
@@ -691,7 +704,6 @@
     function say(man, line) {
       const [lang, text, en] = line;
       bubble(man, lang, text, en);
-      if (man.st === cur && near) voice(man, lang, text);
     }
 
     /* ---------- sounds: the departure melody, a can dropping, a letter posted ---------- */
@@ -742,12 +754,13 @@
       const key = on.join();
       if (sg.aspect === key) return;
       sg.aspect = key;
-      sg.lamps.forEach((m, k) => { const lit = on.includes(k); m.emissiveIntensity = lit ? 2.2 : 0; m.color.set(lit ? sg.col[k] : '#222'); });
+      const k = on[0];
+      sg.lit.position.set(0, sg.ys[k], 0.07); sg.lit.material.color.set(sg.col[k]); sg.lit.material.emissive.set(sg.col[k]);
     }
     function stepPerson(man, dt, t, st, s) {
       const P = man.P;
       man.t -= dt;
-      if (man.appear < 1) man.appear = Math.min(1, man.appear + dt * 3);
+      if (man.appear < 1 && man.state !== 'fade') man.appear = Math.min(1, man.appear + dt * 3);
       let walkAmt = 0;
       if (man.state === 'walk' || man.state === 'board' || man.state === 'alight' || man.state === 'toDoor') {
         const tg = man.target;
@@ -766,14 +779,14 @@
         }
       }
       // gentle separation, so people don't stand inside each other
-      if (man.state !== 'sit' && man.state !== 'gone') for (const o2 of st.people) {
+      if (man.state !== 'sit' && man.state !== 'gone' && man.state !== 'fade') for (const o2 of st.people) {
         if (o2 === man || o2.state === 'sit') continue;
         const dx = man.x - o2.x, dz = man.z - o2.z, d2 = dx * dx + dz * dz;
         if (d2 < 0.13 && d2 > 1e-6) { const d = Math.sqrt(d2), push = (0.36 - d) * 0.5 * Math.min(1, dt * 6); man.x += dx / d * push; man.z += dz / d * push; }
       }
-      const atGate = Math.abs(man.x - st.gateX) < 0.7 && (man.z < ZB + 0.6);
-      man.z = Math.min(-1.25, Math.max(atGate ? ZB - 1.6 : ZB + 0.25, man.z)); man.x = Math.max(-st.len / 2 + 0.25, Math.min(st.len / 2 - 0.25, man.x));
-      if (man.state === 'leave') { man.z -= dt * man.walkSpd; man.faceT = Math.PI; walkAmt = 1; if (man.z < ZB - 1.3) { man.state = 'gone'; } }
+      // nobody leaves the platform: they stay behind the yellow line and inside the fence
+      man.z = Math.min(EDGE, Math.max(ZB + 0.25, man.z)); man.x = Math.max(-st.len / 2 + 0.3, Math.min(st.len / 2 - 0.3, man.x));
+      if (man.state === 'fade') { man.appear -= dt * 2.5; if (man.appear <= 0) man.state = 'gone'; }
       // what they're doing
       if (man.state === 'idle' && man.t < 0 && !man.partner) decide(man);
       if (man.state === 'sit' && man.t < 0 && !man.partner) { if (man.seat) { man.seat.taken = null; man.seat = null; } man.z += 0.4; man.P.hold(null); decide(man); }
@@ -800,7 +813,7 @@
       }
       P.root.position.set(man.x, H + Math.min(0, man.z - ZB) * 0.63, man.z);
       P.root.rotation.y = man.face;
-      const sc = SC * (man.appear < 1 ? 0.2 + 0.8 * man.appear : 1);
+      const sc = SC * (man.appear < 1 ? Math.max(0.001, man.appear) : 1);
       P.root.scale.set(man.look.w * sc, man.look.h * sc, man.look.w * sc);
     }
 
@@ -824,7 +837,7 @@
       else if (st.startGreen > 0 && tail < startX && d > -0.5 && d < 30) startOn = true;
       if (startOn && !st.startGreen) {
         st.startGreen = 1;
-        if (stopped && st === cur && near) {
+        if (stopped && st === cur && (near || s.walking)) {
           melody();
           const waiting = st.people.find(m => m.state === 'idle' && !m.bubble);
           if (waiting && rand() < 0.6) setTimeout(() => say(waiting, pickSolo('bell')), 2900);
@@ -833,7 +846,7 @@
       if (!startOn) st.startGreen = 0;
       if (tail >= startX || d < -1 || d > 30) st.startGreen = 0;
       setAspect(st.start, st.startGreen ? [0] : [2]);
-      st.indM.emissiveIntensity = st.startGreen ? 2 : 0;
+      st.ind.visible = !!st.startGreen;
 
       /* arrivals: pigeons fly off, someone calls out, riders get off and on */
       const arriving = vel > 1 && d < 0 && d > -45;
@@ -848,7 +861,7 @@
         let n = 0;
         for (const m of st.people) {
           if (n >= want) break;
-          if (m.partner || m.state === 'leave' || m.state === 'gone' || m.state === 'alight' || m.state === 'use') continue;
+          if (m.partner || m.state === 'fade' || m.state === 'gone' || m.state === 'alight' || m.state === 'use' || m.state === 'walk' && !m.then) continue;
           if (rand() < 0.55) {
             const dx = st.doors[n % st.doors.length] + (n >= st.doors.length ? 0.35 : -0.35) * 0.6;
             m.arm = 'none'; if (m.P.holding === 'phone') m.P.hold(null);
@@ -878,8 +891,8 @@
         const q = st.people.find(m => m.state === 'queue');
         if (q && stopped) {
           q.state = 'toDoor';
-          q.target = { x: q.door + st.d, z: -1.28 }; q.then = () => {
-            q.state = 'gone';
+          q.target = { x: q.door + st.d, z: EDGE }; q.then = () => {
+            q.state = 'fade';
             addRider(q.look, st.i); ridersChanged();
           };
           st.boardAt = t + 0.6;
@@ -896,7 +909,7 @@
       st.people.slice().forEach(m => { if (m.state === 'gone') despawn(m); });
       // new people come in from the steps now and then
       st.nextSpawn -= dt;
-      const cap = mobile ? 6 : 9;
+      const cap = mobile ? 4 : 6;
       if (st.nextSpawn < 0) { st.nextSpawn = 6 + rand() * 8; if (st.people.length < cap) spawn(st, false); }
       st.people.forEach(m => stepPerson(m, dt, t, st, s));
 
@@ -913,7 +926,6 @@
             const [who, lang, text, en] = c.lines[c.k++];
             const m = who ? c.b : c.a;
             bubble(m, lang, text, en);
-            if (st === cur && near) voice(m, lang, text);
             c.t = Math.max(2.3, 1.1 + text.length * 0.075 + (en ? 0.5 : 0));
           }
         }
@@ -956,20 +968,19 @@
           const u = p.fly;
           p.g.position.set(p.home.x + Math.sin(p.dir) * u * 3.2, H + Math.min(9, u * u * 1.4 + u * 1.2), p.home.z + Math.cos(p.dir) * u * 3.2 - u * 1.4);
           p.g.rotation.set(-0.3, p.dir, 0);
-          const fl = Math.sin(t * 40 + k) * 0.9; p.wings[0].rotation.z = fl; p.wings[1].rotation.z = -fl;
+          const up = Math.sin(t * 40 + k) > 0; p.up.visible = up; p.down.visible = !up;
           p.g.visible = u < 4;
         } else {
           if (p.state === 'fly') { p.state = 'land'; p.fly = 1.4; p.g.visible = true; }
           if (p.state === 'land') {
             p.fly = Math.max(0, p.fly - dt); const u = p.fly;
             p.g.position.set(p.home.x - u * 2, H + u * u * 2.2, p.home.z - u * 1.5);
-            const fl = Math.sin(t * 34 + k) * 0.8 * Math.min(1, u * 2); p.wings[0].rotation.z = fl; p.wings[1].rotation.z = -fl;
-            if (u <= 0) { p.state = 'peck'; p.t = 1; p.g.rotation.x = 0; }
+            const up = u > 0.15 && Math.sin(t * 34 + k) > 0; p.up.visible = up; p.down.visible = !up;
+            if (u <= 0) { p.state = 'peck'; p.t = 1; p.g.rotation.x = 0; p.up.visible = false; p.down.visible = true; }
           } else {
             // peck, look around, hop
             const pk = Math.max(0, Math.sin(t * 6 + k * 2)) ;
-            p.hd.position.set(0, 0.08 - pk * 0.07, 0.11 + pk * 0.04);
-            p.wings[0].rotation.z = p.wings[1].rotation.z = 0;
+            p.g.rotation.x = pk * 0.45;
             if (p.t < 0) {
               p.t = 1 + rand() * 3; p.g.rotation.y += (rand() - 0.5) * 2.4;
               const step = 0.25 * rand();
@@ -978,7 +989,7 @@
             }
             p.g.position.x += (p.home.x - p.g.position.x) * Math.min(1, dt * 8);
             p.g.position.z += (p.home.z - p.g.position.z) * Math.min(1, dt * 8);
-            p.g.position.y = H + Math.max(0, Math.sin((p.t % 1) * Math.PI)) * 0.0;
+            p.g.position.y = H;
           }
         }
       });
@@ -1035,22 +1046,19 @@
       if (sec !== clockSec) {
         clockSec = sec;
         const mins = (now.getUTCHours() * 60 + now.getUTCMinutes() + 330) % 1440, hr = (mins / 60) % 12, mi = mins % 60;
-        clocks.forEach(hs => hs.forEach(h => {
-          // each face's hands sit in a frame turned to face its own side, so clockwise is the same sign on both
-          h.h.rotation.z = -(hr / 12) * TAU; h.m.rotation.z = -(mi / 60) * TAU; h.s.rotation.z = -(sec / 60) * TAU;
-        }));
+        clockHands = [hr / 12, mi / 60 + sec / 3600, sec / 60];
+        drawClock(clockCanvas.getContext('2d')); clockTex.needsUpdate = true;     // every clock shares this one face
       }
       glowMats.forEach(([m, a, b]) => { m.emissiveIntensity = a + s.lights * b; });
       // bubbles follow the people's heads
       positionBubbles(s);
-      if (!o.soundOn() && synth && speaking) { try { synth.cancel(); } catch (e) {} speaking = null; }
     }
     function lightOnly(st, s) {
       // a station the train is approaching but which isn't the nearest: keep the signals right
       const d = st.d, nose = d + 4.1;
       setAspect(st.home, s.vel > 0.5 && nose < -26 && nose > -106 ? (s.walking ? [1] : [2]) : [3]);
       if (st.startGreen && (d - 13.8 >= st.len / 2 + 1.8 || d < -1 || d > 30)) st.startGreen = 0;
-      if (!st.startGreen) { setAspect(st.start, [2]); st.indM.emissiveIntensity = 0; }
+      if (!st.startGreen) { setAspect(st.start, [2]); st.ind.visible = false; }
     }
     const hp = new T.Vector3();
     function positionBubbles(s) {
@@ -1064,8 +1072,8 @@
         m.P.root.localToWorld(hp);
         hp.project(s.camera);
         const vis = hp.z < 1 && Math.abs(hp.x) < 1.1 && Math.abs(hp.y) < 1.1 && st.g.visible && st.camD < 110;
-        m.bubble.style.visibility = vis ? '' : 'hidden';
-        if (vis) { const b = m.bubble; b._x = (hp.x + 1) / 2 * W; b._y = (1 - hp.y) / 2 * Hh; b._w = b.offsetWidth || 120; b._h = b.offsetHeight || 40; shown.push(b); }
+        if (m.bubble._vis !== vis) { m.bubble._vis = vis; m.bubble.style.visibility = vis ? '' : 'hidden'; }
+        if (vis) { const b = m.bubble; b._x = (hp.x + 1) / 2 * W; b._y = (1 - hp.y) / 2 * Hh; shown.push(b); }
       }));
       // bubbles that would overlap are stacked, the lower one first
       shown.sort((a, b) => b._y - a._y);
@@ -1077,12 +1085,11 @@
       shown.length = 0;
     }
     const shown = [];
-    document.addEventListener('visibilitychange', () => { if (document.hidden && synth) try { synth.cancel(); } catch (e) {} });
 
     return {
       update,
       riders: () => riders.slice(),
-      debug: () => ({ riders: riders.length, stations: ST.map(st => ({ i: st.i, people: st.people.length, d: +st.d.toFixed(1), home: st.home.aspect, start: st.start.aspect, dwell: +st.dwell.toFixed(1), chat: !!st.chat })), cur: cur && cur.i, near, voices: voices.length })
+      debug: () => ({ riders: riders.length, stations: ST.map(st => ({ i: st.i, people: st.people.length, d: +st.d.toFixed(1), home: st.home.aspect, start: st.start.aspect, dwell: +st.dwell.toFixed(1), chat: !!st.chat })), cur: cur && cur.i, near, })
     };
   };
 })();

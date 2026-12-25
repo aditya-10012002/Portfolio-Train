@@ -675,21 +675,51 @@ window.AdityaWalk = function (T, opt) {
       if (riderMeshes.has(r.id)) return;
       const P = PPL.make(T, r.look);
       P.root.position.set(seat.x, 0, seat.z); P.root.rotation.y = seat.ry;
-      P.root.scale.set(r.look.w, r.look.h, r.look.w);
       const k = r.id % 4; P.arm = k === 0 ? 'phone' : k === 1 ? 'hold' : 'lap';
       P.hold(k === 0 ? 'phone' : k === 1 ? 'book' : null);
-      P.seat = seat; P.seed = r.id * 1.7;
+      P.seat = seat; P.seed = r.id * 1.7; P.appear = 1; P.ph = 0;
+      // seen from inside: a new rider comes in at the nearer end of the coach and walks down the aisle to the seat
+      if (st.active && !reduce) { P.path = aislePath(seat, false); P.appear = 0; P.root.position.set(P.path[0][0], 0, P.path[0][1]); }
       riderGroup.add(P.root); riderMeshes.set(r.id, P);
     });
     riderMeshes.forEach((P, id) => {
-      if (keep.has(id)) return;
-      riderGroup.remove(P.root); P.root.traverse(o => { if (o.isMesh) o.geometry.dispose(); }); riderMeshes.delete(id);
+      if (keep.has(id) || P.leaving) return;
+      if (st.active && !reduce) { P.leaving = true; P.path = aislePath(P.seat, true); P.arm = 'none'; }   // stands, walks to the door, gets off
+      else dropRider(id, P);
     });
+  }
+  function dropRider(id, P) { riderGroup.remove(P.root); P.mesh.geometry.dispose(); riderMeshes.delete(id); }
+  // from the coach's end to the seat (or back): along the aisle, then a step across to the seat
+  function aislePath(seat, out) {
+    const ci = Math.max(0, Math.min(NC - 1, Math.floor(-seat.z / PITCH))), zr = zR(ci) - 0.7, zf = zF(ci) + 0.7;
+    const door = Math.abs(seat.z - zr) < Math.abs(seat.z - zf) ? zr : zf;
+    const p = [[0, door], [0, seat.z], [seat.x * 0.6, seat.z]];
+    return out ? p.reverse() : p;
+  }
+  function riderStep(P, id, dt, t) {
+    if (P.appear < 1 && !P.gone) P.appear = Math.min(1, P.appear + dt * 2.5);
+    const [tx, tz] = P.path[0], pos = P.root.position, dx = tx - pos.x, dz = tz - pos.z, d = Math.hypot(dx, dz);
+    const v = 1.05 * dt;
+    if (d <= v) {
+      pos.x = tx; pos.z = tz; P.path.shift();
+      if (!P.path.length) {
+        if (P.leaving) { P.gone = true; P.path = [[tx, tz]]; }
+        else { P.path = null; pos.set(P.seat.x, 0, P.seat.z); }
+      }
+    } else { pos.x += dx / d * v; pos.z += dz / d * v; P.root.rotation.y += angDiff(Math.atan2(dx, dz), P.root.rotation.y) * Math.min(1, dt * 8); }
+    if (P.gone) { P.appear -= dt * 2.5; if (P.appear <= 0) { dropRider(id, P); return; } }
+    P.ph += dt * 6.5;
+    window.AdityaPeople.pose(P, { walk: d > v ? 1 : 0, phase: P.ph, arm: P.leaving ? 'none' : P.arm === 'phone' ? 'phone' : 'none', t: t + P.seed });
+    P.body.rotation.z = 0;
   }
   function poseRiders(t) {
     const PPL = window.AdityaPeople;
     if (!PPL || !riderMeshes.size) return;
-    riderMeshes.forEach(P => {
+    riderMeshes.forEach((P, id) => {
+      const lk = P.look, a = Math.max(0.001, P.appear);
+      P.root.scale.set(lk.w * a, lk.h * a, lk.w * a);
+      if (P.path) { riderStep(P, id, Math.min(0.05, t - (P.lastT || t)), t); P.lastT = t; return; }
+      P.lastT = t;
       const seat = P.seat;
       PPL.pose(P, { sit: true, seatY: seat.y / P.look.h, seiza: seat.seiza, arm: P.arm, t: t + P.seed, cross: P.seed % 3 < 1 });
       P.root.rotation.y = seat.ry + (reduce ? 0 : Math.sin(t * 0.3 + P.seed) * 0.08);
@@ -799,8 +829,11 @@ window.AdityaWalk = function (T, opt) {
       notice = ''; shown = null; card.classList.remove('on'); card.innerHTML = '';
       ui.hidden = false; setHint(startHint, 9000); loadPrints();
     },
-    leave() { st.active = false; keys.f = keys.b = keys.l = keys.r = 0; drag.on = false; notice = ''; ui.hidden = true; showCard(null); },
+    leave() {
+      st.active = false; keys.f = keys.b = keys.l = keys.r = 0; drag.on = false; notice = ''; ui.hidden = true; showCard(null);
+      riderMeshes.forEach((P, id) => { if (P.leaving) dropRider(id, P); else if (P.path) { P.path = null; P.appear = 1; P.root.position.set(P.seat.x, 0, P.seat.z); P.root.rotation.y = P.seat.ry; } });
+    },
     get active() { return st.active; },
-    debug: () => ({ z: +st.z.toFixed(2), x: +st.x.toFixed(2), yaw: +st.yaw.toFixed(2), pitch: +st.pitch.toFixed(2), cur: st.cur, curName: st.cur >= 0 && stops[st.cur].el ? stops[st.cur].el.querySelector('h3').textContent : '', glide: !!st.glide, focus: st.focus ? (st.focus.cab ? 'cab' : st.focus.el.querySelector('h3').textContent) : null })
+    debug: () => ({ riders: riderMeshes.size, moving: [...riderMeshes.values()].filter(P => P.path).length, z: +st.z.toFixed(2), x: +st.x.toFixed(2), yaw: +st.yaw.toFixed(2), pitch: +st.pitch.toFixed(2), cur: st.cur, curName: st.cur >= 0 && stops[st.cur].el ? stops[st.cur].el.querySelector('h3').textContent : '', glide: !!st.glide, focus: st.focus ? (st.focus.cab ? 'cab' : st.focus.el.querySelector('h3').textContent) : null })
   };
 };
