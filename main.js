@@ -658,12 +658,33 @@ if (!renderer) {
       PB.add(new T.CylinderGeometry(0.22, 0.3, 0.7, 10), DK, Lc / 2 - 0.4, 2.95, 0);
       GB.add(new T.BoxGeometry(0.5, 0.45, 1.5), '#ffffff', Lc / 2 + 0.6, 2.0, 0, 0, 0, -0.6);
     }
+    // side doorways (dark recesses); the leaves themselves are one instanced mesh for the whole train
+    const dx = kind === 'loco' ? [-1.6] : [1.3, -1.3];
+    dx.forEach(x => { for (const s of [-1, 1]) PB.add(new T.BoxGeometry(0.86, 1.47, 0.02), '#1d2024', x, 1.47, s * 0.952); });
+    g.userData.doors = dx;
     if (kind === 'tail') for (let s = -1; s <= 1; s += 2) KB.add(new T.SphereGeometry(0.13, 8, 6), '#ff3b2a', -Lc / 2 - 0.05, 1.2, s * 0.6);
     g.add(PB.mesh(trainMat), GB.mesh(winMat, false));
     if (KB.count()) g.add(KB.mesh(lampBasic, false));
     scene.add(g); return g;
   }
   train.push(car('loco'), car(''), car('tail'));
+  // door leaves: two per doorway, both sides; the platform side (the car's -z) slides open at stations
+  const leafSlots = [];
+  train.forEach((g, k) => g.userData.doors.forEach(x => { for (const s of [-1, 1]) for (const e of [-1, 1]) leafSlots.push({ k, x, s, e }); }));
+  const trainLeaves = new T.InstancedMesh(new T.BoxGeometry(0.42, 1.45, 0.03), new T.MeshStandardMaterial({ color: '#ece2cc', roughness: 0.5 }), leafSlots.length);
+  trainLeaves.frustumCulled = false; trainLeaves.castShadow = true; scene.add(trainLeaves);
+  let outDoor = 0;
+  const _lm = new T.Matrix4(), _lp = new T.Vector3(), _lq = new T.Quaternion(), _ls = new T.Vector3(1, 1, 1);
+  function placeLeaves() {
+    trainLeaves.visible = train[0].visible;
+    if (!trainLeaves.visible) return;
+    leafSlots.forEach((l, n) => {
+      const g = train[l.k], slide = l.s < 0 ? outDoor * 0.41 : 0;
+      _lm.compose(_lp.set(l.x + l.e * (0.215 + slide), 1.47, l.s * 0.968), _lq, _ls).premultiply(g.matrix);
+      trainLeaves.setMatrixAt(n, _lm);
+    });
+    trainLeaves.instanceMatrix.needsUpdate = true;
+  }
   const puffs = [], puffG = new T.IcosahedronGeometry(0.5, 1);
   for (let i = 0; i < 14; i++) { const m = new T.Mesh(puffG, new T.MeshStandardMaterial({ color: '#ffffff', transparent: true, opacity: 0.8, roughness: 1, depthWrite: false })); m.userData.t = i / 14; scene.add(m); puffs.push(m); }
 
@@ -922,10 +943,12 @@ if (!renderer) {
   // while you walk, the train keeps a real timetable: it stops at every station, waits with its doors open, then runs on
   const DWELL = 12;
   let svcTarget = null, svcK = -1, dwellT = -1;      // dwellT < 0: running; >= 0: seconds stood at svcK
+  let chimeT = -1, doorsClosing = false;             // when the departure chime rang; the doors shut from then
   const walkEnv = { hor: new T.Color('#ffe4bf'), sunC: new T.Color('#ffffff'), sunI: 1, sunDir: new T.Vector3(0, 1, 0), lights: 0, lat: 0, jolt: 0, joltV: 0, acc: 0, heading: 0 };
   if (window.AdityaWalk && walkBtn) {
     try { walk = window.AdityaWalk(T, { reduce, mobile, canvas, onDoor: () => { if (soundOn()) hiss(0.6); }, onCab: walkToCab }); }
     catch (e) { walk = null; console.warn('coach walk unavailable', e); }
+    if (dbg && walk) window.__walk = walk;
   }
   /* --- life at the stations: furniture, signals, people, pigeons and a cat (life.js) --- */
   let life = null;
@@ -977,7 +1000,7 @@ if (!renderer) {
     if (soundOn()) { pinpon(); setTimeout(() => { if (soundOn()) hiss(); }, 380); }
     shut(() => {
       if (cab) setCab(false);
-      walking = true; stopTarget = null; stopAt = -1; arrivedT = 0; loopMode = false;
+      walking = true; stopTarget = null; stopAt = -1; arrivedT = 0; loopMode = false; chimeT = -1; doorsClosing = false;
       const off = trainS - lastS; trainS = ((trainS % L) + L) % L; lastS = trainS - off;
       runV = Math.min(runV, 20);
       // boarded at a platform: the train waits there first, a little less than a full stop
@@ -997,7 +1020,7 @@ if (!renderer) {
   }
   // back out of the coaches: on the platform at station k, or into the driver's seat
   function finishWalk(k, toCab) {
-    walking = false; stopTarget = null; stopAt = -1; arrivedT = 0; svcTarget = null; svcK = -1; dwellT = -1;
+    walking = false; stopTarget = null; stopAt = -1; arrivedT = 0; svcTarget = null; svcK = -1; dwellT = -1; chimeT = -1; doorsClosing = false;
     if (trainS >= L) { trainS -= L; lastS -= L; }
     if (toCab && k === 0 && trainS > S[0] + 0.5) { loopMode = true; pStill = 0; }
     root.classList.remove('walking'); walk.leave();
@@ -1052,9 +1075,13 @@ if (!renderer) {
       else {
         if (svcTarget === null) { const n = nextStation(); svcTarget = n.target; svcK = n.k; dwellT = -1; }
         if (dwellT >= 0) {
-          want = 0; const was = dwellT; dwellT += dt;
-          if (was < DWELL - 2.2 && dwellT >= DWELL - 2.2 && soundOn()) { pinpon(); setTimeout(() => { if (soundOn()) hiss(0.6); }, 900); }   // chime, doors shut
-          if (dwellT > DWELL) { svcTarget = null; svcK = -1; dwellT = -1; walk.notice(''); }  // and off we go
+          want = 0; dwellT += dt;
+          // once everyone is off and on (or after a long wait), the chime rings and the doors shut; then off we go
+          if (chimeT < 0 && dwellT >= DWELL - 2.4 && (!(walk.busy && walk.busy()) || dwellT > DWELL + 8)) {
+            chimeT = dwellT; doorsClosing = true;
+            if (soundOn()) { pinpon(); setTimeout(() => { if (soundOn()) hiss(0.6); }, 900); }
+          }
+          if (chimeT >= 0 && dwellT > chimeT + 2.4) { svcTarget = null; svcK = -1; dwellT = -1; chimeT = -1; doorsClosing = false; walk.notice(''); }
         } else { const d = svcTarget - trainS; want = d > 0.03 ? Math.min(d > 150 ? 30 : VW, Math.sqrt(7 * d)) : 0; }
       }
       if (reduce) runV = want;
@@ -1087,7 +1114,11 @@ if (!renderer) {
     const vel = (trainS - lastS) / Math.max(dt, 1e-3); lastS = trainS; dist += Math.abs(vel * dt);
     const speed = Math.min(1, Math.abs(vel) / 40);
     const cp = sToP(trainS);
-    train.forEach((g, k) => placeCar(g, trainS - k * 5.6));
+    train.forEach((g, k) => { placeCar(g, trainS - k * 5.6); g.updateMatrix(); });
+    { const want = life && life.doorsOpen({ shut: doorsClosing }) ? 1 : 0;
+      outDoor = reduce ? want : Math.max(0, Math.min(1, outDoor + Math.sign(want - outDoor) * dt * 1.6));
+      if (walking && walk.setDoors) walk.setDoors(want);
+      placeLeaves(); }
     wheels.forEach(w => { w.rotation.y = dist / 0.34; });
 
     // camera: outside the loop's front, a little above; follows the train all the way round
@@ -1104,7 +1135,7 @@ if (!renderer) {
       Object.assign(walkEnv, { lat: dh / 12 * vel * Math.abs(vel), jolt, joltV, acc: accS, heading: Math.atan2(tg.z, tg.x) });
       const w = walk.update(dt, walkEnv);
       curve.getPointAt(uAt(trainS + w.s), eye); curve.getTangentAt(uAt(trainS + w.s), tg);
-      eye.y = 1.6 + w.bob;
+      eye.y = 2.45 + w.bob;                          // the coach floor stands level with the platforms
       fA.set(eye.x + tg.x, eye.y, eye.z + tg.z);
       camera.position.copy(eye); camera.lookAt(fA);
       camera.rotateY(w.yaw); camera.rotateX(w.pitch); camera.rotateZ(w.roll);
@@ -1235,7 +1266,7 @@ if (!renderer) {
 
     if (dbg && window.__cam) { const c = window.__cam; camera.position.set(c[0], c[1], c[2]); camera.lookAt(c[3], c[4], c[5]); }
     if (life) {
-      try { life.update(dt, t, { trainS, vel, S, L, walking, stopTarget, stopAt, lights, camera }); }
+      try { life.update(dt, t, { trainS, vel, S, L, walking, stopTarget, stopAt, lights, camera, shut: doorsClosing }); }
       catch (e) { console.warn('station life stopped', e); life = null; }
     }
     renderer.render(scene, camera);

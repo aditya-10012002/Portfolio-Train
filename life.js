@@ -820,8 +820,9 @@
     function stepStation(st, dt, t, s) {
       const d = st.d, vel = s.vel, len = st.len;
       const stopped = Math.abs(d) < 2.5 && Math.abs(vel) < 0.35;
+      st.stoppedNow = stopped;
       const nose = d + 4.1, tail = d - 13.8;
-      const passing = s.walking && !(s.stopTarget !== null && s.stopAt === st.i);
+      const passing = false;                           // the train stops at every station now, while you walk the coaches too
       /* signals */
       const homeX = -26, startX = len / 2 + 1.8;
       // home: caution (yellow) as a train comes in to stop; clear if it runs through; red once the train is past it, and when no train is near
@@ -886,7 +887,11 @@
         if (off.length) ridersChanged();
         st.boardAt = t + 0.6 + off.length * 0.55;
       }
-      if (st.opened && t > (st.boardAt || 0)) {
+      if (st.opened && s.shut) {
+        // the doors are closing: whoever hasn't got on waits for the next train
+        st.people.forEach(m => { if (m.state === 'queue' || m.state === 'toDoor' || (m.boarding && m.state !== 'fade' && m.state !== 'gone')) { m.boarding = false; m.then = null; m.target = null; m.state = 'idle'; m.t = 1 + rand() * 2; } });
+      }
+      if (st.opened && !s.shut && t > (st.boardAt || 0)) {
         // those waiting step on, one at a time
         const q = st.people.find(m => m.state === 'queue');
         if (q && stopped) {
@@ -1089,6 +1094,8 @@
     return {
       update,
       riders: () => riders.slice(),
+      // whether the train's doors stand open at the station it is at: open once it has stood a moment, shut when told or moving
+      doorsOpen: s => !!(cur && cur.opened && cur.stoppedNow && !(s && s.shut)),
       debug: () => ({ riders: riders.length, stations: ST.map(st => ({ i: st.i, people: st.people.length, d: +st.d.toFixed(1), home: st.home.aspect, start: st.start.aspect, dwell: +st.dwell.toFixed(1), chat: !!st.chat })), cur: cur && cur.i, near, })
     };
   };
