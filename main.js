@@ -265,6 +265,8 @@ if (!renderer) {
     else if (z < RZ + 50) hgt *= 0.3;
     else hgt = hgt * 0.6 + (z - RZ - 50) * 0.3;
     hgt *= 1 - 0.85 * smooth(45, 20, Math.abs(x - cityX)) * smooth(3, 8, Math.abs(z - zf(x))) * (z < zf(x) ? 1 : 0);
+    // flat ground under each station's platform, which runs back about ten units from the line
+    { const si = Math.round(x / SP), lz = z - zf(x); if (si >= 0 && si < N) hgt *= 1 - smooth(si === N - 1 ? 14 : 10.5, si === N - 1 ? 12 : 8.5, Math.abs(x - si * SP)) * smooth(-13, -10.5, lz) * smooth(1, -1, lz); }
     return hgt * (1 - seaW(x, z)) - 3.2 * seaW(x, z);
   }
   {
@@ -383,7 +385,7 @@ if (!renderer) {
   const ST = [['出発', 'しゅっぱつ', 'Departure'], ['原点', 'げんてん', 'Origins'], ['本業', 'ほんぎょう', 'Day job'], ['工房', 'こうぼう', 'Workshop'], ['書斎', 'しょさい', 'Writing'], ['寄り道', 'よりみち', 'Detours'], ['終点', 'しゅうてん', 'Terminus']];
 
   /* --- stations: platform, canopy, sign, lanterns --- */
-  const lampMats = [], signW = [];                 // signW: where each station's sign stands, for the driver's glance
+  const lampMats = [], signW = [], stInfo = [];    // signW: where each station's sign stands, for the driver's glance; stInfo: for life.js
   function station(i) {
     const x = i * SP, z = zf(x), a = -Math.atan(dzf(x));
     const g = new T.Group(); g.position.set(x, 0, z); g.rotation.y = a;
@@ -405,6 +407,7 @@ if (!renderer) {
     const fb = shadowy(new T.Mesh(new T.BoxGeometry(1.6, 0.4, 0.5), std('#7a5a3c'))); fb.position.set(len * 0.42, 1.1, -4.2); g.add(fb);
     const fl = new T.Mesh(new T.IcosahedronGeometry(0.42, 0), std(i % 2 ? '#e8708a' : '#f0b13a')); fl.scale.set(1.8, 0.7, 0.6); fl.position.set(len * 0.42, 1.45, -4.2); g.add(fl);
     scene.add(g);
+    stInfo.push({ x, z, a, len, extras: [bench, fb, fl] });
   }
   for (let i = 0; i < N; i++) station(i);
 
@@ -508,7 +511,7 @@ if (!renderer) {
   const loader = new T.TextureLoader();
   const loadTex = src => { const t = loader.load(src); t.anisotropy = 4; return t; };
   [['img/lightbend.jpg', 2], ['img/uploadsaathi.jpg', 11], ['img/looseleaf.jpg', 20], ['img/crackjlpt.jpg', 29]].forEach(([src, dx], i) => {
-    const x = 3 * SP + dx, z = zf(x) - 8.5 - (i % 2) * 2.5, g = new T.Group();
+    const x = 3 * SP + dx, z = zf(x) - 10.5 - (i % 2) * 2.5, g = new T.Group();
     g.position.set(x, height(x, z), z); g.rotation.y = -0.05 - i * 0.07;
     const frame = shadowy(new T.Mesh(new T.BoxGeometry(7.4, 4.4, 0.3), std('#2c2724'))); frame.position.y = 5.2; g.add(frame);
     const pic = new T.Mesh(new T.PlaneGeometry(7, 3.94), new T.MeshBasicMaterial({ map: loadTex(src) })); pic.position.set(0, 5.2, 0.16); g.add(pic);
@@ -813,6 +816,9 @@ if (!renderer) {
   const fine = matchMedia('(pointer: fine)').matches;
   const EYE = -8.5;                                  // the driver's eye, along the line from the train's marker: stopped, the platform and its sign are just ahead
   const eye = new T.Vector3(), fLook = new T.Vector3(), fA = new T.Vector3(), fB = new T.Vector3(), cabE = new T.Euler(0, 0, 0, 'YXZ');
+  // stopped at a station, the camera leans in to here (station-local: camera x, y, z, then where it looks)
+  const LEANW = [-10.5, 11.3, 24, -6, 3, -9], LEANP = [0, 13.5, 27, 1.5, -4, -6];
+  let lean2 = 0;
   let fSnap = true, lean = 0, glance = 0, hYaw = 0, hPitch = 0, jolt = 0, joltV = 0, swZ = 0, swZv = 0, swX = 0, swXv = 0, accS = 0, prevVel = 0, needle = 0;
   const uAt = s => (((s % L) + L) % L) / L;
   function setCab(on) {
@@ -857,6 +863,18 @@ if (!renderer) {
   if (window.AdityaWalk && walkBtn) {
     try { walk = window.AdityaWalk(T, { reduce, mobile, canvas, onDoor: () => { if (soundOn()) hiss(0.6); }, onCab: walkToCab }); }
     catch (e) { walk = null; console.warn('coach walk unavailable', e); }
+  }
+  /* --- life at the stations: furniture, signals, people, pigeons and a cat (life.js) --- */
+  let life = null;
+  if (window.AdityaLife) {
+    try {
+      life = window.AdityaLife(T, {
+        scene, stations: stInfo, N, reduce, mobile, getAudio: () => audio, soundOn,
+        seatCount: () => (walk && walk.seatCount ? walk.seatCount() : 0),
+        onRiders: list => { if (walk && walk.setRiders) walk.setRiders(list); }
+      });
+      stInfo.forEach(s => s.extras.forEach(m => { m.visible = false; }));
+    } catch (e) { life = null; console.warn('station life unavailable', e); }
   }
   function setWalkBtn(on, label) {
     walkBtn.setAttribute('aria-pressed', on);
@@ -1015,6 +1033,16 @@ if (!renderer) {
     else { v3.set(tx - 13 + orbit + mouse.x * 4, 12.5 + speed * 1.5 - mouse.y * 2.5 + rear * 7, tz + 30 + rear * 6); look.set(tx - 9, 3, tz - 8 - rear * 10); }
     // smooth the camera's offset from the train, not its world position, so it never falls behind
     anchor.set(tx, 0, tz); v3.sub(anchor); look.sub(anchor);
+    // stopped at a station, the camera leans in a little on the platform, where the people are
+    const atSt = Math.abs(vel) < 0.6 && Math.abs(cp - Math.round(cp)) < 0.05 && rear < 0.05 && Math.round(cp) % N !== 3;   // not at the Workshop: its tickets cover the screen and the billboards are the view
+    lean2 = reduce ? (atSt ? 1 : 0) : lean2 + ((atSt ? 1 : 0) - lean2) * Math.min(1, dt * (atSt ? 0.7 : 2.2));
+    if (lean2 > 0.001) {
+      // to a framing set from the station itself, so every platform looks the same however the line curves there
+      const ci = ((Math.round(cp) % N) + N) % N, sx = ci * SP, sz = zf(sx), a = -Math.atan(dzf(sx)), ca = Math.cos(a), sa = Math.sin(a);
+      const P = portrait ? LEANP : LEANW, at = (lx, y, lz, out) => out.set(sx + lx * ca + lz * sa - anchor.x, y, sz - lx * sa + lz * ca - anchor.z);
+      at(P[0] + mouse.x * 3, P[1] - mouse.y * 1.5, P[2], fA); at(P[3], P[4], P[5], fB);
+      v3.lerp(fA, lean2); look.lerp(fB, lean2);
+    }
     if (first || reduce) { camPos.copy(v3); lookS.copy(look); } else { const a = 1 - Math.exp(-dt * 5); camPos.lerp(v3, a); lookS.lerp(look, a * 1.2); }
     first = false;
     camera.position.copy(camPos).add(anchor); camera.lookAt(look.copy(lookS).add(anchor));
@@ -1121,6 +1149,11 @@ if (!renderer) {
       m.scale.setScalar(0.5 + u * 1.8); m.material.opacity = 0.75 * (1 - u) * (u < 0.08 ? u / 0.08 : 1);
     });
 
+    if (dbg && window.__cam) { const c = window.__cam; camera.position.set(c[0], c[1], c[2]); camera.lookAt(c[3], c[4], c[5]); }
+    if (life) {
+      try { life.update(dt, t, { trainS, vel, S, L, walking, stopTarget, stopAt, lights, camera }); }
+      catch (e) { console.warn('station life stopped', e); life = null; }
+    }
     renderer.render(scene, camera);
     if (cab) { renderer.autoClear = false; renderer.clearDepth(); renderer.render(cabScene, cabCam); renderer.autoClear = true; }
     else if (walking) { renderer.autoClear = false; renderer.clearDepth(); renderer.render(walk.scene, walk.cam); renderer.autoClear = true; }
@@ -1137,7 +1170,7 @@ if (!renderer) {
       if (stopTarget !== null && trainS === stopTarget) { arrivedT += dt; if (arrivedT > 1.2 && !switching) { switching = true; const k = stopAt; if (soundOn()) hiss(); shut(() => finishWalk(k, false), 520); } }
       else arrivedT = 0;
     } else updateBoard(cp, moving, vel);
-    if (dbg) window.__line = { s: trainS, L, cp, loopMode, cab, walking, stopAt, walk: walk && walking ? walk.debug() : null, x: train[0].position.x, z: train[0].position.z, cam: camera.position.toArray().map(v => +v.toFixed(1)), scr: train[0].position.clone().project(camera).toArray().map(v => +v.toFixed(2)) };
+    if (dbg) window.__line = { s: trainS, L, cp, loopMode, cab, walking, stopAt, walk: walk && walking ? walk.debug() : null, life: life ? life.debug() : null, lean2: +lean2.toFixed(2), vel: +vel.toFixed(2), x: train[0].position.x, z: train[0].position.z, cam: camera.position.toArray().map(v => +v.toFixed(1)), scr: train[0].position.clone().project(camera).toArray().map(v => +v.toFixed(2)) };
     requestAnimationFrame(frame);
   }
   requestAnimationFrame(frame);

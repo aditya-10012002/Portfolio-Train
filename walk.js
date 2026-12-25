@@ -235,6 +235,7 @@ window.AdityaWalk = function (T, opt) {
     else if (th === 'zashiki') { for (let z = r - 4.9; z > f + 1.2; z -= 3.3) lantern(0, z); }
     else for (let z = r - 1.6; z > f + 1; z -= 2.6) { put('lamp', new T.SphereGeometry(0.12, 14, 8, 0, TAU, 0, Math.PI / 2), 0, HT - 0.005, z, Math.PI); put('brass', new T.CylinderGeometry(0.14, 0.14, 0.015, 16), 0, HT - 0.006, z); }
   }
+  const seatList = [];                               // where a rider can sit: x, seat height, z, which way they face, kneeling?
   function boxSeats(i) {
     const r = zR(i), key = 'seat' + i;
     for (const d of WINS) for (const s of [-1, 1]) {
@@ -246,6 +247,7 @@ window.AdityaWalk = function (T, opt) {
         box(key, 0.86, 0.7, 0.12, xc, 0.84, zb, f * 0.12);
         box('cloth', 0.34, 0.2, 0.014, xc - 0.2, 1.06, zb - f * 0.04, f * 0.12); box('cloth', 0.34, 0.2, 0.014, xc + 0.2, 1.06, zb - f * 0.04, f * 0.12);
         box('seatFrame', 0.06, 0.18, 0.44, s * 0.5, 0.6, zs);
+        for (const dx of [-0.2, 0.2]) seatList.push({ x: xc + dx, y: 0.485, z: zs, ry: f > 0 ? Math.PI : 0 });
       }
       box('sill', 0.3, 0.03, 0.46, s * (HW - 0.17), 0.79, zc); box('brass', 0.02, 0.14, 0.02, s * (HW - 0.06), 0.72, zc);
     }
@@ -262,6 +264,7 @@ window.AdityaWalk = function (T, opt) {
       rodZ('chrome', 0.014, CL - 1.6, s * 0.62, 2.2, mid);
       for (let z = r - 1; z > f + 0.9; z -= 2) box('chrome', 0.012, 0.15, 0.012, s * 0.62, 2.28, z);
       for (let z = r - 1.1; z > f + 1.1; z -= 0.56) straps.push([s * 0.62, z]);
+      for (let z = r - 1.5; z > f + 1.4; z -= 0.62) seatList.push({ x: s * (HW - 0.34), y: 0.46, z, ry: -s * Math.PI / 2 });
     }
     for (const z of [r - 3.4, mid, f + 3.4]) for (const s of [-1, 1]) rodY('chrome', 0.018, 2.2, s * 0.86, 1.1, z);   // grab poles at the seat ends
   }
@@ -275,10 +278,12 @@ window.AdityaWalk = function (T, opt) {
         box(key, 0.52, 0.12, 0.52, 0.86, 0.42, z);
         box(key, 0.12, 0.62, 0.52, 0.56, 0.8, z, 0, 0, 0.16);
         box('woodDark', 0.5, 0.05, 0.06, 0.82, 0.62, z + 0.27); box('woodDark', 0.5, 0.05, 0.06, 0.82, 0.62, z - 0.27);
+        seatList.push({ x: 0.9, y: 0.48, z, ry: Math.PI / 2 });
       }
       box('sill', 0.3, 0.03, 0.6, HW - 0.17, 0.79, zc);
       // on the left, a padded bench under each window to sit and look at the photos opposite
       box('woodDark', 0.42, 0.34, 2.0, -(HW - 0.24), 0.17, zc); box(key, 0.48, 0.12, 2.0, -(HW - 0.26), 0.4, zc);
+      for (const dz of [-0.5, 0.5]) seatList.push({ x: -(HW - 0.32), y: 0.46, z: zc + dz, ry: Math.PI / 2 });
     }
   }
   function lantern(x, z) {
@@ -296,7 +301,7 @@ window.AdityaWalk = function (T, opt) {
         const zc = r - d;
         box('lacquer', 0.6, 0.04, 0.8, s * 0.98, 0.64, zc);
         for (const a of [-1, 1]) for (const b of [-1, 1]) box('lacquer', 0.04, 0.32, 0.04, s * 0.98 + a * 0.26, 0.47, zc + b * 0.36);
-        for (const b of [-1, 1]) box('zabuton', 0.5, 0.07, 0.5, s * 0.98, 0.335, zc + b * 0.72);
+        for (const b of [-1, 1]) { box('zabuton', 0.5, 0.07, 0.5, s * 0.98, 0.335, zc + b * 0.72); seatList.push({ x: s * 0.98, y: 0.37, z: zc + b * 0.72, ry: b > 0 ? Math.PI : 0, seiza: true }); }
       });
     }
     // a noren hangs in the doorway as you come in
@@ -657,6 +662,41 @@ window.AdityaWalk = function (T, opt) {
   });
   addEventListener('blur', () => { keys.f = keys.b = keys.l = keys.r = 0; });
 
+  /* ---------- riders: the people who got on at the stations, in the seats (life.js chooses who and where) ---------- */
+  const riderMeshes = new Map(), riderGroup = new T.Group(); scene.add(riderGroup);
+  function setRiders(list) {
+    const PPL = window.AdityaPeople;
+    if (!PPL) return;
+    const keep = new Set();
+    list.forEach(r => {
+      const seat = seatList[r.seat];
+      if (!seat) return;
+      keep.add(r.id);
+      if (riderMeshes.has(r.id)) return;
+      const P = PPL.make(T, r.look);
+      P.root.position.set(seat.x, 0, seat.z); P.root.rotation.y = seat.ry;
+      P.root.scale.set(r.look.w, r.look.h, r.look.w);
+      const k = r.id % 4; P.arm = k === 0 ? 'phone' : k === 1 ? 'hold' : 'lap';
+      P.hold(k === 0 ? 'phone' : k === 1 ? 'book' : null);
+      P.seat = seat; P.seed = r.id * 1.7;
+      riderGroup.add(P.root); riderMeshes.set(r.id, P);
+    });
+    riderMeshes.forEach((P, id) => {
+      if (keep.has(id)) return;
+      riderGroup.remove(P.root); P.root.traverse(o => { if (o.isMesh) o.geometry.dispose(); }); riderMeshes.delete(id);
+    });
+  }
+  function poseRiders(t) {
+    const PPL = window.AdityaPeople;
+    if (!PPL || !riderMeshes.size) return;
+    riderMeshes.forEach(P => {
+      const seat = P.seat;
+      PPL.pose(P, { sit: true, seatY: seat.y / P.look.h, seiza: seat.seiza, arm: P.arm, t: t + P.seed, cross: P.seed % 3 < 1 });
+      P.root.rotation.y = seat.ry + (reduce ? 0 : Math.sin(t * 0.3 + P.seed) * 0.08);
+      P.body.rotation.z = reduce ? 0 : st.roll * 0.6;
+    });
+  }
+
   /* ---------- each frame ---------- */
   const sv = new T.Vector3();
   function update(dt, env) {
@@ -728,6 +768,7 @@ window.AdityaWalk = function (T, opt) {
       });
       bandI.instanceMatrix.needsUpdate = ringI.instanceMatrix.needsUpdate = true;
     }
+    poseRiders(st.t);
     let bob = 0;
     if (!reduce && Math.abs(st.v) > 0.2) { st.step += Math.abs(st.v) * dt * 0.9; bob = Math.sin(st.step * TAU) * 0.014 * Math.min(1, Math.abs(st.v) / 1.4); }
     cam.position.set(st.x, EYE + bob + (reduce ? 0 : env.jolt * 0.004), st.z);
@@ -747,6 +788,8 @@ window.AdityaWalk = function (T, opt) {
     scene, cam,
     offset: () => -9.6 - (st.z - ZMIN) * 0.14,
     update,
+    setRiders,
+    seatCount: () => seatList.length,
     setProjection(pm, pmi) { cam.projectionMatrix.copy(pm); cam.projectionMatrixInverse.copy(pmi); },
     setLed(k, t) { if (k === led[0] && t === led[1]) return; led = [k, t]; ledTex.redraw(); },
     notice(text) { notice = text || ''; setHint('', 0); },

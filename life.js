@@ -1,0 +1,1088 @@
+/* Aditya Line: life at the stations.
+   Each station gets its own furniture (benches, vending machines, a chai stall, a soba counter, a post box…),
+   Japanese-style signals, a clock on Aditya's own time, pigeons, a cat, and a few low-poly people who wander,
+   sit, buy drinks, chat, and ride the train. Only the station near the viewer is animated.
+   main.js runs the world and the train; this file only adds to the scene and reads the train's state.
+   window.AdityaPeople builds the people, and walk.js uses it too, to seat the riders in the coaches. */
+(function () {
+  const TAU = Math.PI * 2;
+
+  /* ---------- a merged, vertex-coloured mesh from many small parts ---------- */
+  function Batch(T) {
+    const pos = [], nor = [], col = [], m4 = new T.Matrix4(), q = new T.Quaternion(), e = new T.Euler(), v = new T.Vector3(), n = new T.Vector3(), s = new T.Vector3(), p = new T.Vector3(), m3 = new T.Matrix3(), c = new T.Color();
+    return {
+      add(geo, color, x = 0, y = 0, z = 0, rx = 0, ry = 0, rz = 0, sx = 1, sy = 1, sz = 1) {
+        q.setFromEuler(e.set(rx, ry, rz)); m4.compose(p.set(x, y, z), q, s.set(sx, sy, sz));
+        this.addM(geo, color, m4);
+      },
+      addM(geo, color, m) {
+        const g = geo.index ? geo.toNonIndexed() : geo, P = g.attributes.position;
+        if (!g.attributes.normal) g.computeVertexNormals();
+        const Nn = g.attributes.normal;
+        m3.getNormalMatrix(m); c.set(color);
+        for (let k = 0; k < P.count; k++) {
+          v.fromBufferAttribute(P, k).applyMatrix4(m); pos.push(v.x, v.y, v.z);
+          n.fromBufferAttribute(Nn, k).applyMatrix3(m3).normalize(); nor.push(n.x, n.y, n.z);
+          col.push(c.r, c.g, c.b);
+        }
+        if (g !== geo) g.dispose();
+        geo.dispose();
+      },
+      geometry() {
+        const g = new T.BufferGeometry();
+        g.setAttribute('position', new T.Float32BufferAttribute(pos, 3));
+        g.setAttribute('normal', new T.Float32BufferAttribute(nor, 3));
+        g.setAttribute('color', new T.Float32BufferAttribute(col, 3));
+        g.computeBoundingSphere();
+        return g;
+      },
+      get empty() { return pos.length === 0; }
+    };
+  }
+
+  /* ---------- people: low-poly, in metres (1.65 m tall), facing +z ---------- */
+  const SKIN = ['#8d5a3b', '#a56b45', '#c48a5f', '#e0b48c', '#f1caa5', '#6f4529', '#d39b70', '#b97a50'];
+  const HAIR = ['#1b1612', '#241c16', '#2f241c', '#3b2c20', '#5a4232', '#8a8580', '#c9c4bd', '#1d1a19'];
+  const TOPS = ['#c8432c', '#2b4f8e', '#f2ead8', '#3f6a57', '#e9b23a', '#6b4a7a', '#d98b6a', '#1f2b3a', '#8aa2b6', '#efe3cb', '#7a2a22', '#4d7c8a', '#f0b8a8', '#59656f'];
+  const BOTTOMS = ['#2a2d33', '#3b4252', '#5b5145', '#1f2430', '#6d6250', '#2f3a44', '#7d7466', '#b9ae98'];
+  const mats = new WeakMap();
+  function bodyMat(T) {
+    let m = mats.get(T);
+    if (!m) { m = new T.MeshStandardMaterial({ vertexColors: true, flatShading: true, roughness: 0.85 }); mats.set(T, m); }
+    return m;
+  }
+  const pick = (r, a) => a[Math.floor(r() * a.length) % a.length];
+  function randomLook(r, style) {
+    const kinds = style || ['casual', 'casual', 'suit', 'jacket', 'dress', 'uniform', 'kurta'];
+    const kind = pick(r, kinds);
+    const top = kind === 'suit' ? pick(r, ['#1f2430', '#2f3a44', '#3b4252', '#4a4a4a']) : kind === 'uniform' ? pick(r, ['#1f2b45', '#22262e']) : pick(r, TOPS);
+    return {
+      kind, skin: pick(r, SKIN), hair: pick(r, HAIR), top, bottom: kind === 'suit' ? top : kind === 'kurta' ? pick(r, ['#f2ead8', '#efe3cb', '#ffffff']) : pick(r, BOTTOMS),
+      shoe: pick(r, ['#1c1a17', '#3a2a20', '#f2ead8', '#6b4a3a']),
+      hat: r() < 0.22 ? pick(r, ['cap', 'cap', 'straw', 'beanie']) : null, hatC: pick(r, TOPS),
+      bag: r() < 0.4 ? pick(r, ['shoulder', 'back', 'back']) : null, bagC: pick(r, ['#5b4636', '#2a2d33', '#7a2a22', '#3f6a57', '#c9a56b']),
+      glasses: r() < 0.25, long: r() < 0.35, h: 0.93 + r() * 0.12, w: 0.92 + r() * 0.14, voice: 0.7 + r() * 0.7
+    };
+  }
+  function makePerson(T, look) {
+    const L = look, root = new T.Group(), body = new T.Group(); root.add(body);
+    const B = Batch(T), box = (w, h, d, c, x, y, z, rx = 0, ry = 0, rz = 0) => B.add(new T.BoxGeometry(w, h, d), c, x, y, z, rx, ry, rz);
+    const longTop = L.kind === 'kurta' || L.kind === 'dress';
+    // torso, hips, neck, head, hair
+    box(0.36, 0.5, 0.21, L.top, 0, 1.13, 0);
+    box(0.4, 0.12, 0.22, L.top, 0, 1.33, 0);                                   // shoulders
+    if (L.kind === 'suit') { box(0.1, 0.3, 0.01, '#f4f1ea', 0, 1.24, 0.106); box(0.035, 0.24, 0.012, pick(Math.random, ['#c8432c', '#2b4f8e', '#3f6a57']), 0, 1.22, 0.112); }
+    if (L.kind === 'uniform') box(0.36, 0.05, 0.215, '#f4f1ea', 0, 1.32, 0.0);
+    if (L.kind === 'jacket') { box(0.37, 0.5, 0.215, L.bottom, 0, 1.13, -0.002); box(0.12, 0.5, 0.01, L.top, 0, 1.13, 0.108); }
+    if (longTop) B.add(new T.CylinderGeometry(0.19, L.kind === 'dress' ? 0.27 : 0.22, L.kind === 'dress' ? 0.42 : 0.3, 8), L.kind === 'dress' ? L.top : L.top, 0, L.kind === 'dress' ? 0.7 : 0.76, 0);
+    box(0.33, 0.14, 0.2, L.bottom, 0, 0.86, 0);
+    box(0.09, 0.08, 0.09, L.skin, 0, 1.42, 0);
+    B.add(new T.IcosahedronGeometry(0.125, 1), L.skin, 0, 1.53, 0.005, 0, 0, 0, 1, 1.08, 1);
+    B.add(new T.SphereGeometry(0.133, 10, 6, 0, TAU, 0, Math.PI * 0.5), L.hair, 0, 1.55, -0.008, -0.25, 0, 0, 1, 1, 1);
+    if (L.long) box(0.25, 0.22, 0.08, L.hair, 0, 1.44, -0.09);
+    box(0.06, 0.02, 0.01, '#1c1a17', -0.045, 1.55, 0.122); box(0.06, 0.02, 0.01, '#1c1a17', 0.045, 1.55, 0.122);   // eyes, or glasses
+    if (L.glasses) box(0.2, 0.012, 0.01, '#1c1a17', 0, 1.56, 0.126);
+    if (L.hat === 'cap') { B.add(new T.SphereGeometry(0.138, 10, 6, 0, TAU, 0, Math.PI * 0.5), L.hatC, 0, 1.57, 0); box(0.18, 0.02, 0.12, L.hatC, 0, 1.585, 0.14); }
+    if (L.hat === 'straw') { B.add(new T.CylinderGeometry(0.26, 0.26, 0.02, 12), '#e6cf8f', 0, 1.62, 0); B.add(new T.CylinderGeometry(0.12, 0.14, 0.1, 10), '#e6cf8f', 0, 1.67, 0); box(0.29, 0.025, 0.29, '#c8432c', 0, 1.64, 0, 0, Math.PI / 4); }
+    if (L.hat === 'beanie') B.add(new T.SphereGeometry(0.14, 10, 6, 0, TAU, 0, Math.PI * 0.55), L.hatC, 0, 1.56, -0.005);
+    if (L.bag === 'back') box(0.28, 0.34, 0.14, L.bagC, 0, 1.15, -0.17);
+    if (L.bag === 'shoulder') { box(0.06, 0.26, 0.2, L.bagC, 0.23, 0.92, 0.0); box(0.03, 0.5, 0.22, L.bagC, 0.05, 1.2, 0.0, 0, 0, 0.55); }
+    const mat = bodyMat(T);
+    const torso = new T.Mesh(B.geometry(), mat); torso.castShadow = true; body.add(torso);
+    // legs: a thigh and a shin each; arms: one piece from the shoulder
+    const limb = (parts) => { const b = Batch(T); parts.forEach(a => b.add(...a)); const m = new T.Mesh(b.geometry(), mat); m.castShadow = true; return m; };
+    const legs = [], arms = [];
+    for (const sx of [-1, 1]) {
+      const hip = new T.Group(); hip.position.set(sx * 0.09, 0.85, 0); body.add(hip);
+      hip.add(limb([[new T.BoxGeometry(0.14, 0.42, 0.15), L.kind === 'dress' ? L.skin : L.bottom, 0, -0.21, 0]]));
+      const knee = new T.Group(); knee.position.y = -0.42; hip.add(knee);
+      knee.add(limb([[new T.BoxGeometry(0.12, 0.38, 0.13), L.kind === 'dress' || L.kind === 'kurta' && false ? L.skin : L.bottom, 0, -0.19, 0], [new T.BoxGeometry(0.13, 0.07, 0.24), L.shoe, 0, -0.395, 0.04]]));
+      legs.push({ hip, knee });
+      const sh = new T.Group(); sh.position.set(sx * 0.245, 1.36, 0); body.add(sh);
+      sh.add(limb([[new T.BoxGeometry(0.1, 0.5, 0.11), L.kind === 'dress' && false ? L.skin : (L.kind === 'jacket' ? L.bottom : L.top), 0, -0.24, 0], [new T.BoxGeometry(0.085, 0.1, 0.09), L.skin, 0, -0.53, 0]]));
+      arms.push(sh);
+    }
+    // something to hold in the right hand: a can, a cup, a book or a phone
+    const held = new T.Group(); held.position.set(0, -0.6, 0.04); arms[0].add(held);
+    const items = {
+      can: new T.Mesh(new T.CylinderGeometry(0.035, 0.035, 0.12, 8), new T.MeshStandardMaterial({ color: '#c8432c', roughness: 0.4, metalness: 0.4 })),
+      cup: new T.Mesh(new T.CylinderGeometry(0.04, 0.03, 0.09, 8), new T.MeshStandardMaterial({ color: '#f4efe4', roughness: 0.5 })),
+      book: new T.Mesh(new T.BoxGeometry(0.14, 0.19, 0.03), new T.MeshStandardMaterial({ color: '#2b4f8e', roughness: 0.8 })),
+      phone: new T.Mesh(new T.BoxGeometry(0.07, 0.13, 0.012), new T.MeshStandardMaterial({ color: '#1c1b1a', roughness: 0.3 })),
+      case: new T.Mesh(new T.BoxGeometry(0.36, 0.26, 0.08), new T.MeshStandardMaterial({ color: '#3a2a20', roughness: 0.6 }))
+    };
+    items.case.position.y = -0.12;
+    Object.values(items).forEach(m => { m.visible = false; held.add(m); });
+    root.scale.set(L.w, L.h, L.w);
+    const P = { root, body, legs, arms, items, look: L, holding: null };
+    P.hold = what => { if (P.holding === what) return; Object.entries(items).forEach(([k, m]) => { m.visible = k === what; }); P.holding = what || null; };
+    return P;
+  }
+  // pose: walking, standing, sitting on a seat of a given height, kneeling seiza, with arms doing something
+  function pose(P, o) {
+    const [L, R] = P.legs, [aR, aL] = P.arms;
+    const s = o.sit, ph = o.phase || 0, w = o.walk || 0;
+    if (s) {
+      const seatY = o.seatY;
+      if (o.seiza) {
+        P.body.position.set(0, seatY + 0.2 - 0.85, 0.15);
+        L.hip.rotation.set(-1.45, 0, 0.05); R.hip.rotation.set(-1.45, 0, -0.05); L.knee.rotation.x = R.knee.rotation.x = 2.95;
+      } else {
+        P.body.position.set(0, seatY + 0.07 - 0.85, -0.12);
+        const cross = o.cross ? 0.25 : 0;
+        L.hip.rotation.set(-1.5 + cross, 0, 0.04); R.hip.rotation.set(-1.5, 0, -0.04 - cross * 0.3);
+        L.knee.rotation.x = 1.5 + cross * 0.3; R.knee.rotation.x = 1.5;
+      }
+      P.body.rotation.x = o.lean || 0;
+    } else {
+      P.body.position.set(0, Math.abs(Math.sin(ph)) * 0.025 * w - (o.crouch || 0) * 0.4, 0);
+      P.body.rotation.x = (o.crouch || 0) * 0.35;
+      const sw = Math.sin(ph) * 0.5 * w;
+      L.hip.rotation.set(sw - (o.crouch || 0) * 1.4, 0, 0.02); R.hip.rotation.set(-sw - (o.crouch || 0) * 1.4, 0, -0.02);
+      L.knee.rotation.x = Math.max(0, -Math.sin(ph)) * 0.7 * w + (o.crouch || 0) * 2.4;
+      R.knee.rotation.x = Math.max(0, Math.sin(ph)) * 0.7 * w + (o.crouch || 0) * 2.4;
+    }
+    const as = Math.sin(ph) * 0.42 * w;
+    const arm = o.arm || 'none', t = o.t || 0;
+    // rz, lz: how far each arm swings in toward the body (negative: out)
+    let rx = -as, rz = -0.06, lx = as, lz = -0.06;
+    if (arm === 'reach') { rx = -1.35; rz = 0.05; }
+    else if (arm === 'drink') { rx = -2.35 + Math.sin(t * 0.7) * 0.05; rz = 0.55; }
+    else if (arm === 'hold') { rx = -0.9; rz = 0.1; }
+    else if (arm === 'phone') { rx = -1.25; rz = 0.35; lx = -0.9; lz = 0.25; }
+    else if (arm === 'talk') { rx = -0.55 - Math.max(0, Math.sin(t * 3.1)) * 0.5; rz = 0.12 + Math.sin(t * 2.2) * 0.1; lx = -0.2 - Math.max(0, Math.sin(t * 2.3 + 1)) * 0.3; }
+    else if (arm === 'wave') { rx = -2.6; rz = -0.3 + Math.sin(t * 9) * 0.35; }
+    else if (arm === 'post') { rx = -1.6; rz = 0; }
+    else if (arm === 'lap') { rx = -0.55; rz = 0.25; lx = -0.55; lz = 0.25; }
+    if (s && arm === 'none') { rx = -0.5; rz = 0.2; lx = -0.5; lz = 0.2; }
+    // the first arm is the right one (at -x): a positive z turns it in; the left one turns in with a negative z
+    aR.rotation.set(rx, 0, rz); aL.rotation.set(lx, 0, -lz);
+  }
+  window.AdityaPeople = { make: makePerson, pose, randomLook, Batch };
+
+  /* ---------- the lines people say: per station, in English, Japanese and Hindi ---------- */
+  // each chat is a list of [speaker 0|1, language, words, English if the words aren't English]
+  const CHATS = [
+    [ // Departure: a hill-town station
+      [[0, 'ja', 'いい天気ですね。', 'Lovely weather, isn\'t it?'], [1, 'ja', '本当に。山がきれいに見えます。', 'Really. You can see the hills so clearly.'], [0, 'en', 'Perfect day for a train ride.']],
+      [[0, 'en', 'Is this the train to the city?'], [1, 'en', 'Two stops. Sit on the left for the view.'], [0, 'ja', 'ありがとうございます！', 'Thank you so much!']],
+      [[0, 'ja', 'あの猫、また寝てる。', 'That cat is asleep again.'], [1, 'ja', '駅長さんより偉いかもね。', 'Maybe it outranks the stationmaster.']],
+      [[0, 'en', 'Did you hear? The train runs on scroll power.'], [1, 'en', 'So if nobody scrolls, we just… wait?'], [0, 'en', 'Pretty much.']],
+      [[0, 'ja', 'お茶、買ってこようかな。', 'Maybe I\'ll grab some tea.'], [1, 'ja', '温かいのにしなよ。', 'Get a warm one.']]
+    ],
+    [ // Origins: a campus town, a chai stall
+      [[0, 'hi', 'भैया, एक कटिंग चाय देना।', 'Brother, one half-cup of chai please.'], [1, 'hi', 'अभी लो, गरमा-गरम!', 'Here you go, piping hot!']],
+      [[0, 'en', 'How did the exam go?'], [1, 'hi', 'पूछो मत यार। फिज़िक्स ने रुला दिया।', 'Don\'t ask, man. Physics made me cry.'], [0, 'en', 'Same. Chai?']],
+      [[0, 'hi', 'ट्रेन फिर लेट है क्या?', 'Is the train late again?'], [1, 'hi', 'बस दो मिनट, बोर्ड पर लिखा है।', 'Just two minutes, it says on the board.']],
+      [[0, 'en', 'Remember the hostel Maggi at 2 a.m.?'], [1, 'en', 'Best meal of my life, honestly.']],
+      [[0, 'hi', 'घड़ी देखो, क्लास छूट जाएगी!', 'Look at the clock, we\'ll miss class!'], [1, 'en', 'Relax, the professor is on this train too.']]
+    ],
+    [ // Day job: the city
+      [[0, 'en', 'Standup moved to ten again.'], [1, 'en', 'Then I\'m getting a coffee first.']],
+      [[0, 'en', 'Did your deploy go out?'], [1, 'en', 'It did. Then it came back.'], [0, 'en', 'Classic Friday.']],
+      [[0, 'ja', 'お疲れさまです。', 'Thanks for your hard work today.'], [1, 'ja', 'お疲れさまです！また明日。', 'You too! See you tomorrow.']],
+      [[0, 'hi', 'आज मीटिंग्स बहुत थीं।', 'Too many meetings today.'], [1, 'hi', 'कल कम होंगी, उम्मीद है।', 'Hopefully fewer tomorrow.']],
+      [[0, 'en', 'Our agent reviewed four hundred loans overnight.'], [1, 'en', 'And somebody still checks every single one?'], [0, 'en', 'Of course. A human makes the call.']]
+    ],
+    [ // Workshop: evening, the black hole in the sky
+      [[0, 'en', 'Is that a black hole up there?'], [1, 'en', 'Don\'t stare. It bends the timetable.']],
+      [[0, 'ja', 'そば、うまいね。', 'This soba is good.'], [1, 'ja', '仕事の後はこれに限る。', 'Nothing beats it after work.']],
+      [[0, 'en', 'I found the bug.'], [1, 'en', 'Where was it?'], [0, 'en', 'Between the keyboard and the chair.']],
+      [[0, 'en', 'What are you building this weekend?'], [1, 'en', 'A photo editor. Again.'], [0, 'en', 'Third time\'s the charm.']],
+      [[0, 'hi', 'यह प्रोजेक्ट कब ख़त्म होगा?', 'When will this project be done?'], [1, 'hi', 'बस एक फ़ीचर और।', 'Just one more feature.']]
+    ],
+    [ // Writing: the sea and the lighthouse
+      [[0, 'en', 'I\'m posting a letter to myself, ten years from now.'], [1, 'en', 'What does it say?'], [0, 'en', 'Mostly: drink more water.']],
+      [[0, 'ja', '海の匂いがする。', 'I can smell the sea.'], [1, 'ja', '詩が書けそうだね。', 'Feels like I could write a poem.']],
+      [[0, 'en', 'Who left the books on this shelf?'], [1, 'en', 'Take one, leave one. Station rules.']],
+      [[0, 'hi', 'लाइटहाउस कितना सुंदर लग रहा है।', 'The lighthouse looks so beautiful.'], [1, 'hi', 'शाम को और भी अच्छा लगता है।', 'It\'s even better in the evening.']],
+      [[0, 'en', 'Is the seagull reading over your shoulder?'], [1, 'en', 'It\'s my editor.']]
+    ],
+    [ // Detours: Fuji and the sakura
+      [[0, 'ja', '富士山、見えた！', 'I can see Mount Fuji!'], [1, 'en', 'Quick, take the photo before the clouds come.']],
+      [[0, 'en', 'Did you get the station stamp?'], [1, 'ja', 'はい、三つ目です。', 'Yes, that\'s my third one.']],
+      [[0, 'ja', '駅弁、何にする？', 'Which ekiben are you getting?'], [1, 'ja', '鮭のやつ。', 'The salmon one.']],
+      [[0, 'hi', 'साकुरा के फूल कितने प्यारे हैं।', 'The sakura blossoms are so lovely.'], [1, 'en', 'They only last a week. Look while you can.']],
+      [[0, 'en', 'Excuse me, which platform for Terminus?'], [1, 'ja', 'このホームですよ。', 'It\'s this platform.'], [0, 'ja', 'どうも！', 'Thanks!']]
+    ],
+    [ // Terminus: the end of the line
+      [[0, 'ja', '終点です。お忘れ物のないように。', 'Last stop. Please don\'t leave anything behind.'], [1, 'en', 'Did you get my email address back there?']],
+      [[0, 'en', 'End of the line already?'], [1, 'en', 'It loops. You can ride it again.']],
+      [[0, 'hi', 'सफ़र बढ़िया था।', 'That was a great ride.'], [1, 'hi', 'फिर मिलेंगे।', 'See you again.']],
+      [[0, 'en', 'Say hi to the driver on your way out.'], [1, 'ja', 'ありがとうございました！', 'Thank you very much!']],
+      [[0, 'ja', 'また来ようね。', 'Let\'s come again.'], [1, 'ja', '今度は寄り道もしよう。', 'Next time, let\'s take a detour too.']]
+    ]
+  ];
+  const SOLO = {
+    cat: [['ja', 'ねこちゃん、おいで。', 'Here, kitty.'], ['en', 'Hello, station cat.'], ['hi', 'अरे, बिल्ली रानी!', 'Hey there, little cat!'], ['ja', 'かわいい…', 'So cute…']],
+    train: [['ja', '電車が来た！', 'The train is here!'], ['en', 'Here it comes.'], ['hi', 'ट्रेन आ गई!', 'The train is here!'], ['en', 'Right on time.']],
+    bell: [['ja', '急いで、出ちゃうよ！', 'Hurry, it\'s leaving!'], ['en', 'That\'s the departure melody. Run!'], ['hi', 'चलो, ट्रेन चलने वाली है!', 'Come on, the train is about to leave!'], ['ja', 'この曲、好きなんだ。', 'I love this tune.']],
+    drink: [['en', 'Ahh. Much better.'], ['ja', 'あったかい。', 'Nice and warm.'], ['hi', 'वाह, क्या चाय है!', 'Wow, what a chai!']]
+  };
+  
+  /* ---------- the stations ---------- */
+  window.AdityaLife = function (T, o) {
+    const { scene, stations, N, reduce, mobile } = o;
+    const rand = (() => { let s = 4242; return () => (s = (s * 16807) % 2147483647) / 2147483647; })();
+    const std = (c, x = {}) => new T.MeshStandardMaterial(Object.assign({ color: c, roughness: 0.85, flatShading: true }, x));
+    const propMat = new T.MeshStandardMaterial({ vertexColors: true, flatShading: true, roughness: 0.85 });
+    const glowMats = [];                    // vending machines, lamps: brighter as the light goes
+    const H = 0.9;                          // the platform's top
+    const SC = 0.78;                        // people and furniture are built in metres; the world is a little smaller
+    const ZB = -8.7;                        // the back fence (station-local z); the platform's edge is at -1.6
+
+    function canvasTex(w, h, draw) {
+      const c = document.createElement('canvas'); c.width = w; c.height = h;
+      const g = c.getContext('2d'); draw(g, w, h);
+      const t = new T.CanvasTexture(c); t.anisotropy = 4; return t;
+    }
+    const JP = '"Zen Kaku Gothic New", sans-serif', DEV = '"Noto Sans Devanagari", "Nirmala UI", "Mangal", sans-serif';
+    function signTex(lines, bg, fg, w = 512, h = 160) {
+      const draw = (g) => {
+        g.fillStyle = bg; g.fillRect(0, 0, w, h);
+        g.fillStyle = fg; g.textAlign = 'center'; g.textBaseline = 'middle';
+        lines.forEach(([txt, size, y, font]) => { g.font = `700 ${size}px ${font || JP}`; g.fillText(txt, w / 2, y); });
+      };
+      const c = document.createElement('canvas'); c.width = w; c.height = h; draw(c.getContext('2d'));
+      const t = new T.CanvasTexture(c); t.anisotropy = 4;
+      if (document.fonts) document.fonts.ready.then(() => { draw(c.getContext('2d')); t.needsUpdate = true; });
+      return t;
+    }
+    const vendTex = (body, accent) => canvasTex(128, 256, (g) => {
+      g.fillStyle = body; g.fillRect(0, 0, 128, 256);
+      g.fillStyle = accent; g.fillRect(0, 0, 128, 22);
+      g.fillStyle = '#1d2a33'; g.fillRect(10, 30, 108, 130);
+      const can = ['#c8432c', '#2b4f8e', '#e9b23a', '#3f6a57', '#f2ead8', '#7a2a22', '#4d7c8a', '#d98b6a', '#1c1a17', '#f0b8a8'];
+      for (let r = 0; r < 4; r++) for (let k = 0; k < 6; k++) {
+        g.fillStyle = can[(r * 6 + k * 3 + r) % can.length]; g.fillRect(16 + k * 17, 38 + r * 31, 11, 20);
+        g.fillStyle = 'rgba(255,255,255,.35)'; g.fillRect(17 + k * 17, 40 + r * 31, 2, 16);
+        g.fillStyle = r % 2 ? '#ff4a3a' : '#5ab4ff'; g.fillRect(16 + k * 17, 60 + r * 31, 11, 3);
+      }
+      g.fillStyle = 'rgba(255,255,255,.12)'; g.fillRect(10, 30, 30, 130);
+      g.fillStyle = '#2a2d33'; g.fillRect(84, 170, 30, 34); g.fillStyle = '#ff9b30'; g.fillRect(88, 176, 22, 8);
+      g.fillStyle = '#2a2d33'; g.fillRect(14, 214, 100, 28); g.fillStyle = '#11161a'; g.fillRect(18, 218, 92, 20);
+    });
+    const vendMats = [['#f2f0ea', '#c8432c'], ['#c8432c', '#f2ead8'], ['#2b4f8e', '#e9b23a'], ['#3f6a57', '#f2ead8']].map(([b, a]) => {
+      const t = vendTex(b, a), m = new T.MeshStandardMaterial({ map: t, emissive: '#ffffff', emissiveMap: t, emissiveIntensity: 0.3, roughness: 0.5 }); glowMats.push([m, 0.25, 0.9]); return m;
+    });
+    const clockTex = canvasTex(256, 256, (g) => {
+      g.fillStyle = '#fbf8f0'; g.beginPath(); g.arc(128, 128, 124, 0, TAU); g.fill();
+      g.strokeStyle = '#1c1a17'; g.lineWidth = 10; g.beginPath(); g.arc(128, 128, 119, 0, TAU); g.stroke();
+      for (let k = 0; k < 60; k++) {
+        const a = k / 60 * TAU, big = k % 5 === 0, r0 = big ? 92 : 102;
+        g.lineWidth = big ? 8 : 3; g.beginPath(); g.moveTo(128 + Math.cos(a) * r0, 128 + Math.sin(a) * r0); g.lineTo(128 + Math.cos(a) * 110, 128 + Math.sin(a) * 110); g.stroke();
+      }
+      g.fillStyle = '#1c1a17'; g.font = '700 22px "IBM Plex Sans", sans-serif'; g.textAlign = 'center'; g.fillText('IST', 128, 178);
+    });
+    const clockMat = new T.MeshStandardMaterial({ map: clockTex, emissive: '#ffffff', emissiveMap: clockTex, emissiveIntensity: 0.15, roughness: 0.6 });
+    glowMats.push([clockMat, 0.12, 0.5]);
+    const handMat = std('#1c1a17'), secMat = std('#c8432c');
+    const clocks = [];                      // each: { h, m, s } hand groups, set each second from Indian time
+    const signMats = {};
+    const getSign = (k, lines, bg, fg, w, h) => signMats[k] || (signMats[k] = new T.MeshStandardMaterial({ map: signTex(lines, bg, fg, w, h), roughness: 0.7, emissive: '#ffffff', emissiveIntensity: 0.12 }));
+    // the emissive on signs follows a separate map: give each its own map as emissiveMap
+    const finishSign = m => { m.emissiveMap = m.map; glowMats.push([m, 0.1, 0.55]); return m; };
+
+    /* ---------- a station's furniture ---------- */
+    const ST = [];
+    function addClock(g, x, y, z, ry, size, hang) {
+      const c = new T.Group(); c.position.set(x, y, z); c.rotation.y = ry; g.add(c);
+      const rim = new T.Mesh(new T.CylinderGeometry(size * 1.06, size * 1.06, 0.12, 24), std('#2f3a37')); rim.rotation.x = Math.PI / 2; rim.castShadow = true; c.add(rim);
+      const hands = [];
+      for (const side of [1, -1]) {
+        const f = new T.Mesh(new T.CircleGeometry(size, 24), clockMat); f.position.z = side * 0.062; if (side < 0) f.rotation.y = Math.PI; c.add(f);
+        const mk = (len, w, mat, z) => { const h = new T.Group(); h.position.z = side * z; if (side < 0) h.rotation.y = Math.PI; const m = new T.Mesh(new T.BoxGeometry(w, len, 0.01), mat); m.position.y = len * 0.38; h.add(m); c.add(h); return h; };
+        hands.push({ h: mk(size * 0.55, size * 0.08, handMat, 0.07), m: mk(size * 0.8, size * 0.06, handMat, 0.075), s: mk(size * 0.85, size * 0.025, secMat, 0.08), side });
+      }
+      if (hang) { const rod = new T.Mesh(new T.BoxGeometry(0.04, hang, 0.04), std('#2f3a37')); rod.position.y = size + hang / 2; c.add(rod); }
+      clocks.push(hands);
+      return c;
+    }
+    function vending(B, g, x, z, mi, ry = 0) {
+      // the body in the batch, the lit front as its own mesh
+      const w = 1.0 * SC, h = 1.83 * SC, d = 0.72 * SC;
+      B.add(new T.BoxGeometry(w, h, d), '#d9d4c8', x, H + h / 2, z, 0, ry);
+      const f = new T.Mesh(new T.PlaneGeometry(w * 0.94, h * 0.94), vendMats[mi % vendMats.length]);
+      f.position.set(x + Math.sin(ry) * (d / 2 + 0.005), H + h / 2, z + Math.cos(ry) * (d / 2 + 0.005)); f.rotation.y = ry; g.add(f);
+      return { x: x + Math.sin(ry) * (d / 2 + 0.38), z: z + Math.cos(ry) * (d / 2 + 0.38), face: ry + Math.PI, item: 'can', arm: 'reach', sound: 'clunk' };
+    }
+    function bench(B, x, z, len, kind, ry = 0) {
+      // kind: wood (a long slatted bench), steel (with arm rests), seats (moulded single seats)
+      const seatY = 0.45 * SC, c = Math.cos(ry), s = Math.sin(ry);
+      const at = (lx, lz) => [x + lx * c + lz * s, z - lx * s + lz * c];
+      const put = (geo, col, lx, y, lz, rx = 0) => { const [px, pz] = at(lx, lz); B.add(geo, col, px, y, pz, rx, ry); };
+      if (kind === 'seats') {
+        const n = Math.max(2, Math.round(len / (0.55 * SC))), cols = ['#c8432c', '#e9b23a', '#2b4f8e', '#3f6a57'];
+        put(new T.BoxGeometry(len, 0.06, 0.08), '#59656f', 0, H + seatY - 0.12, -0.05);
+        for (const lx of [-len / 2 + 0.1, len / 2 - 0.1]) put(new T.BoxGeometry(0.06, seatY, 0.06), '#59656f', lx, H + seatY / 2 - 0.06, -0.05);
+        for (let k = 0; k < n; k++) { const lx = -len / 2 + (k + 0.5) * len / n; put(new T.BoxGeometry(len / n - 0.04, 0.05, 0.4 * SC), cols[k % 4], lx, H + seatY, 0); put(new T.BoxGeometry(len / n - 0.04, 0.32 * SC, 0.05), cols[k % 4], lx, H + seatY + 0.13, -0.15 * SC, -0.12); }
+      } else {
+        const col = kind === 'steel' ? '#8a9aa4' : '#9a6a44', leg = kind === 'steel' ? '#4a5560' : '#4a3426';
+        for (let k = 0; k < 3; k++) put(new T.BoxGeometry(len, 0.035, 0.12 * SC), col, 0, H + seatY, -0.14 * SC + k * 0.14 * SC);
+        for (let k = 0; k < 2; k++) put(new T.BoxGeometry(len, 0.1 * SC, 0.03), col, 0, H + seatY + 0.18 + k * 0.12, -0.22 * SC, -0.15);
+        for (const lx of [-len / 2 + 0.12, len / 2 - 0.12]) { put(new T.BoxGeometry(0.05, seatY, 0.34 * SC), leg, lx, H + seatY / 2, 0); if (kind === 'steel') put(new T.BoxGeometry(0.05, 0.05, 0.3 * SC), leg, lx, H + seatY + 0.12, 0); }
+      }
+      const seats = [], n = Math.max(2, Math.floor(len / (0.55 * SC)));
+      for (let k = 0; k < n; k++) { const lx = -len / 2 + (k + 0.5) * len / n; const [px, pz] = at(lx, 0.02); seats.push({ x: px, z: pz, face: ry, y: H + seatY + 0.03, taken: null }); }
+      return seats;
+    }
+    function bins(B, x, z) {
+      ['#2b4f8e', '#3f6a57', '#e9b23a'].forEach((c, k) => {
+        B.add(new T.BoxGeometry(0.34 * SC, 0.85 * SC, 0.34 * SC), '#d9d4c8', x + (k - 1) * 0.26, H + 0.27, z);
+        B.add(new T.BoxGeometry(0.3 * SC, 0.05, 0.3 * SC), c, x + (k - 1) * 0.26, H + 0.56, z);
+      });
+    }
+    function plant(B, x, z, big) {
+      B.add(new T.CylinderGeometry(0.17, 0.13, 0.3, 8), '#b5604a', x, H + 0.15, z);
+      B.add(new T.IcosahedronGeometry(big ? 0.38 : 0.26, 0), big ? '#f4b6c6' : '#5e8a4a', x, H + (big ? 0.75 : 0.45), z, 0, 0, 0, 1, big ? 1.1 : 1.2, 1);
+      if (big) B.add(new T.CylinderGeometry(0.03, 0.04, 0.4, 5), '#6b4a3a', x, H + 0.45, z);
+    }
+    function stall(B0, g, x, z, kind) {
+      const k7 = 0.7, B = { add: (geo, col, px, py, pz, rx = 0, ry = 0, rz = 0) => B0.add(geo, col, x + (px - x) * k7, H + (py - H) * k7, z + (pz - z) * k7, rx, ry, rz, k7, k7, k7) };
+      // a small stand facing the track: chai, soba, kiosk, ekiben, stamp desk, post box, library
+      const top = { chai: '#2b6fa8', soba: '#7a2a22', kiosk: '#e9b23a', ekiben: '#3f6a57', stamp: '#c8432c', library: '#8a5a3a' }[kind] || '#8a5a3a';
+      const w = kind === 'stamp' ? 0.9 : 1.6;
+      if (kind === 'post') {                       // a red Japanese post box
+        B.add(new T.CylinderGeometry(0.2, 0.2, 0.8, 12), '#c8432c', x, H + 0.55, z);
+        B.add(new T.CylinderGeometry(0.22, 0.2, 0.08, 12), '#a8341f', x, H + 0.99, z);
+        B.add(new T.BoxGeometry(0.2, 0.025, 0.05), '#1c1a17', x, H + 0.8, z + 0.19);
+        B.add(new T.CylinderGeometry(0.1, 0.12, 0.15, 8), '#4a4a4a', x, H + 0.08, z);
+        return { x, z: z + 0.45, face: Math.PI, item: null, arm: 'post', sound: 'post' };
+      }
+      if (kind === 'library') {                    // a shelf of books to borrow
+        B.add(new T.BoxGeometry(1.1, 1.05, 0.32), '#8a5a38', x, H + 0.53, z);
+        for (let r = 0; r < 3; r++) for (let k = 0; k < 9; k++) B.add(new T.BoxGeometry(0.08, 0.22 + (k % 3) * 0.03, 0.22), TOPS[(r * 5 + k * 3) % TOPS.length], x - 0.45 + k * 0.11, H + 0.18 + r * 0.33 + (k % 3) * 0.015, z + 0.04);
+        return { x, z: z + 0.5, face: Math.PI, item: 'book', arm: 'hold', sound: null };
+      }
+      B.add(new T.BoxGeometry(w, 0.95, 0.6), kind === 'chai' ? '#e9e2cf' : '#d9cdb4', x, H + 0.48, z);
+      B.add(new T.BoxGeometry(w + 0.1, 0.05, 0.7), top, x, H + 0.98, z);
+      if (kind !== 'stamp') {
+        for (const sx of [-1, 1]) B.add(new T.BoxGeometry(0.05, 0.9, 0.05), '#4a3426', x + sx * (w / 2), H + 1.43, z - 0.25);
+        B.add(new T.BoxGeometry(w + 0.3, 0.06, 0.95), top, x, H + 1.9, z + 0.05, 0.15);
+        // noren / awning stripes
+        for (let k = 0; k < 5; k++) B.add(new T.BoxGeometry((w + 0.3) / 5 - 0.03, 0.22, 0.02), k % 2 ? '#f2ead8' : top, x - (w + 0.3) / 2 + (k + 0.5) * (w + 0.3) / 5, H + 1.74, z + 0.5);
+      }
+      if (kind === 'chai') {                        // the kettle, the glasses, a stove
+        B.add(new T.CylinderGeometry(0.13, 0.15, 0.22, 10), '#c9ccce', x - 0.45, H + 1.12, z);
+        B.add(new T.CylinderGeometry(0.03, 0.02, 0.16, 6), '#c9ccce', x - 0.3, H + 1.16, z, 0, 0, -1.0);
+        for (let k = 0; k < 6; k++) B.add(new T.CylinderGeometry(0.03, 0.025, 0.07, 6), '#e8c58a', x + 0.05 + k * 0.08, H + 1.04, z + 0.12);
+        B.add(new T.CylinderGeometry(0.18, 0.18, 0.04, 10), '#2a2d33', x - 0.45, H + 1.0, z);
+      } else if (kind === 'soba') {
+        for (let k = 0; k < 3; k++) B.add(new T.CylinderGeometry(0.09, 0.06, 0.07, 10), '#7a2a22', x - 0.4 + k * 0.4, H + 1.04, z + 0.15);
+        B.add(new T.BoxGeometry(w, 0.04, 0.25), '#c9a56b', x, H + 0.97, z + 0.4);
+      } else if (kind === 'kiosk') {
+        for (let r = 0; r < 2; r++) for (let k = 0; k < 7; k++) B.add(new T.BoxGeometry(0.17, 0.22, 0.02), TOPS[(r * 7 + k * 2) % TOPS.length], x - 0.6 + k * 0.2, H + 0.4 + r * 0.26, z + 0.31, -0.2);
+        B.add(new T.BoxGeometry(0.5, 0.25, 0.3), '#2b4f8e', x + 0.5, H + 1.13, z);
+      } else if (kind === 'ekiben') {
+        for (let k = 0; k < 6; k++) B.add(new T.BoxGeometry(0.2, 0.06, 0.15), k % 2 ? '#c8432c' : '#1c1a17', x - 0.55 + k * 0.22, H + 1.03, z + 0.1);
+      } else if (kind === 'stamp') {
+        B.add(new T.BoxGeometry(0.22, 0.12, 0.22), '#c8432c', x - 0.15, H + 1.05, z);
+        B.add(new T.BoxGeometry(0.28, 0.01, 0.2), '#f6f1e6', x + 0.2, H + 1.0, z + 0.05);
+      }
+      const label = { chai: [['चाय', 64, 62, DEV], ['CHAI · ₹10', 38, 126]], soba: [['立ちそば', 70, 62], ['SOBA NOODLES', 36, 126]], kiosk: [['売店', 72, 62], ['SHOP', 40, 126]], ekiben: [['駅弁', 72, 62], ['EKIBEN', 40, 126]], stamp: [['記念スタンプ', 56, 62], ['STATION STAMP', 32, 126]] }[kind];
+      if (label) {
+        const m = finishSign(getSign('st-' + kind, label, top, '#fbf8f0'));
+        const sg = new T.Mesh(new T.PlaneGeometry(1.2, 0.38), m);
+        sg.scale.setScalar(k7); sg.position.set(x, kind === 'stamp' ? H + 1.45 * k7 : H + 2.15 * k7, z + (kind === 'stamp' ? 0.1 : 0.55) * k7); g.add(sg);
+        if (kind === 'stamp') { B.add(new T.BoxGeometry(0.04, 0.6, 0.04), '#4a3426', x - 0.5, H + 1.3, z + 0.08); B.add(new T.BoxGeometry(0.04, 0.6, 0.04), '#4a3426', x + 0.5, H + 1.3, z + 0.08); }
+      }
+      const item = { chai: 'cup', soba: 'cup', kiosk: 'book', ekiben: 'case', stamp: null }[kind];
+      return { x, z: z + 0.65, face: Math.PI, item: item === 'case' ? null : item, arm: 'reach', sound: kind === 'chai' || kind === 'soba' ? null : 'clunk' };
+    }
+
+    const STYLE = [
+      { people: ['casual', 'casual', 'jacket', 'dress', 'uniform'], cat: ['#e9a65a', '#f6f1e6'] },
+      { people: ['kurta', 'casual', 'casual', 'uniform', 'dress', 'jacket'], cat: ['#d7843b', '#f0c48a'] },
+      { people: ['suit', 'suit', 'jacket', 'casual', 'dress'], cat: ['#3b3530', '#3b3530'] },
+      { people: ['casual', 'jacket', 'casual', 'suit'], cat: ['#8a8580', '#c9c4bd'] },
+      { people: ['casual', 'dress', 'casual', 'jacket'], cat: ['#f6f1e6', '#f6f1e6'] },
+      { people: ['casual', 'casual', 'dress', 'jacket', 'kurta'], cat: ['#5a4232', '#e9a65a'] },
+      { people: ['casual', 'suit', 'kurta', 'dress', 'jacket'], cat: ['#1c1a17', '#f6f1e6'] }
+    ];
+
+    function buildStation(info, i) {
+      const { x, z, a, len } = info, f = len / 15;
+      const g = new T.Group(); g.position.set(x, 0, z); g.rotation.y = a; scene.add(g);
+      const B = Batch(T), uses = [], seats = [], props = [];
+      // a wider platform at the back, a fence with a way out, boarding marks at the doors
+      B.add(new T.BoxGeometry(len, 0.9, 4.1), '#d2c9b6', 0, 0.45, -6.65);
+      for (let k = -len / 2 + 1; k < len / 2; k += 2) B.add(new T.BoxGeometry(0.02, 0.006, 4.1), '#c4baa6', k, H + 0.003, -6.65);
+      const gateX = -len * 0.38;
+      for (let k = -len / 2 + 0.2; k <= len / 2 - 0.2; k += 0.9) if (Math.abs(k - gateX) > 0.8) B.add(new T.BoxGeometry(0.06, 0.75, 0.06), '#f2ead8', k, H + 0.37, ZB);
+      for (const [x0, x1] of [[-len / 2, gateX - 0.7], [gateX + 0.7, len / 2]]) for (const y of [0.35, 0.72]) B.add(new T.BoxGeometry(x1 - x0, 0.05, 0.04), '#f2ead8', (x0 + x1) / 2, H + y, ZB);
+      // steps down at the gate, and the exit sign above it
+      for (let k = 0; k < 4; k++) B.add(new T.BoxGeometry(1.3, 0.22, 0.35), '#c4baa6', gateX, 0.11 + k * 0.22 - 0.0, ZB - 1.4 + k * 0.35);
+      const exit = new T.Mesh(new T.PlaneGeometry(1.1, 0.34), finishSign(getSign('exit', [['出口', 70, 56], ['EXIT · निकास', 38, 124, `${JP}, ${DEV}`]], '#f0c22c', '#1c1a17')));
+      exit.position.set(gateX, H + 2.3, ZB + 0.05); g.add(exit);
+      B.add(new T.BoxGeometry(0.05, 1.8, 0.05), '#3c4c46', gateX - 0.6, H + 1.4, ZB); B.add(new T.BoxGeometry(0.05, 1.8, 0.05), '#3c4c46', gateX + 0.6, H + 1.4, ZB);
+      const doors = [-1.6, -4.3, -6.9, -9.9].filter(dx => dx > -len / 2 + 0.5);
+      doors.forEach(dx => { for (const s of [-1, 1]) for (let k = 0; k < 3; k++) B.add(new T.BoxGeometry(0.26, 0.01, 0.05), i === 2 ? '#3f9a62' : '#e9c43a', dx + s * 0.32, H + 0.015, -2.15 - k * 0.14); });
+      // the stuff, by station
+      const P = (k) => k * f;
+      if (i === 0) {          // a hill-town station: a long wooden bench, two vending machines, bins, plants
+        seats.push(...bench(B, P(-1.6), -8.0, 2.2, 'wood'));
+        uses.push(vending(B, g, P(1.2), -8.25, 0), vending(B, g, P(2.0), -8.25, 1));
+        bins(B, P(3.2), -8.3); plant(B, P(4.6), -8.25); plant(B, P(-3.6), -8.25); plant(B, P(5.4), -8.25);
+        addClock(g, P(-0.4), 3.3, -3.2, 0, 0.36, 0.42);
+      } else if (i === 1) {   // a campus town in India: a chai stall, steel benches, a big clock on a post, a water tap
+        uses.push(stall(B, g, P(1.6), -8.1, 'chai'));
+        seats.push(...bench(B, P(-1.8), -8.0, 2.0, 'steel'), ...bench(B, P(4.4), -8.0, 1.6, 'steel'));
+        B.add(new T.BoxGeometry(0.12, 2.6, 0.12), '#3c4c46', P(-4.2), H + 1.3, -6.8);
+        addClock(g, P(-4.2), H + 2.75, -6.8, 0, 0.5, 0);
+        B.add(new T.BoxGeometry(0.45, 0.6, 0.35), '#9fb3bd', P(-3.2), H + 0.3, -8.255); B.add(new T.BoxGeometry(0.08, 0.05, 0.1), '#c9ccce', P(-3.2), H + 0.5, -8.1);
+        const tap = new T.Mesh(new T.PlaneGeometry(0.62, 0.22), finishSign(getSign('water', [['पीने का पानी', 50, 52, DEV], ['DRINKING WATER', 30, 112]], '#2b6fa8', '#fbf8f0', 512, 150))); tap.position.set(P(-3.2), H + 0.85, -8.12); g.add(tap);
+        uses.push({ x: P(-3.2), z: -7.7, face: Math.PI, item: 'cup', arm: 'reach', sound: null });
+      } else if (i === 2) {   // the city: single seats, a kiosk, three vending machines, a departure board
+        seats.push(...bench(B, P(-1.8), -5.4, 2.0, 'seats'), ...bench(B, P(5.0), -5.4, 1.4, 'seats'));
+        uses.push(stall(B, g, P(-4.6) + 0.1, -8.1, 'kiosk'));
+        uses.push(vending(B, g, P(1.0), -8.25, 2), vending(B, g, P(1.75), -8.25, 0), vending(B, g, P(2.5), -8.25, 3));
+        bins(B, P(3.6), -8.3);
+        const board = new T.Mesh(new T.PlaneGeometry(2.2, 0.5), finishSign(getSign('board', [['普通  アディティヤ線  終点ゆき', 36, 40], ['LOCAL  for TERMINUS   ·   on time', 30, 100]], '#16110d', '#ff9b30', 768, 140)));
+        board.position.set(P(-0.6), 3.45, -3.25); g.add(board);
+        B.add(new T.BoxGeometry(2.3, 0.6, 0.1), '#1c1a17', P(-0.6), 3.45, -3.31);
+        addClock(g, P(1.2), 3.35, -3.2, 0, 0.3, 0.4);
+      } else if (i === 3) {   // the evening workshop: a standing soba counter, lanterns, a bench
+        uses.push(stall(B, g, P(1.6), -8.1, 'soba'));
+        seats.push(...bench(B, P(-1.8), -8.0, 2.0, 'wood'));
+        uses.push(vending(B, g, P(4.0), -8.25, 3));
+        plant(B, P(-3.8), -8.25);
+        for (let k = 0; k < 6; k++) {
+          const lx = P(-3) + k * 1.2 * f, lm = std('#fbe9c4', { emissive: '#ffb45a', emissiveIntensity: 0.6, flatShading: false });
+          glowMats.push([lm, 0.4, 1.6]);
+          const lan = new T.Mesh(new T.CylinderGeometry(0.12, 0.12, 0.28, 10), lm); lan.position.set(lx, 3.25, -3.4); g.add(lan);
+        }
+        addClock(g, P(-0.4), 3.4, -3.0, 0, 0.32, 0.3);
+      } else if (i === 4) {   // by the sea: a post box, a little library, benches
+        uses.push(stall(B, g, P(1.2), -8.1, 'post'), stall(B, g, P(2.6), -8.35, 'library'));
+        seats.push(...bench(B, P(-1.8), -8.0, 2.0, 'wood'), ...bench(B, P(4.6), -8.0, 1.6, 'wood'));
+        uses.push(vending(B, g, P(-3.6), -8.25, 2));
+        addClock(g, P(-0.4), 3.3, -3.2, 0, 0.34, 0.42);
+      } else if (i === 5) {   // Fuji and sakura: an ekiben stand, a station stamp desk, a sakura in a pot
+        uses.push(stall(B, g, P(1.4), -8.1, 'ekiben'), stall(B, g, P(-4.0), -8.1, 'stamp'));
+        seats.push(...bench(B, P(-1.6), -8.0, 2.0, 'wood'));
+        plant(B, P(3.4), -8.25, true); plant(B, P(4.6), -8.25, true);
+        uses.push(vending(B, g, P(5.6), -8.25, 1));
+        addClock(g, P(-0.4), 3.3, -3.2, 0, 0.34, 0.42);
+      } else {                // the terminus: a bigger station with a bit of everything
+        uses.push(vending(B, g, P(0.4), -8.25, 0), vending(B, g, P(1.15), -8.25, 1), vending(B, g, P(1.9), -8.25, 2));
+        uses.push(stall(B, g, P(-1.6), -8.1, 'kiosk'), stall(B, g, P(5.0), -8.1, 'chai'));
+        seats.push(...bench(B, P(3.2), -8.0, 2.0, 'seats'), ...bench(B, P(-6.8) + 0.3, -8.0, 1.8, 'wood'));
+        bins(B, P(2.6), -8.3); plant(B, P(6.4), -8.25, true);
+        addClock(g, P(0.2), 3.35, -3.2, 0, 0.42, 0.4);
+      }
+      const mesh = new T.Mesh(B.geometry(), propMat); mesh.castShadow = true; mesh.receiveShadow = true; g.add(mesh);
+
+      /* signals: a home signal before the platform, a starter past the train's nose, and a white starter indicator on the platform */
+      const sig = (lx, lamps) => {
+        const sg = new T.Group(); sg.position.set(lx, 0, -2.4); g.add(sg);
+        const pole = new T.Mesh(new T.CylinderGeometry(0.07, 0.09, 4.8, 8), std('#9aa3a8', { metalness: 0.3, roughness: 0.5 })); pole.position.y = 2.4; pole.castShadow = true; sg.add(pole);
+        const head = new T.Group(); head.position.set(0, 4.2, 0); head.rotation.y = -Math.PI / 2 + 0.5; sg.add(head);   // facing the train, turned a little toward the viewer
+        const hgt = lamps.length * 0.36 + 0.14;
+        const back = new T.Mesh(new T.BoxGeometry(0.5, hgt, 0.08), std('#1c1a17')); head.add(back);
+        const disk = new T.Mesh(new T.CylinderGeometry(0.42, 0.42, 0.03, 20), std('#1c1a17')); disk.rotation.x = Math.PI / 2; disk.scale.set(0.9, 1, hgt / 0.84); disk.position.z = -0.05; head.add(disk);
+        const ms = lamps.map((col, k) => {
+          const m = new T.MeshStandardMaterial({ color: '#222', emissive: col, emissiveIntensity: 0, roughness: 0.3 });
+          const l = new T.Mesh(new T.CylinderGeometry(0.12, 0.12, 0.06, 14), m); l.rotation.x = Math.PI / 2; l.position.set(0, hgt / 2 - 0.25 - k * 0.36, 0.06); head.add(l);
+          const hood = new T.Mesh(new T.CylinderGeometry(0.15, 0.15, 0.16, 12, 1, true, -Math.PI / 2, Math.PI), std('#1c1a17', { side: T.DoubleSide })); hood.rotation.x = Math.PI / 2; hood.position.set(0, hgt / 2 - 0.25 - k * 0.36, 0.13); head.add(hood);
+          return m;
+        });
+        return { g: sg, lamps: ms, aspect: '', col: lamps };
+      };
+      const home = sig(-26, ['#ffb020', '#2cff8a', '#ffb020', '#ff2a1a']);    // top to bottom: yellow, green, yellow, red
+      const start = sig(len / 2 + 1.8, ['#2cff8a', '#ffb020', '#ff2a1a']);    // green, yellow, red
+      // the starter indicator: a white light on the platform end that comes on when the starter clears
+      const indM = new T.MeshStandardMaterial({ color: '#333', emissive: '#ffffff', emissiveIntensity: 0, roughness: 0.3 });
+      { const ip = new T.Mesh(new T.BoxGeometry(0.06, 1.6, 0.06), std('#3c4c46')); ip.position.set(len / 2 - 0.4, H + 0.8, -2.5); g.add(ip);
+        const ib = new T.Mesh(new T.BoxGeometry(0.34, 0.34, 0.12), std('#1c1a17')); ib.position.set(len / 2 - 0.4, H + 1.7, -2.5); g.add(ib);
+        const il = new T.Mesh(new T.CircleGeometry(0.12, 16), indM); il.position.set(len / 2 - 0.4, H + 1.7, -2.43); g.add(il);
+        const ring = new T.Mesh(new T.RingGeometry(0.09, 0.13, 16), std('#1c1a17')); ring.position.set(len / 2 - 0.4, H + 1.7, -2.425); g.add(ring); }
+
+      /* pigeons and a cat */
+      const pigeons = [];
+      const pgM = std('#8d929a'), pgD = std('#5e646c'), pgW = std('#b9bdc2');
+      for (let k = 0; k < (mobile ? 3 : 5); k++) {
+        const pg = new T.Group(), b = new T.Mesh(new T.SphereGeometry(0.09, 8, 6), k === 2 && i === 4 ? std('#f4f1ea') : pgM); b.scale.set(1, 0.85, 1.45); pg.add(b);
+        const hd = new T.Mesh(new T.SphereGeometry(0.05, 8, 6), pgD); hd.position.set(0, 0.08, 0.11); pg.add(hd);
+        const bk = new T.Mesh(new T.ConeGeometry(0.015, 0.04, 4), std('#e9b23a')); bk.rotation.x = Math.PI / 2; bk.position.set(0, 0.075, 0.16); pg.add(bk);
+        const wings = [-1, 1].map(s => { const w = new T.Mesh(new T.BoxGeometry(0.14, 0.01, 0.11), pgW); w.position.set(s * 0.09, 0.03, -0.01); pg.add(w); return w; });
+        const px = (rand() - 0.5) * len * 0.8, pz = -2.6 - rand() * 5;
+        pg.position.set(px, H, pz); pg.rotation.y = rand() * TAU; g.add(pg);
+        pigeons.push({ g: pg, hd, wings, home: new T.Vector3(px, H, pz), state: 'peck', t: rand() * 5, fly: 0, dir: rand() * TAU });
+      }
+      const cat = (() => {
+        const [c1, c2] = STYLE[i].cat, m1 = std(c1), m2 = std(c2);
+        const cg = new T.Group(), body = new T.Mesh(new T.BoxGeometry(0.16, 0.14, 0.36), m1); body.position.y = 0.15; cg.add(body);
+        const chest = new T.Mesh(new T.BoxGeometry(0.12, 0.1, 0.05), m2); chest.position.set(0, 0.14, 0.18); cg.add(chest);
+        const head = new T.Group(); head.position.set(0, 0.26, 0.19); cg.add(head);
+        const hm = new T.Mesh(new T.BoxGeometry(0.15, 0.12, 0.12), m1); head.add(hm);
+        for (const s of [-1, 1]) { const ear = new T.Mesh(new T.ConeGeometry(0.035, 0.07, 4), m1); ear.position.set(s * 0.045, 0.08, -0.01); head.add(ear); }
+        const muz = new T.Mesh(new T.BoxGeometry(0.07, 0.05, 0.03), m2); muz.position.set(0, -0.025, 0.065); head.add(muz);
+        const tail = new T.Group(); tail.position.set(0, 0.2, -0.18); cg.add(tail);
+        const tm = new T.Mesh(new T.CylinderGeometry(0.018, 0.022, 0.3, 6), m1); tm.position.y = 0.14; tail.add(tm);
+        const legs = [];
+        for (const [lx, lz] of [[-0.05, 0.13], [0.05, 0.13], [-0.05, -0.13], [0.05, -0.13]]) { const l = new T.Mesh(new T.BoxGeometry(0.04, 0.1, 0.04), m1); l.position.set(lx, 0.05, lz); cg.add(l); legs.push(l); }
+        cg.traverse(o2 => { if (o2.isMesh) o2.castShadow = true; });
+        cg.scale.setScalar(SC * 1.4);
+        const cx = (seats[0] ? seats[0].x + 1.1 : 0), cz = -7.3;
+        cg.position.set(cx, H, cz); g.add(cg);
+        return { g: cg, head, tail, body, legs, state: 'sit', t: 2 + rand() * 4, target: new T.Vector3(cx, H, cz), lie: 0 };
+      })();
+
+      const st = {
+        i, info, g, len, seats, uses, doors, home, start, indM, pigeons, cat, gateX, people: [], d: 1e9, startGreen: 0, dwell: 0, opened: false, boarded: false, bell: false,
+        homeAspect: '', startAspect: '', pigeonAway: 0, lastArrive: -9, chat: null, chatCool: 3 + rand() * 4, soloCool: 6, nextSpawn: 0
+      };
+      ST.push(st);
+      // people already on the platform when the page opens
+      const n = mobile ? 5 : 7 + Math.floor(rand() * 2);
+      for (let k = 0; k < n; k++) spawn(st, true);
+      return st;
+    }
+
+    /* ---------- people at a station ---------- */
+    let pid = 0;
+    function spawn(st, already, fromDoor) {
+      const look = randomLook(rand, STYLE[st.i].people);
+      const P = makePerson(T, look);
+      P.root.scale.multiplyScalar(SC);
+      const man = { P, id: ++pid, st, state: 'idle', t: 1 + rand() * 3, x: 0, z: -3.5, face: Math.PI, faceT: Math.PI, phase: rand() * 6, walkSpd: (0.9 + rand() * 0.35) * SC * 1.25, target: null, then: null, arm: 'none', seat: null, partner: null, talkT: 0, bubble: null, appear: 1, look };
+      if (fromDoor !== undefined) { man.x = fromDoor; man.z = -1.3; man.appear = 0; man.state = 'alight'; man.face = man.faceT = Math.PI; }
+      else if (already) { man.x = (rand() - 0.5) * st.len * 0.7; man.z = -5.4 - rand() * 2.3; man.face = man.faceT = rand() * TAU; if (rand() < 0.5) pickSeat(man); }
+      else { man.x = st.gateX; man.z = ZB - 1.0; man.appear = 1; man.face = man.faceT = 0; walkTo(man, st.gateX + (rand() - 0.5) * 2, -7.2 - rand() * 0.6, () => decide(man)); }
+      P.root.position.set(man.x, H, man.z);
+      st.g.add(P.root);
+      st.people.push(man);
+      return man;
+    }
+    function despawn(man) {
+      const st = man.st;
+      if (man.seat) man.seat.taken = null;
+      if (man.bubble) killBubble(man);
+      st.g.remove(man.P.root);
+      man.P.root.traverse(ob => { if (ob.isMesh) ob.geometry.dispose(); });
+      st.people.splice(st.people.indexOf(man), 1);
+    }
+    function walkTo(man, x, z, then) {
+      man.target = { x, z }; man.then = then || null; man.state = 'walk'; man.walkT = 0;
+      if (man.seat) { man.seat.taken = null; man.seat = null; }
+    }
+    function pickSeat(man) {
+      const free = man.st.seats.filter(s => !s.taken);
+      if (!free.length) return false;
+      const s = free[Math.floor(rand() * free.length)];
+      s.taken = man; man.seat = s;
+      man.x = s.x; man.z = s.z + 0.05; man.face = man.faceT = s.face; man.state = 'sit'; man.t = 6 + rand() * 12;
+      man.arm = rand() < 0.3 ? 'phone' : rand() < 0.5 ? 'lap' : 'none';
+      if (man.arm === 'phone') man.P.hold('phone'); else man.P.hold(null);
+      return true;
+    }
+    function goSit(man) {
+      const free = man.st.seats.filter(s => !s.taken);
+      if (!free.length) return false;
+      const s = free[Math.floor(rand() * free.length)];
+      s.taken = man;
+      walkTo(man, s.x, s.z + 0.45, () => {
+        man.seat = s; man.x = s.x; man.z = s.z + 0.05; man.faceT = s.face; man.state = 'sit'; man.t = 7 + rand() * 14;
+        man.arm = rand() < 0.35 ? 'phone' : 'lap'; man.P.hold(man.arm === 'phone' ? 'phone' : null);
+      });
+      man.target.seat = s; s.taken = man;
+      return true;
+    }
+    function decide(man) {
+      const st = man.st, r = rand();
+      man.arm = 'none'; if (man.P.holding && man.P.holding !== 'can' && man.P.holding !== 'cup') man.P.hold(null);
+      if (st.people.length > (mobile ? 6 : 10) && r < 0.4) { walkTo(man, st.gateX, ZB - 0.2, () => { man.state = 'leave'; }); return; }
+      if (r < 0.28 && goSit(man)) return;
+      if (r < 0.48 && st.uses.length) {
+        const u = st.uses[Math.floor(rand() * st.uses.length)];
+        walkTo(man, u.x + (rand() - 0.5) * 0.15, u.z, () => { man.state = 'use'; man.use = u; man.faceT = u.face; man.t = 2.2; man.arm = u.arm; });
+        return;
+      }
+      if (r < 0.58 && st.cat.state !== 'walk') {
+        walkTo(man, st.cat.g.position.x + 0.45, st.cat.g.position.z + 0.35, () => { man.state = 'cat'; man.t = 4 + rand() * 3; man.faceT = Math.atan2(st.cat.g.position.x - man.x, st.cat.g.position.z - man.z); if (rand() < 0.7) say(man, pickSolo('cat')); });
+        return;
+      }
+      // wander somewhere on the platform and stand a while
+      const x = (rand() - 0.5) * (st.len - 2), z = -5.5 - rand() * 2.2;
+      walkTo(man, x, z, () => { man.state = 'idle'; man.t = 3 + rand() * 6; man.faceT = rand() < 0.5 ? 0.25 * (rand() - 0.5) : rand() * TAU; if (rand() < 0.3) { man.arm = 'phone'; man.P.hold('phone'); } });
+    }
+    const pickSolo = k => { const a = SOLO[k]; return a[Math.floor(rand() * a.length)]; };
+
+    /* ---------- riders: the people on the train ---------- */
+    const riders = [];
+    const SEATS = Math.max(0, o.seatCount ? o.seatCount() : 0);
+    function freeSeat() {
+      if (!SEATS) return -1;
+      const used = new Set(riders.map(r => r.seat));
+      for (let k = 0; k < 40; k++) { const s = Math.floor(rand() * SEATS); if (!used.has(s)) return s; }
+      return -1;
+    }
+    function addRider(look, from) {
+      let dest = from; while (dest === from) dest = Math.floor(rand() * N);
+      const r = { id: ++pid, look, dest, seat: freeSeat() };
+      riders.push(r);
+      return r;
+    }
+    for (let k = 0; k < 6; k++) addRider(randomLook(rand), -1);
+    const ridersChanged = () => { if (o.onRiders) o.onRiders(riders.slice()); };
+    ridersChanged();
+
+    /* ---------- speech: bubbles, and the browser's own voices ---------- */
+    const layer = document.createElement('div'); layer.className = 'chatter'; layer.setAttribute('aria-hidden', 'true');
+    const canvasEl = document.getElementById('view'); canvasEl.after(layer);
+    const synth = window.speechSynthesis || null;
+    let voices = [];
+    const loadVoices = () => { try { voices = synth ? synth.getVoices() : []; } catch (e) { voices = []; } };
+    if (synth) { loadVoices(); synth.addEventListener && synth.addEventListener('voiceschanged', loadVoices); }
+    const voiceFor = (lang, k) => {
+      const want = { en: ['en-IN', 'en-GB', 'en-US', 'en'], ja: ['ja-JP', 'ja'], hi: ['hi-IN', 'hi'] }[lang];
+      for (const w of want) {
+        const vs = voices.filter(v => v.lang && v.lang.replace('_', '-').toLowerCase().startsWith(w.toLowerCase()));
+        if (vs.length) return vs[k % vs.length];
+      }
+      return null;
+    };
+    let speaking = null, mumbleUntil = 0;
+    function mumble(text, pitch) {
+      const audio = o.getAudio && o.getAudio();
+      if (!audio) return 0;
+      const { ctx } = audio, n = Math.max(3, Math.min(14, Math.round(text.length / 3.2)));
+      const out = ctx.createGain(); out.gain.value = 0.05; out.connect(ctx.destination);
+      let t0 = ctx.currentTime + 0.02;
+      for (let k = 0; k < n; k++) {
+        const o1 = ctx.createOscillator(); o1.type = 'triangle';
+        const f = 180 * pitch * (1 + 0.25 * Math.sin(k * 2.3) + (rand() - 0.5) * 0.25);
+        o1.frequency.setValueAtTime(f, t0); o1.frequency.exponentialRampToValueAtTime(f * 0.86, t0 + 0.09);
+        const bp = ctx.createBiquadFilter(); bp.type = 'bandpass'; bp.frequency.value = 900 + rand() * 900; bp.Q.value = 1.2;
+        const g = ctx.createGain(); g.gain.setValueAtTime(0.0001, t0); g.gain.linearRampToValueAtTime(1, t0 + 0.015); g.gain.exponentialRampToValueAtTime(0.0001, t0 + 0.1);
+        o1.connect(bp).connect(g).connect(out); o1.start(t0); o1.stop(t0 + 0.12);
+        t0 += 0.085 + rand() * 0.05 + (k % 4 === 3 ? 0.08 : 0);
+      }
+      return t0 - ctx.currentTime;
+    }
+    function voice(man, lang, text) {
+      if (!o.soundOn() || document.hidden || !(o.getAudio && o.getAudio())) return;
+      const v = synth && voiceFor(lang, man.id);
+      if (v) {
+        try {
+          synth.cancel();
+          const u = new SpeechSynthesisUtterance(text);
+          u.voice = v; u.lang = v.lang; u.volume = 0.42; u.rate = lang === 'en' ? 1.04 : 1.0; u.pitch = Math.max(0.5, Math.min(1.8, man.look.voice));
+          speaking = u; u.onend = () => { if (speaking === u) speaking = null; };
+          synth.speak(u);
+          return;
+        } catch (e) { /* fall through to a mumble */ }
+      }
+      mumbleUntil = performance.now() + mumble(text, man.look.voice) * 1000;
+    }
+    function bubble(man, lang, text, en) {
+      killBubble(man);
+      const b = document.createElement('div'); b.className = 'bub';
+      const p = document.createElement('p'); p.textContent = text; p.lang = lang; b.appendChild(p);
+      if (en && lang !== 'en') { const s = document.createElement('small'); s.textContent = en; b.appendChild(s); }
+      layer.appendChild(b);
+      requestAnimationFrame(() => b.classList.add('on'));
+      man.bubble = b; man.bubbleT = Math.max(2.4, 1.2 + text.length * 0.07 + (en ? 0.6 : 0));
+    }
+    function killBubble(man) {
+      const b = man.bubble; if (!b) return;
+      man.bubble = null; b.classList.remove('on'); setTimeout(() => b.remove(), 300);
+    }
+    function say(man, line) {
+      const [lang, text, en] = line;
+      bubble(man, lang, text, en);
+      if (man.st === cur && near) voice(man, lang, text);
+    }
+
+    /* ---------- sounds: the departure melody, a can dropping, a letter posted ---------- */
+    function melody() {
+      const audio = o.getAudio && o.getAudio();
+      if (!audio || !o.soundOn()) return;
+      const { ctx } = audio, t0 = ctx.currentTime + 0.05;
+      // a short, original departure tune, played on a soft bell
+      const notes = [[784, 0], [659, 0.22], [784, 0.44], [1047, 0.66], [988, 1.0], [880, 1.22], [784, 1.44], [880, 1.66], [988, 1.88], [784, 2.2], [659, 2.42], [784, 2.64]];
+      const out = ctx.createGain(); out.gain.value = 0.07; out.connect(ctx.destination);
+      notes.forEach(([f, t]) => {
+        const a = t0 + t;
+        [[1, 1], [2.76, 0.25], [5.4, 0.08]].forEach(([mul, amp]) => {
+          const os = ctx.createOscillator(); os.type = 'sine'; os.frequency.value = f * mul;
+          const g = ctx.createGain(); g.gain.setValueAtTime(0, a); g.gain.linearRampToValueAtTime(amp, a + 0.01); g.gain.exponentialRampToValueAtTime(0.0001, a + 0.9 / mul + 0.25);
+          os.connect(g).connect(out); os.start(a); os.stop(a + 1.3);
+        });
+      });
+    }
+    function clunk() {
+      const audio = o.getAudio && o.getAudio();
+      if (!audio || !o.soundOn()) return;
+      const { ctx } = audio, t0 = ctx.currentTime;
+      const os = ctx.createOscillator(); os.frequency.setValueAtTime(160, t0); os.frequency.exponentialRampToValueAtTime(60, t0 + 0.12);
+      const g = ctx.createGain(); g.gain.setValueAtTime(0.0001, t0); g.gain.linearRampToValueAtTime(0.09, t0 + 0.01); g.gain.exponentialRampToValueAtTime(0.0001, t0 + 0.18);
+      os.connect(g).connect(ctx.destination); os.start(t0); os.stop(t0 + 0.2);
+    }
+    function flutter() {
+      const audio = o.getAudio && o.getAudio();
+      if (!audio || !o.soundOn()) return;
+      const { ctx, white } = audio;
+      for (let k = 0; k < 7; k++) {
+        const n = ctx.createBufferSource(); n.buffer = white;
+        const bp = ctx.createBiquadFilter(); bp.type = 'bandpass'; bp.frequency.value = 500 + rand() * 300; bp.Q.value = 0.9;
+        const g = ctx.createGain(); g.gain.value = 0.05;
+        n.connect(bp).connect(g).connect(ctx.destination); n.start(ctx.currentTime + k * 0.07 + rand() * 0.03);
+      }
+    }
+
+    let cur = null, near = false;
+    stations.forEach((info, i) => buildStation(info, i));
+
+    /* ---------- each frame ---------- */
+    let clockSec = -1;
+    const wp = new T.Vector3(), camV = new T.Vector3();
+    const wrap = (d, L) => { d = ((d % L) + L) % L; return d > L / 2 ? d - L : d; };
+    function setAspect(sg, on) {          // on: the indexes of the lamps that are lit
+      const key = on.join();
+      if (sg.aspect === key) return;
+      sg.aspect = key;
+      sg.lamps.forEach((m, k) => { const lit = on.includes(k); m.emissiveIntensity = lit ? 2.2 : 0; m.color.set(lit ? sg.col[k] : '#222'); });
+    }
+    function stepPerson(man, dt, t, st, s) {
+      const P = man.P;
+      man.t -= dt;
+      if (man.appear < 1) man.appear = Math.min(1, man.appear + dt * 3);
+      let walkAmt = 0;
+      if (man.state === 'walk' || man.state === 'board' || man.state === 'alight' || man.state === 'toDoor') {
+        const tg = man.target;
+        if (tg) {
+          const dx = tg.x - man.x, dz = tg.z - man.z, dd = Math.hypot(dx, dz);
+          man.walkT = (man.walkT || 0) + dt;
+          if (dd < 0.06 || (man.walkT > 25 && dd < 0.6)) {
+            man.x = tg.x; man.z = tg.z; man.target = null;
+            const f = man.then; man.then = null;
+            if (man.state === 'walk') man.state = 'idle';
+            if (f) f(); else if (man.state === 'idle') man.t = 2 + rand() * 3;
+          } else {
+            const v = Math.min(dd, man.walkSpd * dt);
+            man.x += dx / dd * v; man.z += dz / dd * v; man.faceT = Math.atan2(dx, dz); walkAmt = 1;
+          }
+        }
+      }
+      // gentle separation, so people don't stand inside each other
+      if (man.state !== 'sit' && man.state !== 'gone') for (const o2 of st.people) {
+        if (o2 === man || o2.state === 'sit') continue;
+        const dx = man.x - o2.x, dz = man.z - o2.z, d2 = dx * dx + dz * dz;
+        if (d2 < 0.13 && d2 > 1e-6) { const d = Math.sqrt(d2), push = (0.36 - d) * 0.5 * Math.min(1, dt * 6); man.x += dx / d * push; man.z += dz / d * push; }
+      }
+      const atGate = Math.abs(man.x - st.gateX) < 0.7 && (man.z < ZB + 0.6);
+      man.z = Math.min(-1.25, Math.max(atGate ? ZB - 1.6 : ZB + 0.25, man.z)); man.x = Math.max(-st.len / 2 + 0.25, Math.min(st.len / 2 - 0.25, man.x));
+      if (man.state === 'leave') { man.z -= dt * man.walkSpd; man.faceT = Math.PI; walkAmt = 1; if (man.z < ZB - 1.3) { man.state = 'gone'; } }
+      // what they're doing
+      if (man.state === 'idle' && man.t < 0 && !man.partner) decide(man);
+      if (man.state === 'sit' && man.t < 0 && !man.partner) { if (man.seat) { man.seat.taken = null; man.seat = null; } man.z += 0.4; man.P.hold(null); decide(man); }
+      if (man.state === 'use' && man.t < 0) {
+        const u = man.use; man.use = null;
+        if (u.item) { P.hold(u.item); man.arm = u.item === 'book' ? 'hold' : 'drink'; } else man.arm = 'none';
+        if (u.sound === 'clunk' && st === cur) clunk();
+        man.state = 'idle'; man.t = 5 + rand() * 6; man.faceT += Math.PI * (0.6 + rand() * 0.8);
+        if (u.item === 'can' || u.item === 'cup') { if (rand() < 0.4) setTimeout(() => { if (man.state !== 'gone') say(man, SOLO.drink[st.i === 1 || (u.item === 'cup' && rand() < 0.5) ? 2 : Math.floor(rand() * 2)]); }, 1500); }
+      }
+      if (man.state === 'cat' && man.t < 0) { man.state = 'idle'; man.t = 1; }
+      if (man.state === 'chat') { man.faceT = man.partner ? Math.atan2(man.partner.x - man.x, man.partner.z - man.z) : man.faceT; }
+      // turning
+      let df = man.faceT - man.face; df = Math.atan2(Math.sin(df), Math.cos(df));
+      man.face += df * Math.min(1, dt * 6);
+      man.phase += dt * (walkAmt ? 8.5 : 0);
+      // pose
+      if (man.state === 'sit' && man.seat) {
+        pose(P, { sit: true, seatY: (man.seat.y - H) / (SC * man.look.h), arm: man.arm, t, cross: man.id % 3 === 0 });
+      } else {
+        const talking = man.bubble && man.state === 'chat';
+        pose(P, { walk: walkAmt, phase: man.phase, arm: talking ? 'talk' : walkAmt && man.arm !== 'phone' ? (man.P.holding === 'can' || man.P.holding === 'cup' ? 'hold' : 'none') : man.arm, t, crouch: man.state === 'cat' ? 0.55 : 0 });
+        if (man.state === 'cat') P.arms[0].rotation.x = -0.9 + Math.sin(t * 3) * 0.12;
+      }
+      P.root.position.set(man.x, H + Math.min(0, man.z - ZB) * 0.63, man.z);
+      P.root.rotation.y = man.face;
+      const sc = SC * (man.appear < 1 ? 0.2 + 0.8 * man.appear : 1);
+      P.root.scale.set(man.look.w * sc, man.look.h * sc, man.look.w * sc);
+    }
+
+    function stepStation(st, dt, t, s) {
+      const d = st.d, vel = s.vel, len = st.len;
+      const stopped = Math.abs(d) < 2.5 && Math.abs(vel) < 0.35;
+      const nose = d + 4.1, tail = d - 13.8;
+      const passing = s.walking && !(s.stopTarget !== null && s.stopAt === st.i);
+      /* signals */
+      const homeX = -26, startX = len / 2 + 1.8;
+      // home: caution (yellow) as a train comes in to stop; clear if it runs through; red once the train is past it, and when no train is near
+      if (vel > 0.5 && nose < homeX && nose > homeX - 80) setAspect(st.home, passing ? [1] : [2]);
+      else if (nose >= homeX && tail < homeX + 2) setAspect(st.home, [3]);
+      else setAspect(st.home, [3]);
+      // starter: red while the train comes in and waits; green a few seconds into the stop (with the melody), or as it pulls away
+      if (stopped) st.dwell += dt; else if (Math.abs(d) > 2.5) st.dwell = 0;
+      let startOn = false;
+      if (passing && nose > startX - 90 && tail < startX) startOn = true;
+      else if (stopped && st.dwell > 5.5) startOn = true;
+      else if (vel > 0.5 && d > -0.5 && tail < startX) startOn = st.startGreen > 0 || d > 0.2;
+      else if (st.startGreen > 0 && tail < startX && d > -0.5 && d < 30) startOn = true;
+      if (startOn && !st.startGreen) {
+        st.startGreen = 1;
+        if (stopped && st === cur && near) {
+          melody();
+          const waiting = st.people.find(m => m.state === 'idle' && !m.bubble);
+          if (waiting && rand() < 0.6) setTimeout(() => say(waiting, pickSolo('bell')), 2900);
+        }
+      }
+      if (!startOn) st.startGreen = 0;
+      if (tail >= startX || d < -1 || d > 30) st.startGreen = 0;
+      setAspect(st.start, st.startGreen ? [0] : [2]);
+      st.indM.emissiveIntensity = st.startGreen ? 2 : 0;
+
+      /* arrivals: pigeons fly off, someone calls out, riders get off and on */
+      const arriving = vel > 1 && d < 0 && d > -45;
+      if (arriving && st.pigeonAway === 0) { st.pigeonAway = 1; if (st === cur) flutter(); }
+      if (st.pigeonAway && (stopped || Math.abs(d) > 60)) { st.pigeonAway += dt; if (st.pigeonAway > 7) st.pigeonAway = 0; }
+      if (arriving && t - st.lastArrive > 20 && st === cur) {
+        st.lastArrive = t;
+        const w = st.people.find(m => (m.state === 'idle' || m.state === 'sit') && !m.bubble && !m.partner);
+        if (w && rand() < 0.7) say(w, pickSolo('train'));
+        // a few people head to the doors
+        const want = Math.min(st.doors.length * 2, 1 + Math.floor(rand() * 3));
+        let n = 0;
+        for (const m of st.people) {
+          if (n >= want) break;
+          if (m.partner || m.state === 'leave' || m.state === 'gone' || m.state === 'alight' || m.state === 'use') continue;
+          if (rand() < 0.55) {
+            const dx = st.doors[n % st.doors.length] + (n >= st.doors.length ? 0.35 : -0.35) * 0.6;
+            m.arm = 'none'; if (m.P.holding === 'phone') m.P.hold(null);
+            walkTo(m, dx, -2.3, () => { m.state = 'queue'; m.faceT = Math.PI; m.door = dx; });
+            m.boarding = true; n++;
+          }
+        }
+      }
+      if (stopped && st.dwell > 0.9 && !st.opened) {
+        st.opened = true;
+        // riders for here step off
+        const off = riders.filter(r => r.dest === st.i).concat(riders.length > 14 ? riders.slice(0, riders.length - 14) : []);
+        const offSet = new Set(off);
+        off.forEach((r, k) => setTimeout(() => {
+          if (!st.opened) return;
+          const m = spawn(st, false, st.doors[k % st.doors.length] + st.d + (rand() - 0.5) * 0.3);
+          m.P.root.visible = true;
+          walkTo(m, m.x + (rand() - 0.5) * 1.2, -5.6 - rand() * 1.5, () => { m.state = 'idle'; m.t = 0.5 + rand(); });
+          m.state = 'alight';
+        }, 400 + k * 550));
+        for (let k = riders.length - 1; k >= 0; k--) if (offSet.has(riders[k])) riders.splice(k, 1);
+        if (off.length) ridersChanged();
+        st.boardAt = t + 0.6 + off.length * 0.55;
+      }
+      if (st.opened && t > (st.boardAt || 0)) {
+        // those waiting step on, one at a time
+        const q = st.people.find(m => m.state === 'queue');
+        if (q && stopped) {
+          q.state = 'toDoor';
+          q.target = { x: q.door + st.d, z: -1.28 }; q.then = () => {
+            q.state = 'gone';
+            addRider(q.look, st.i); ridersChanged();
+          };
+          st.boardAt = t + 0.6;
+        }
+      }
+      if (!stopped && st.opened && Math.abs(d) > 2.5) {
+        st.opened = false;
+        // the train left: anyone still queuing missed it, and goes back to what they were doing
+        st.people.forEach(m => { if (m.state === 'queue' || m.state === 'toDoor' || m.boarding) { m.boarding = false; if (m.state !== 'gone') { m.state = 'idle'; m.t = 1 + rand() * 2; } } });
+      }
+      if (!arriving && !stopped && Math.abs(d) > 50) st.people.forEach(m => { if (m.state === 'queue') { m.state = 'idle'; m.t = rand() * 3; m.boarding = false; } });
+
+      /* people */
+      st.people.slice().forEach(m => { if (m.state === 'gone') despawn(m); });
+      // new people come in from the steps now and then
+      st.nextSpawn -= dt;
+      const cap = mobile ? 6 : 9;
+      if (st.nextSpawn < 0) { st.nextSpawn = 6 + rand() * 8; if (st.people.length < cap) spawn(st, false); }
+      st.people.forEach(m => stepPerson(m, dt, t, st, s));
+
+      /* conversations */
+      if (st.chat) {
+        const c = st.chat;
+        c.t -= dt; c.wait = (c.wait || 0) + dt;
+        if (c.t > 1e8 && c.wait > 18) c.t = 0, c.k = c.lines.length;     // they never met up: let it go
+        if (c.t <= 0) {
+          if (c.k >= c.lines.length || c.a.state === 'gone' || c.b.state === 'gone') {
+            [c.a, c.b].forEach(m => { m.partner = null; if (m.state === 'chat') { m.state = 'idle'; m.t = 1 + rand() * 2; } });
+            st.chat = null; st.chatCool = 4 + rand() * 6;
+          } else {
+            const [who, lang, text, en] = c.lines[c.k++];
+            const m = who ? c.b : c.a;
+            bubble(m, lang, text, en);
+            if (st === cur && near) voice(m, lang, text);
+            c.t = Math.max(2.3, 1.1 + text.length * 0.075 + (en ? 0.5 : 0));
+          }
+        }
+      } else if ((st.chatCool -= dt) < 0) {
+        st.chatCool = 2;
+        const free = st.people.filter(m => (m.state === 'idle' || m.state === 'sit') && !m.partner && !m.boarding);
+        if (free.length >= 2) {
+          const a = free[Math.floor(rand() * free.length)];
+          let b = null, bd = 1e9;
+          free.forEach(m => { if (m === a) return; const dd = Math.hypot(m.x - a.x, m.z - a.z) + (m.seat && a.seat ? -1 : 0); if (dd < bd) { bd = dd; b = m; } });
+          if (b) {
+            const pool = CHATS[st.i], lines = pool[Math.floor(rand() * pool.length)];
+            a.partner = b; b.partner = a;
+            const sideBySide = a.seat && b.seat && Math.abs(a.seat.z - b.seat.z) < 0.3 && Math.hypot(a.x - b.x, a.z - b.z) < 1.2;
+            const startTalk = () => { if (!st.chat) return; };
+            if (sideBySide) { st.chat = { a, b, lines, k: 0, t: 0.6 }; }
+            else {
+              // they meet up somewhere between them and face each other
+              if (a.seat) { a.seat.taken = null; a.seat = null; a.z += 0.4; }
+              if (b.seat) { b.seat.taken = null; b.seat = null; b.z += 0.4; }
+              const mx = (a.x + b.x) / 2, mz = Math.min(-5.4, Math.max(-7.6, (a.z + b.z) / 2));
+              let ready = 0;
+              const ch = { a, b, lines, k: 0, t: 1e9 };
+              const meet = m => () => { if (st.chat !== ch) { m.state = 'idle'; m.t = 1; return; } m.state = 'chat'; if (++ready === 2) ch.t = 0.3; };
+              walkTo(a, mx - 0.32, mz, meet(a)); walkTo(b, mx + 0.32, mz, meet(b));
+              st.chat = ch;
+            }
+            startTalk();
+          }
+        }
+      }
+      st.people.forEach(m => { if (m.bubble) { m.bubbleT -= dt; if (m.bubbleT < 0) killBubble(m); } });
+
+      /* pigeons */
+      st.pigeons.forEach((p, k) => {
+        p.t -= dt;
+        if (st.pigeonAway) {
+          if (p.state !== 'fly') { p.state = 'fly'; p.fly = 0; p.dir = -Math.PI / 2 + (rand() - 0.5) * 1.6; }
+          p.fly += dt;
+          const u = p.fly;
+          p.g.position.set(p.home.x + Math.sin(p.dir) * u * 3.2, H + Math.min(9, u * u * 1.4 + u * 1.2), p.home.z + Math.cos(p.dir) * u * 3.2 - u * 1.4);
+          p.g.rotation.set(-0.3, p.dir, 0);
+          const fl = Math.sin(t * 40 + k) * 0.9; p.wings[0].rotation.z = fl; p.wings[1].rotation.z = -fl;
+          p.g.visible = u < 4;
+        } else {
+          if (p.state === 'fly') { p.state = 'land'; p.fly = 1.4; p.g.visible = true; }
+          if (p.state === 'land') {
+            p.fly = Math.max(0, p.fly - dt); const u = p.fly;
+            p.g.position.set(p.home.x - u * 2, H + u * u * 2.2, p.home.z - u * 1.5);
+            const fl = Math.sin(t * 34 + k) * 0.8 * Math.min(1, u * 2); p.wings[0].rotation.z = fl; p.wings[1].rotation.z = -fl;
+            if (u <= 0) { p.state = 'peck'; p.t = 1; p.g.rotation.x = 0; }
+          } else {
+            // peck, look around, hop
+            const pk = Math.max(0, Math.sin(t * 6 + k * 2)) ;
+            p.hd.position.set(0, 0.08 - pk * 0.07, 0.11 + pk * 0.04);
+            p.wings[0].rotation.z = p.wings[1].rotation.z = 0;
+            if (p.t < 0) {
+              p.t = 1 + rand() * 3; p.g.rotation.y += (rand() - 0.5) * 2.4;
+              const step = 0.25 * rand();
+              p.home.x = Math.max(-len / 2 + 0.4, Math.min(len / 2 - 0.4, p.home.x + Math.sin(p.g.rotation.y) * step));
+              p.home.z = Math.max(-8.2, Math.min(-2.2, p.home.z + Math.cos(p.g.rotation.y) * step));
+            }
+            p.g.position.x += (p.home.x - p.g.position.x) * Math.min(1, dt * 8);
+            p.g.position.z += (p.home.z - p.g.position.z) * Math.min(1, dt * 8);
+            p.g.position.y = H + Math.max(0, Math.sin((p.t % 1) * Math.PI)) * 0.0;
+          }
+        }
+      });
+
+      /* the cat: sits, washes, curls up, strolls */
+      const c = st.cat;
+      c.t -= dt;
+      c.tail.rotation.z = Math.sin(t * 1.6) * 0.5; c.tail.rotation.x = -0.6 + Math.sin(t * 0.9) * 0.2;
+      if (c.state === 'walk') {
+        const dx = c.target.x - c.g.position.x, dz = c.target.z - c.g.position.z, dd = Math.hypot(dx, dz);
+        if (dd < 0.05) { c.state = rand() < 0.5 ? 'lie' : 'sit'; c.t = 6 + rand() * 10; }
+        else { const v = Math.min(dd, 0.35 * dt); c.g.position.x += dx / dd * v; c.g.position.z += dz / dd * v; c.g.rotation.y = Math.atan2(dx, dz); c.legs.forEach((l, k) => { l.rotation.x = Math.sin(t * 10 + (k % 2 ? 0 : Math.PI) + (k > 1 ? Math.PI : 0)) * 0.6; }); }
+        c.lie += (0 - c.lie) * Math.min(1, dt * 4);
+      } else {
+        c.legs.forEach(l => { l.rotation.x = 0; });
+        const want = c.state === 'lie' ? 1 : 0;
+        c.lie += (want - c.lie) * Math.min(1, dt * 2);
+        c.head.rotation.x = c.state === 'sit' ? Math.sin(t * 0.5) * 0.15 : 0.2;
+        c.head.rotation.y = Math.sin(t * 0.37) * 0.5;
+        if (c.t < 0) {
+          if (st.pigeonAway || rand() < 0.5) { c.state = 'walk'; c.target.set(Math.max(-len / 2 + 0.6, Math.min(len / 2 - 0.6, c.g.position.x + (rand() - 0.5) * 3)), H, -5.4 - rand() * 2.4); }
+          else { c.state = c.state === 'sit' ? 'lie' : 'sit'; c.t = 5 + rand() * 8; }
+        }
+      }
+      c.body.rotation.x = c.state === 'sit' ? -0.35 * (1 - c.lie) : 0;
+      c.body.position.y = 0.15 - c.lie * 0.06;
+      c.head.position.y = 0.26 - c.lie * 0.12;
+    }
+
+    function update(dt, t, s) {
+      if (reduce) dt = Math.min(dt, 0.05);
+      // which station is near, and is it near enough to be seen
+      let best = null, bd = 1e9;
+      camV.copy(s.camera.position);
+      ST.forEach(st => {
+        st.d = wrap(s.trainS - s.S[st.i], s.L);
+        wp.set(st.info.x, 0, st.info.z);
+        const cd = wp.distanceTo(camV);
+        st.camD = cd;
+        st.g.visible = cd < 150;
+        if (cd < bd) { bd = cd; best = st; }
+      });
+      // the station the train is at or coming into is the one that talks and plays its sounds
+      let bt = null, bdd = 1e9;
+      ST.forEach(st => { const ad = Math.abs(st.d + (s.vel > 0.5 ? 8 : s.vel < -0.5 ? -8 : 0)); if (ad < bdd) { bdd = ad; bt = st; } });
+      cur = bdd < 70 ? bt : best; near = !!cur && cur.camD < 80 && !s.walking;
+      // signals run near the train; people and animals only where someone can see them
+      ST.forEach(st => {
+        if (st === cur || st.camD < 75) stepStation(st, dt, t, s);
+        else if (Math.abs(st.d) < 110) lightOnly(st, s);
+      });
+      // clocks: Indian time, once a second
+      const now = new Date(), sec = now.getUTCSeconds();
+      if (sec !== clockSec) {
+        clockSec = sec;
+        const mins = (now.getUTCHours() * 60 + now.getUTCMinutes() + 330) % 1440, hr = (mins / 60) % 12, mi = mins % 60;
+        clocks.forEach(hs => hs.forEach(h => {
+          // each face's hands sit in a frame turned to face its own side, so clockwise is the same sign on both
+          h.h.rotation.z = -(hr / 12) * TAU; h.m.rotation.z = -(mi / 60) * TAU; h.s.rotation.z = -(sec / 60) * TAU;
+        }));
+      }
+      glowMats.forEach(([m, a, b]) => { m.emissiveIntensity = a + s.lights * b; });
+      // bubbles follow the people's heads
+      positionBubbles(s);
+      if (!o.soundOn() && synth && speaking) { try { synth.cancel(); } catch (e) {} speaking = null; }
+    }
+    function lightOnly(st, s) {
+      // a station the train is approaching but which isn't the nearest: keep the signals right
+      const d = st.d, nose = d + 4.1;
+      setAspect(st.home, s.vel > 0.5 && nose < -26 && nose > -106 ? (s.walking ? [1] : [2]) : [3]);
+      if (st.startGreen && (d - 13.8 >= st.len / 2 + 1.8 || d < -1 || d > 30)) st.startGreen = 0;
+      if (!st.startGreen) { setAspect(st.start, [2]); st.indM.emissiveIntensity = 0; }
+    }
+    const hp = new T.Vector3();
+    function positionBubbles(s) {
+      const W = innerWidth, Hh = innerHeight, show = !s.walking;
+      layer.classList.toggle('off', !show);
+      if (!show) return;
+      s.camera.updateMatrixWorld();
+      ST.forEach(st => st.people.forEach(m => {
+        if (!m.bubble) return;
+        hp.set(0, (m.state === 'sit' ? 1.35 : 1.95), 0);
+        m.P.root.localToWorld(hp);
+        hp.project(s.camera);
+        const vis = hp.z < 1 && Math.abs(hp.x) < 1.1 && Math.abs(hp.y) < 1.1 && st.g.visible && st.camD < 110;
+        m.bubble.style.visibility = vis ? '' : 'hidden';
+        if (vis) { const b = m.bubble; b._x = (hp.x + 1) / 2 * W; b._y = (1 - hp.y) / 2 * Hh; b._w = b.offsetWidth || 120; b._h = b.offsetHeight || 40; shown.push(b); }
+      }));
+      // bubbles that would overlap are stacked, the lower one first
+      shown.sort((a, b) => b._y - a._y);
+      for (let k = 0; k < shown.length; k++) for (let j = 0; j < k; j++) {
+        const a = shown[k], o2 = shown[j];
+        if (Math.abs(a._x - o2._x) < (a._w + o2._w) / 2 + 4 && a._y > o2._y - o2._h - 6 && a._y - a._h < o2._y) a._y = o2._y - o2._h - 8;
+      }
+      shown.forEach(b => { const x = Math.max(b._w / 2 + 6, Math.min(W - b._w / 2 - 6, b._x)); b.style.transform = `translate(${x.toFixed(1)}px, ${b._y.toFixed(1)}px) translate(-50%, -100%)`; });
+      shown.length = 0;
+    }
+    const shown = [];
+    document.addEventListener('visibilitychange', () => { if (document.hidden && synth) try { synth.cancel(); } catch (e) {} });
+
+    return {
+      update,
+      riders: () => riders.slice(),
+      debug: () => ({ riders: riders.length, stations: ST.map(st => ({ i: st.i, people: st.people.length, d: +st.d.toFixed(1), home: st.home.aspect, start: st.start.aspect, dwell: +st.dwell.toFixed(1), chat: !!st.chat })), cur: cur && cur.i, near, voices: voices.length })
+    };
+  };
+})();
