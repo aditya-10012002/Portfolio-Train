@@ -297,7 +297,7 @@ if (!renderer) {
     else hgt = hgt * 0.6 + (z - RZ - 50) * 0.3;
     hgt *= 1 - 0.85 * smooth(45, 20, Math.abs(x - cityX)) * smooth(3, 8, Math.abs(z - zf(x))) * (z < zf(x) ? 1 : 0);
     // flat ground under each station's platform, which runs back about ten units from the line
-    { const si = Math.round(x / SP), lz = z - zf(x); if (si >= 0 && si < N) hgt *= 1 - smooth(si === N - 1 ? 14 : 10.5, si === N - 1 ? 12 : 8.5, Math.abs(x - si * SP)) * smooth(-13, -10.5, lz) * smooth(1, -1, lz); }
+    { const si = Math.round(x / SP), lz = z - zf(x); if (si >= 0 && si < N) hgt *= 1 - smooth(si === N - 1 ? 14 : 12, si === N - 1 ? 12 : 10, Math.abs(x - si * SP)) * smooth(-13, -10.5, lz) * smooth(1, -1, lz); }
     return hgt * (1 - seaW(x, z)) - 3.2 * seaW(x, z);
   }
   {
@@ -420,7 +420,7 @@ if (!renderer) {
   function station(i) {
     const x = i * SP, z = zf(x), a = -Math.atan(dzf(x));
     const g = new T.Group(); g.position.set(x, 0, z); g.rotation.y = a;
-    const len = i === N - 1 ? 22 : 15;
+    const len = i === N - 1 ? 22 : 18;
     const SB = Batch();
     SB.add(new T.BoxGeometry(len, 0.9, 3), '#d8cfbd', 0, 0.45, -3.1);
     SB.add(new T.BoxGeometry(len, 0.04, 0.35), '#e9c43a', 0, 0.92, -1.85);
@@ -944,9 +944,33 @@ if (!renderer) {
   const DWELL = 12;
   let svcTarget = null, svcK = -1, dwellT = -1;      // dwellT < 0: running; >= 0: seconds stood at svcK
   let chimeT = -1, doorsClosing = false;             // when the departure chime rang; the doors shut from then
+  // where a point in the coaches is in the world (and at station k), from where the walker stands and the world eye this frame
+  const wEye = new T.Vector3(), wTg = new T.Vector3(1, 0, 0), _cw = { x: 0, z: 0 };
+  function coachToLocal(k, px, pz) {
+    const p = walk.pos(), along = p.z - pz, side = px - p.x;
+    const wx = wEye.x + wTg.x * along - wTg.z * side, wz = wEye.z + wTg.z * along + wTg.x * side;
+    const inf = stInfo[k], dx = wx - inf.x, dz = wz - inf.z, c = Math.cos(inf.a), sn = Math.sin(inf.a);
+    _cw.x = dx * c - dz * sn; _cw.z = dx * sn + dz * c; return { x: _cw.x, z: _cw.z };
+  }
+  // the coach doors that open onto the platform at station k (while the train stands there, or as it comes in)
+  function coachDoorsAt(k) {
+    const out = [], ids = new Set();
+    if (!walk || !walk.doorPoints || k < 0) { if (walk && walk.setUsable) walk.setUsable(ids); return out; }
+    const inf = stInfo[k], p = walk.pos();
+    let ds = ((trainS - S[k]) % L + L) % L; if (ds > L / 2) ds -= L;
+    walk.doorPoints().forEach(d => {
+      // stood at the platform: exactly where the world shows it; coming in: where it will be when the train stops
+      const q = dwellT >= 0 ? coachToLocal(k, d.x, d.z) : { x: walk.offset() + (p.z - d.z), z: d.x - p.x };
+      if (Math.abs(q.x) <= inf.len / 2 - 0.7) { out.push({ id: d.id, x: q.x, z: q.z }); ids.add(d.id); }
+    });
+    walk.setUsable(ids);
+    return out;
+  }
   const walkEnv = { hor: new T.Color('#ffe4bf'), sunC: new T.Color('#ffffff'), sunI: 1, sunDir: new T.Vector3(0, 1, 0), lights: 0, lat: 0, jolt: 0, joltV: 0, acc: 0, heading: 0 };
   if (window.AdityaWalk && walkBtn) {
-    try { walk = window.AdityaWalk(T, { reduce, mobile, canvas, onDoor: () => { if (soundOn()) hiss(0.6); }, onCab: walkToCab }); }
+    try { walk = window.AdityaWalk(T, { reduce, mobile, canvas, onDoor: () => { if (soundOn()) hiss(0.6); }, onCab: walkToCab,
+      // a rider stepped out of a coach door onto the platform: the station's people carry them on from the same spot
+      onAlight: (look, px, pz) => { if (life && svcK >= 0) { const q = coachToLocal(svcK, px, pz); life.alightAt(svcK, look, q.x, q.z); } } }); }
     catch (e) { walk = null; console.warn('coach walk unavailable', e); }
     if (dbg && walk) window.__walk = walk;
   }
@@ -957,9 +981,11 @@ if (!renderer) {
       life = window.AdityaLife(T, {
         scene, stations: stInfo, N, reduce, mobile, getAudio: () => audio, soundOn,
         seatCount: () => (walk && walk.seatCount ? walk.seatCount() : 0),
+        seatsFor: id => (walk && walk.seatsFor ? walk.seatsFor(id) : []),
         onRiders: list => { if (walk && walk.setRiders) walk.setRiders(list); }
       });
       stInfo.forEach(s => s.extras.forEach(m => { m.visible = false; }));
+      if (dbg) window.__life = life;
     } catch (e) { life = null; console.warn('station life unavailable', e); }
   }
   function setWalkBtn(on, label) {
@@ -1056,7 +1082,8 @@ if (!renderer) {
     let k, t;
     const ci = Math.round(cp), near = Math.abs(cp - ci) < 0.1;
     if (stopTarget !== null) { k = trainS >= stopTarget - 0.05 ? 'ただいま' : '次は'; t = names[stopAt]; }
-    else if (near) { k = runV > 3 ? '通過' : 'ただいま'; t = names[((ci % N) + N) % N]; }
+    else if (near && runV <= 3) { k = 'ただいま'; t = names[((ci % N) + N) % N]; }
+    else if (svcK >= 0) { k = '次は'; t = names[svcK]; }                 // the train stops everywhere now: the board names the next stop
     else { k = '次は'; t = names[Math.ceil(cp) % N]; }
     if (k + t !== lastWalkLed) { ledK.textContent = k; led.textContent = t; lastWalkLed = k + t; walk.setLed(k, t.split(' · ')[0]); }
     routeLinks.forEach(a => a.classList.remove('on'));
@@ -1135,6 +1162,7 @@ if (!renderer) {
       Object.assign(walkEnv, { lat: dh / 12 * vel * Math.abs(vel), jolt, joltV, acc: accS, heading: Math.atan2(tg.z, tg.x) });
       const w = walk.update(dt, walkEnv);
       curve.getPointAt(uAt(trainS + w.s), eye); curve.getTangentAt(uAt(trainS + w.s), tg);
+      wEye.copy(eye); wTg.copy(tg).setY(0).normalize();
       eye.y = 2.45 + w.bob;                          // the coach floor stands level with the platforms
       fA.set(eye.x + tg.x, eye.y, eye.z + tg.z);
       camera.position.copy(eye); camera.lookAt(fA);
@@ -1266,12 +1294,14 @@ if (!renderer) {
 
     if (dbg && window.__cam) { const c = window.__cam; camera.position.set(c[0], c[1], c[2]); camera.lookAt(c[3], c[4], c[5]); }
     if (life) {
-      try { life.update(dt, t, { trainS, vel, S, L, walking, stopTarget, stopAt, lights, camera, shut: doorsClosing }); }
+      try { life.update(dt, t, { trainS, vel, S, L, walking, stopTarget, stopAt, lights, camera, shut: doorsClosing, walkDoors: walking ? coachDoorsAt(svcK) : null }); }
       catch (e) { console.warn('station life stopped', e); life = null; }
     }
+    if (!(dbg && window.__noRender)) {                // (tests only: run the logic without drawing)
     renderer.render(scene, camera);
     if (cab) { renderer.autoClear = false; renderer.clearDepth(); renderer.render(cabScene, cabCam); renderer.autoClear = true; }
     else if (walking) { renderer.autoClear = false; renderer.clearDepth(); renderer.render(walk.scene, walk.cam); renderer.autoClear = true; }
+    }
 
     // rail clacks, arrival chime (by scrolling or by the station buttons), LED board
     const j = Math.floor(trainS / 12);
@@ -1285,6 +1315,7 @@ if (!renderer) {
       if (stopTarget !== null && trainS === stopTarget) { arrivedT += dt; if (arrivedT > 1.2 && !switching) { switching = true; const k = stopAt; if (soundOn()) hiss(); shut(() => finishWalk(k, false), 520); } }
       else arrivedT = 0;
     } else updateBoard(cp, moving, vel);
+    if (dbg) { window.__c2l = (px, pz) => coachToLocal(svcK, px, pz); if (window.__each) try { window.__each(); } catch (e) { (window.__errs = window.__errs || []).push(String(e)); } }
     if (dbg) window.__line = { calls: renderer.info.render.calls, tris: renderer.info.render.triangles, geos: renderer.info.memory.geometries, s: trainS, L, cp, loopMode, cab, walking, stopAt, walk: walk && walking ? walk.debug() : null, life: life ? life.debug() : null, lean2: +lean2.toFixed(2), vel: +vel.toFixed(2), svcK, dwellT: +dwellT.toFixed(1), x: train[0].position.x, z: train[0].position.z, cam: camera.position.toArray().map(v => +v.toFixed(1)), scr: train[0].position.clone().project(camera).toArray().map(v => +v.toFixed(2)) };
     requestAnimationFrame(frame);
   }

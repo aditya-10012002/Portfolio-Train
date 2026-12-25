@@ -176,7 +176,31 @@
     // the first arm is the right one (at -x): a positive z turns it in; the left one turns in with a negative z
     aR.rotation.set(rx, 0, rz); aL.rotation.set(lx, 0, -lz);
   }
-  window.AdityaPeople = { make: makePerson, pose, randomLook, Batch };
+  // halfway between two poses: for sitting down and getting up smoothly
+  function snapPose(P) {
+    const [L, R] = P.legs, [aR, aL] = P.arms, b = P.body;
+    return [b.position.x, b.position.y, b.position.z, b.rotation.x, b.rotation.z, L.hip.rotation.x, L.hip.rotation.z, L.knee.rotation.x, R.hip.rotation.x, R.hip.rotation.z, R.knee.rotation.x, aR.rotation.x, aR.rotation.z, aL.rotation.x, aL.rotation.z];
+  }
+  function blendPose(P, oA, oB, k) {
+    k = k * k * (3 - 2 * k);
+    pose(P, oA); const a = snapPose(P); pose(P, oB); const b = snapPose(P);
+    const v = a.map((x, i) => x + (b[i] - x) * k), [L, R] = P.legs, [aR, aL] = P.arms;
+    P.body.position.set(v[0], v[1], v[2]); P.body.rotation.x = v[3]; P.body.rotation.z = v[4];
+    L.hip.rotation.x = v[5]; L.hip.rotation.z = v[6]; L.knee.rotation.x = v[7]; R.hip.rotation.x = v[8]; R.hip.rotation.z = v[9]; R.knee.rotation.x = v[10];
+    aR.rotation.x = v[11]; aR.rotation.z = v[12]; aL.rotation.x = v[13]; aL.rotation.z = v[14];
+  }
+  // fading in or out (coming up the steps, going down them): a see-through copy of the shared material while it lasts
+  function setOpacity(P, a) {
+    const m = P.mesh;
+    if (a >= 0.999) {
+      if (m.material.userData.fadeCopy) { m.material.dispose(); m.material = P.baseMat; }
+      if (P.item) P.item.visible = true; m.castShadow = true; return;
+    }
+    if (!m.material.userData.fadeCopy) { P.baseMat = m.material; m.material = m.material.clone(); m.material.transparent = true; m.material.userData.fadeCopy = true; }
+    m.material.opacity = Math.max(0, a); m.castShadow = a > 0.5;
+    if (P.item) P.item.visible = a > 0.6;
+  }
+  window.AdityaPeople = { make: makePerson, pose, blendPose, setOpacity, randomLook, Batch };
 
   /* ---------- the lines people say: per station, in English, Japanese and Hindi ---------- */
   // each chat is a list of [speaker 0|1, language, words, English if the words aren't English]
@@ -272,7 +296,7 @@
     const glowMats = [];                    // vending machines, lamps: brighter as the light goes
     const lanternMat = new T.MeshStandardMaterial({ color: '#fbe9c4', emissive: '#ffb45a', emissiveIntensity: 0.6, roughness: 0.85 }); glowMats.push([lanternMat, 0.4, 1.6]);
     const H = 0.9;                          // the platform's top
-    const SC = 0.78;                        // people and furniture are built in metres; the world is a little smaller
+    const SC = 0.78, TRAINZ = -0.55;        // TRAINZ: just inside a stopped car, hidden by its body. People and furniture are built in metres; the world is a little smaller
     const ZB = -8.7, EDGE = -1.95;          // the back fence and the yellow line (station-local z); the platform's edge is at -1.6
 
     function canvasTex(w, h, draw) {
@@ -598,14 +622,23 @@
 
     /* ---------- people at a station ---------- */
     let pid = 0;
-    function spawn(st, already, fromDoor) {
-      const look = randomLook(rand, STYLE[st.i].people);
+    function spawn(st, already, fromDoor, lookIn) {
+      const look = lookIn || randomLook(rand, STYLE[st.i].people);
       const P = makePerson(T, look);
       P.root.scale.multiplyScalar(SC);
-      const man = { P, id: ++pid, st, state: 'idle', t: 1 + rand() * 3, x: 0, z: -3.5, face: Math.PI, faceT: Math.PI, phase: rand() * 6, walkSpd: (0.9 + rand() * 0.35) * SC * 1.25, target: null, then: null, arm: 'none', seat: null, partner: null, talkT: 0, bubble: null, appear: 1, look };
-      if (fromDoor !== undefined) { man.x = fromDoor; man.z = EDGE; man.appear = 0; man.state = 'alight'; man.face = man.faceT = Math.PI; }
+      const man = { P, id: ++pid, st, state: 'idle', t: 1 + rand() * 3, x: 0, z: -3.5, face: Math.PI, faceT: Math.PI, phase: rand() * 6, walkSpd: (0.9 + rand() * 0.35) * SC * 1.25, target: null, then: null, arm: 'none', seat: null, partner: null, talkT: 0, bubble: null, appear: 1, k: 1, kT: 1, look };
+      if (fromDoor !== undefined) {
+        // off the train: from inside the car (hidden by its body) through the open door, across the yellow line, onto the platform
+        man.x = fromDoor; man.z = TRAINZ; man.train = true; man.face = man.faceT = Math.PI;
+        walkTo(man, fromDoor + (rand() - 0.5) * 0.3, EDGE - 0.5, () => { man.train = false; walkTo(man, man.x + (rand() - 0.5) * 1.6, -5.6 - rand() * 1.5, () => { man.state = 'idle'; man.t = 0.5 + rand(); }); });
+        man.state = 'alight';
+      }
       else if (already) { man.x = (rand() - 0.5) * st.len * 0.7; man.z = -5.4 - rand() * 2.3; man.face = man.faceT = rand() * TAU; if (rand() < 0.5) pickSeat(man); }
-      else { man.x = st.gateX; man.z = ZB + 0.3; man.appear = 0; man.face = man.faceT = 0; walkTo(man, st.gateX + (rand() - 0.5) * 2, -7.2 - rand() * 0.6, () => decide(man)); }
+      else {
+        // up the steps from the street, through the gate
+        man.x = st.gateX + (rand() - 0.5) * 0.5; man.z = ZB - 2.6; man.offPlat = true; man.appear = 0; man.face = man.faceT = 0;
+        walkTo(man, st.gateX, ZB + 0.45, () => { man.offPlat = false; walkTo(man, st.gateX + (rand() - 0.5) * 2, -7.2 - rand() * 0.6, () => decide(man)); });
+      }
       P.root.position.set(man.x, H, man.z);
       st.g.add(P.root);
       st.people.push(man);
@@ -618,6 +651,17 @@
       st.g.remove(man.P.root);
       man.P.mesh.geometry.dispose();
       st.people.splice(st.people.indexOf(man), 1);
+    }
+    // off home: through the gate, down the steps, and away along the street, fading as they go
+    function leave(man) {
+      walkTo(man, man.st.gateX, ZB + 0.45, () => { man.offPlat = true; walkTo(man, man.st.gateX + (rand() - 0.5) * 0.4, ZB - 1.7, () => { man.fadeOut = true; walkTo(man, man.x + (rand() - 0.5) * 3, ZB - 3.6); }); });
+    }
+    // someone sitting gets up first (half a second), then goes
+    function standThen(man, fn) {
+      if (!man.seat) { fn(); return; }
+      const y = man.seat.y; man.seat.taken = null; man.seat = null;
+      man.state = 'rise'; man.P.hold(null); man.arm = 'none';
+      man.trans = { k: 0, sit: false, fx: man.x, fz: man.z, tx: man.x, tz: man.z + 0.4, seatY: y, then: fn };
     }
     function walkTo(man, x, z, then) {
       man.target = { x, z }; man.then = then || null; man.state = 'walk'; man.walkT = 0;
@@ -639,7 +683,8 @@
       const s = free[Math.floor(rand() * free.length)];
       s.taken = man;
       walkTo(man, s.x, s.z + 0.45, () => {
-        man.seat = s; man.x = s.x; man.z = s.z + 0.05; man.faceT = s.face; man.state = 'sit'; man.t = 7 + rand() * 14;
+        man.seat = s; man.faceT = s.face; man.state = 'sit'; man.t = 7 + rand() * 14;
+        man.trans = { k: 0, sit: true, fx: man.x, fz: man.z, tx: s.x, tz: s.z + 0.05 };
         man.arm = rand() < 0.35 ? 'phone' : 'lap'; man.P.hold(man.arm === 'phone' ? 'phone' : null);
       });
       man.target.seat = s; s.taken = man;
@@ -648,7 +693,7 @@
     function decide(man) {
       const st = man.st, r = rand();
       man.arm = 'none'; if (man.P.holding && man.P.holding !== 'can' && man.P.holding !== 'cup') man.P.hold(null);
-      if (st.people.length > (mobile ? 3 : 5) && r < 0.4) { walkTo(man, st.gateX, ZB + 0.3, () => { man.state = 'fade'; }); return; }
+      if (st.people.length > (mobile ? 3 : 5) && r < 0.4) { leave(man); return; }
       if (r < 0.28 && goSit(man)) return;
       if (r < 0.48 && st.uses.length) {
         const u = st.uses[Math.floor(rand() * st.uses.length)];
@@ -674,9 +719,12 @@
       for (let k = 0; k < 40; k++) { const s = Math.floor(rand() * SEATS); if (!used.has(s)) return s; }
       return -1;
     }
-    function addRider(look, from) {
+    function addRider(look, from, door) {
       let dest = from; while (dest === from) dest = Math.floor(rand() * N);
-      const r = { id: ++pid, look, dest, seat: freeSeat() };
+      let seat = -1;
+      if (door !== undefined && o.seatsFor) { const used = new Set(riders.map(r => r.seat)); seat = o.seatsFor(door).find(k => !used.has(k)); if (seat === undefined) seat = -1; }
+      if (seat < 0) seat = freeSeat();
+      const r = { id: ++pid, look, dest, seat, door };
       riders.push(r);
       return r;
     }
@@ -760,8 +808,22 @@
     function stepPerson(man, dt, t, st, s) {
       const P = man.P;
       man.t -= dt;
-      if (man.appear < 1 && man.state !== 'fade') man.appear = Math.min(1, man.appear + dt * 3);
       let walkAmt = 0;
+      if (!s.walking && man.kT !== 1 && !man.train) man.kT = 1;
+      if (man.state === 'toDoor' && man.target && man.target.wd) {
+        // to the coach door you can see; when they reach it, they carry on inside the coach
+        const wd = s.walking ? s.walkDoors || [] : [];
+        let w = wd.find(o2 => o2.id === man.wdoor);
+        if (!w && wd.length) { w = wd.reduce((a, b) => Math.abs(b.x - man.x) < Math.abs(a.x - man.x) ? b : a); man.wdoor = w.id; }
+        if (!w) { man.boarding = false; man.target = null; man.train = false; man.kT = 1; man.state = 'idle'; man.t = 1; }
+        else {
+          man.target.x = w.x; man.target.z = w.z;
+          if (Math.hypot(w.x - man.x, w.z - man.z) < 0.08) {
+            addRider(man.look, st.i, w.id); ridersChanged();
+            man.state = 'gone'; man.P.root.visible = false; man.target = null;
+          }
+        }
+      }
       if (man.state === 'walk' || man.state === 'board' || man.state === 'alight' || man.state === 'toDoor') {
         const tg = man.target;
         if (tg) {
@@ -779,17 +841,25 @@
         }
       }
       // gentle separation, so people don't stand inside each other
-      if (man.state !== 'sit' && man.state !== 'gone' && man.state !== 'fade') for (const o2 of st.people) {
-        if (o2 === man || o2.state === 'sit') continue;
+      if (man.state !== 'sit' && man.state !== 'rise' && man.state !== 'gone' && !man.train && !man.offPlat) for (const o2 of st.people) {
+        if (o2 === man || o2.state === 'sit' || o2.state === 'rise' || o2.train) continue;
         const dx = man.x - o2.x, dz = man.z - o2.z, d2 = dx * dx + dz * dz;
         if (d2 < 0.13 && d2 > 1e-6) { const d = Math.sqrt(d2), push = (0.36 - d) * 0.5 * Math.min(1, dt * 6); man.x += dx / d * push; man.z += dz / d * push; }
       }
-      // nobody leaves the platform: they stay behind the yellow line and inside the fence
-      man.z = Math.min(EDGE, Math.max(ZB + 0.25, man.z)); man.x = Math.max(-st.len / 2 + 0.3, Math.min(st.len / 2 - 0.3, man.x));
-      if (man.state === 'fade') { man.appear -= dt * 2.5; if (man.appear <= 0) man.state = 'gone'; }
+      // nobody leaves the platform: they stay behind the yellow line and inside the fence,
+      // apart from stepping through an open train door, and the steps down from the gate
+      man.z = Math.min(man.train ? TRAINZ : EDGE, Math.max(man.offPlat ? ZB - 3.8 : ZB + 0.25, man.z));
+      man.x = Math.max(-st.len / 2 + 0.3, Math.min(st.len / 2 - 0.3, man.x));
+      if (man.fadeOut) { man.appear -= dt * 0.8; if (man.appear <= 0) man.state = 'gone'; }
+      else if (man.appear < 1) man.appear = Math.min(1, man.appear + dt * 1.1);
+      man.k += (man.kT - man.k) * Math.min(1, dt * (s.walking ? 0.9 : 0.25));
       // what they're doing
       if (man.state === 'idle' && man.t < 0 && !man.partner) decide(man);
-      if (man.state === 'sit' && man.t < 0 && !man.partner) { if (man.seat) { man.seat.taken = null; man.seat = null; } man.z += 0.4; man.P.hold(null); decide(man); }
+      if (man.state === 'sit' && man.t < 0 && !man.partner && !man.trans) {
+        man.P.hold(null); man.arm = 'none'; man.state = 'rise';
+        man.trans = { k: 0, sit: false, fx: man.x, fz: man.z, tx: man.x, tz: man.z + 0.4, seatY: man.seat ? man.seat.y : H + 0.45 };
+        if (man.seat) { man.seat.taken = null; man.seat = null; }
+      }
       if (man.state === 'use' && man.t < 0) {
         const u = man.use; man.use = null;
         if (u.item) { P.hold(u.item); man.arm = u.item === 'book' ? 'hold' : 'drink'; } else man.arm = 'none';
@@ -803,18 +873,27 @@
       let df = man.faceT - man.face; df = Math.atan2(Math.sin(df), Math.cos(df));
       man.face += df * Math.min(1, dt * 6);
       man.phase += dt * (walkAmt ? 8.5 : 0);
-      // pose
-      if (man.state === 'sit' && man.seat) {
+      // pose (sitting down and getting up blend over half a second)
+      if (man.trans) {
+        const tr = man.trans; tr.k = Math.min(1, tr.k + dt / 0.5);
+        const e = tr.k * tr.k * (3 - 2 * tr.k);
+        man.x = tr.fx + (tr.tx - tr.fx) * e; man.z = tr.fz + (tr.tz - tr.fz) * e;
+        const seatY = ((man.seat ? man.seat.y : tr.seatY) - H) / (SC * man.look.h);
+        const sitO = { sit: true, seatY, arm: man.arm, t, cross: man.id % 3 === 0 }, standO = { walk: 0, arm: 'none', t };
+        if (tr.sit) blendPose(P, standO, sitO, tr.k); else blendPose(P, sitO, standO, tr.k);
+        if (tr.k >= 1) { man.trans = null; if (tr.then) tr.then(); else if (man.state === 'rise') decide(man); }
+      } else if (man.state === 'sit' && man.seat) {
         pose(P, { sit: true, seatY: (man.seat.y - H) / (SC * man.look.h), arm: man.arm, t, cross: man.id % 3 === 0 });
       } else {
         const talking = man.bubble && man.state === 'chat';
         pose(P, { walk: walkAmt, phase: man.phase, arm: talking ? 'talk' : walkAmt && man.arm !== 'phone' ? (man.P.holding === 'can' || man.P.holding === 'cup' ? 'hold' : 'none') : man.arm, t, crouch: man.state === 'cat' ? 0.55 : 0 });
         if (man.state === 'cat') P.arms[0].rotation.x = -0.9 + Math.sin(t * 3) * 0.12;
       }
-      P.root.position.set(man.x, H + Math.min(0, man.z - ZB) * 0.63, man.z);
+      P.root.position.set(man.x, H + Math.max(-1.4, Math.min(0, man.z - ZB)) * 0.63, man.z);
       P.root.rotation.y = man.face;
-      const sc = SC * (man.appear < 1 ? Math.max(0.001, man.appear) : 1);
+      const sc = SC * man.k;
       P.root.scale.set(man.look.w * sc, man.look.h * sc, man.look.w * sc);
+      if (man.appear < 1 || man.shown < 1) { setOpacity(P, man.appear); man.shown = man.appear; }
     }
 
     function stepStation(st, dt, t, s) {
@@ -857,56 +936,75 @@
         st.lastArrive = t;
         const w = st.people.find(m => (m.state === 'idle' || m.state === 'sit') && !m.bubble && !m.partner);
         if (w && rand() < 0.7) say(w, pickSolo('train'));
-        // a few people head to the doors
-        const want = Math.min(st.doors.length * 2, 1 + Math.floor(rand() * 3));
+        // a few people head to the doors (while you walk the coaches: the coach doors you can see)
+        const wd = s.walking && s.walkDoors && s.walkDoors.length ? s.walkDoors : null;
+        const nd = wd ? wd.length : st.doors.length;
+        const want = Math.min(nd * 2, 1 + Math.floor(rand() * 3));
         let n = 0;
         for (const m of st.people) {
           if (n >= want) break;
-          if (m.partner || m.state === 'fade' || m.state === 'gone' || m.state === 'alight' || m.state === 'use' || m.state === 'walk' && !m.then) continue;
+          if (m.partner || m.state === 'gone' || m.state === 'alight' || m.state === 'use' || m.state === 'sit' || m.state === 'rise' || m.trans || m.fadeOut || m.offPlat || m.train || m.state === 'walk' && !m.then) continue;
           if (rand() < 0.55) {
-            const dx = st.doors[n % st.doors.length] + (n >= st.doors.length ? 0.35 : -0.35) * 0.6;
+            const side = (n >= nd ? 0.35 : -0.35) * 0.6;
+            let dx;
+            if (wd) { const w = wd[n % nd]; m.wdoor = w.id; dx = w.x + side; } else { m.wdoor = undefined; dx = st.doors[n % nd] + side; }
             m.arm = 'none'; if (m.P.holding === 'phone') m.P.hold(null);
-            walkTo(m, dx, -2.3, () => { m.state = 'queue'; m.faceT = Math.PI; m.door = dx; });
+            walkTo(m, dx, -2.35, () => { m.state = 'queue'; m.faceT = Math.PI; m.door = wd ? dx : dx; m.doorAbs = !!wd; });
             m.boarding = true; n++;
           }
         }
       }
       if (stopped && st.dwell > 0.9 && !st.opened) {
         st.opened = true;
-        // riders for here step off
+        // riders for here step off: through the car doors (or, while you walk the coaches, from the coach doors you watch them leave by)
         const off = riders.filter(r => r.dest === st.i).concat(riders.length > 14 ? riders.slice(0, riders.length - 14) : []);
         const offSet = new Set(off);
-        off.forEach((r, k) => setTimeout(() => {
-          if (!st.opened) return;
-          const m = spawn(st, false, st.doors[k % st.doors.length] + st.d + (rand() - 0.5) * 0.3);
-          m.P.root.visible = true;
-          walkTo(m, m.x + (rand() - 0.5) * 1.2, -5.6 - rand() * 1.5, () => { m.state = 'idle'; m.t = 0.5 + rand(); });
-          m.state = 'alight';
-        }, 400 + k * 550));
+        if (!s.walking) st.offQ = off.map((r, k) => ({ look: r.look, door: st.doors[k % st.doors.length], at: t + 0.4 + k * 0.65 }));
         for (let k = riders.length - 1; k >= 0; k--) if (offSet.has(riders[k])) riders.splice(k, 1);
         if (off.length) ridersChanged();
-        st.boardAt = t + 0.6 + off.length * 0.55;
+        st.boardAt = t + (s.walking ? 1.5 : 0.6 + off.length * 0.65);
       }
+      // riders stepping off, one after another, while the doors stand open
+      if (st.offQ && st.offQ.length) {
+        if (!st.opened || !stopped) st.offQ.length = 0;
+        else if (t >= st.offQ[0].at) { const q = st.offQ.shift(); spawn(st, false, q.door + st.d + (rand() - 0.5) * 0.2, q.look); }
+      }
+      const giveUp = m => { m.boarding = false; m.then = null; m.target = null; m.train = false; m.wdoor = undefined; m.kT = 1; if (m.state !== 'gone') { m.state = 'idle'; m.t = 1 + rand() * 2; } };
       if (st.opened && s.shut) {
         // the doors are closing: whoever hasn't got on waits for the next train
-        st.people.forEach(m => { if (m.state === 'queue' || m.state === 'toDoor' || (m.boarding && m.state !== 'fade' && m.state !== 'gone')) { m.boarding = false; m.then = null; m.target = null; m.state = 'idle'; m.t = 1 + rand() * 2; } });
+        st.people.forEach(m => { if (m.state === 'queue' || m.state === 'toDoor' || (m.boarding && m.state !== 'gone')) giveUp(m); });
       }
       if (st.opened && !s.shut && t > (st.boardAt || 0)) {
         // those waiting step on, one at a time
         const q = st.people.find(m => m.state === 'queue');
         if (q && stopped) {
-          q.state = 'toDoor';
-          q.target = { x: q.door + st.d, z: EDGE }; q.then = () => {
-            q.state = 'fade';
-            addRider(q.look, st.i); ridersChanged();
-          };
+          q.state = 'toDoor'; q.train = true; q.walkT = 0;
+          if (s.walking) {                                  // to the coach door you can see (the nearest, if theirs no longer faces the platform)
+            const wd = s.walkDoors || [];
+            if (!wd.some(w => w.id === q.wdoor)) q.wdoor = wd.length ? wd.reduce((a, b) => Math.abs(b.x - q.x) < Math.abs(a.x - q.x) ? b : a).id : undefined;
+          }
+          if (s.walking && q.wdoor === undefined) giveUp(q);
+          else if (s.walking) {
+            q.kT = 1 / SC;                               // seen from inside the coach, at the coach's own scale
+            q.target = { x: q.door, z: EDGE, wd: true }; q.then = null;
+          } else {
+            const x = q.door + st.d;
+            q.target = { x, z: EDGE }; q.then = () => {
+              q.state = 'toDoor'; q.target = { x, z: TRAINZ };
+              q.then = () => { addRider(q.look, st.i); ridersChanged(); q.state = 'gone'; q.P.root.visible = false; };
+            };
+          }
           st.boardAt = t + 0.6;
         }
       }
       if (!stopped && st.opened && Math.abs(d) > 2.5) {
         st.opened = false;
-        // the train left: anyone still queuing missed it, and goes back to what they were doing
-        st.people.forEach(m => { if (m.state === 'queue' || m.state === 'toDoor' || m.boarding) { m.boarding = false; if (m.state !== 'gone') { m.state = 'idle'; m.t = 1 + rand() * 2; } } });
+        // the train left: anyone already through the door made it; anyone still queuing goes back to what they were doing
+        st.people.forEach(m => {
+          if (m.state === 'toDoor' && m.z > EDGE + 0.15) { addRider(m.look, st.i); ridersChanged(); m.state = 'gone'; m.P.root.visible = false; }
+          else if (m.state === 'queue' || m.state === 'toDoor' || m.boarding) giveUp(m);
+          if (m.train && m.state === 'alight' && m.z > -1.65) m.z = -1.65;     // nobody is left standing off the platform's edge
+        });
       }
       if (!arriving && !stopped && Math.abs(d) > 50) st.people.forEach(m => { if (m.state === 'queue') { m.state = 'idle'; m.t = rand() * 3; m.boarding = false; } });
 
@@ -936,7 +1034,7 @@
         }
       } else if ((st.chatCool -= dt) < 0) {
         st.chatCool = 2;
-        const free = st.people.filter(m => (m.state === 'idle' || m.state === 'sit') && !m.partner && !m.boarding);
+        const free = st.people.filter(m => (m.state === 'idle' || m.state === 'sit') && !m.partner && !m.boarding && !m.trans && !m.offPlat && !m.train && !m.fadeOut);
         if (free.length >= 2) {
           const a = free[Math.floor(rand() * free.length)];
           let b = null, bd = 1e9;
@@ -949,13 +1047,11 @@
             if (sideBySide) { st.chat = { a, b, lines, k: 0, t: 0.6 }; }
             else {
               // they meet up somewhere between them and face each other
-              if (a.seat) { a.seat.taken = null; a.seat = null; a.z += 0.4; }
-              if (b.seat) { b.seat.taken = null; b.seat = null; b.z += 0.4; }
               const mx = (a.x + b.x) / 2, mz = Math.min(-5.4, Math.max(-7.6, (a.z + b.z) / 2));
               let ready = 0;
               const ch = { a, b, lines, k: 0, t: 1e9 };
               const meet = m => () => { if (st.chat !== ch) { m.state = 'idle'; m.t = 1; return; } m.state = 'chat'; if (++ready === 2) ch.t = 0.3; };
-              walkTo(a, mx - 0.32, mz, meet(a)); walkTo(b, mx + 0.32, mz, meet(b));
+              standThen(a, () => walkTo(a, mx - 0.32, mz, meet(a))); standThen(b, () => walkTo(b, mx + 0.32, mz, meet(b)));
               st.chat = ch;
             }
             startTalk();
@@ -1094,9 +1190,17 @@
     return {
       update,
       riders: () => riders.slice(),
+      // a rider who walked out of a coach door you were watching: they carry on, on the platform outside it
+      alightAt(i, look, x, z) {
+        const st = ST[i]; if (!st) return;
+        const m = spawn(st, false, x, look);
+        m.z = z; m.k = m.kT = 1 / SC;
+        m.P.root.position.set(m.x, H, m.z);
+      },
       // whether the train's doors stand open at the station it is at: open once it has stood a moment, shut when told or moving
       doorsOpen: s => !!(cur && cur.opened && cur.stoppedNow && !(s && s.shut)),
-      debug: () => ({ riders: riders.length, stations: ST.map(st => ({ i: st.i, people: st.people.length, d: +st.d.toFixed(1), home: st.home.aspect, start: st.start.aspect, dwell: +st.dwell.toFixed(1), chat: !!st.chat })), cur: cur && cur.i, near, })
+      _people: () => ST.map(st => st.people.map(m => ({ id: m.id, st: st.i, x: m.x, z: m.z, state: m.state, train: !!m.train, offPlat: !!m.offPlat, fade: !!m.fadeOut, appear: m.appear, k: m.k, vis: m.P.root.visible }))),
+      debug: () => ({ riders: riders.length, stations: ST.map(st => ({ i: st.i, people: st.people.length, d: +st.d.toFixed(1), home: st.home.aspect, start: st.start.aspect, dwell: +st.dwell.toFixed(1), chat: !!st.chat })), cur: cur && cur.i, near, ppl: cur ? cur.people.map(m => [m.state[0] + (m.train ? 'T' : '') + (m.offPlat ? 'O' : '') + (m.fadeOut ? 'F' : ''), +m.x.toFixed(2), +m.z.toFixed(2), +m.appear.toFixed(2), +m.k.toFixed(2), m.P.root.visible ? 1 : 0]) : [] })
     };
   };
 })();
