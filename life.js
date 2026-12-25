@@ -629,7 +629,8 @@
       const man = { P, id: ++pid, st, state: 'idle', t: 1 + rand() * 3, x: 0, z: -3.5, face: Math.PI, faceT: Math.PI, phase: rand() * 6, walkSpd: (0.9 + rand() * 0.35) * SC * 1.25, target: null, then: null, arm: 'none', seat: null, partner: null, talkT: 0, bubble: null, appear: 1, k: 1, kT: 1, look };
       if (fromDoor !== undefined) {
         // off the train: from inside the car (hidden by its body) through the open door, across the yellow line, onto the platform
-        man.x = fromDoor; man.z = TRAINZ; man.train = true; man.face = man.faceT = Math.PI;
+        // (from the driver's seat the cars are behind you: they come forward from beside the cab instead)
+        man.x = fromDoor; man.z = st.cabSpot ? EDGE - 0.35 : TRAINZ; man.train = !st.cabSpot; man.face = man.faceT = Math.PI;
         walkTo(man, fromDoor + (rand() - 0.5) * 0.3, EDGE - 0.5, () => { man.train = false; walkTo(man, man.x + (rand() - 0.5) * 1.6, -5.6 - rand() * 1.5, () => { man.state = 'idle'; man.t = 0.5 + rand(); }); });
         man.state = 'alight';
       }
@@ -830,7 +831,8 @@
           const dx = tg.x - man.x, dz = tg.z - man.z, dd = Math.hypot(dx, dz);
           man.walkT = (man.walkT || 0) + dt;
           if (dd < 0.06 || (man.walkT > 25 && dd < 0.6)) {
-            man.x = tg.x; man.z = tg.z; man.target = null;
+            if (dd < 0.06) { man.x = tg.x; man.z = tg.z; }      // close enough after a long try: stop where they stand, no hop
+            man.target = null;
             const f = man.then; man.then = null;
             if (man.state === 'walk') man.state = 'idle';
             if (f) f(); else if (man.state === 'idle') man.t = 2 + rand() * 3;
@@ -902,6 +904,20 @@
       st.stoppedNow = stopped;
       const nose = d + 4.1, tail = d - 13.8;
       const passing = false;                           // the train stops at every station now, while you walk the coaches too
+      // in the driver's seat the cars are behind you, so people get on and off just behind the cab, out of sight
+      const mode = s.walking ? 'walk' : s.cab ? 'cab' : 'car';
+      const cabX = Math.max(-len / 2 + 0.35, d + (s.cabEye || -8.5) - 0.4);
+      if (st.mode && st.mode !== mode) {
+        // the view changed (behind the doors' or the tunnel's cover): settle anyone between the platform's edge and the train
+        st.people.forEach(m => {
+          if (m.state === 'toDoor' && m.z > EDGE + 0.02) { addRider(m.look, st.i); ridersChanged(); m.state = 'gone'; m.P.root.visible = false; }
+          else if (m.train && m.state !== 'toDoor') { m.train = false; m.z = Math.min(m.z, EDGE - 0.35); if (m.target && m.target.z > EDGE) m.target.z = EDGE - 0.35; }
+          else if (m.state === 'queue' || m.state === 'toDoor') { m.boarding = false; m.then = null; m.target = null; m.train = false; m.wdoor = undefined; m.kT = 1; m.state = 'idle'; m.t = 0.5 + rand(); }
+        });
+        if (st.offQ) st.offQ.length = 0;
+      }
+      st.mode = mode;
+      const cabMode = mode === 'cab', carDoors = cabMode ? [Math.max(-len / 2 + 0.35, (s.cabEye || -8.5) - 0.4)] : st.doors;   // door spots where the train will stand
       /* signals */
       const homeX = -26, startX = len / 2 + 1.8;
       // home: caution (yellow) as a train comes in to stop; clear if it runs through; red once the train is past it, and when no train is near
@@ -938,7 +954,7 @@
         if (w && rand() < 0.7) say(w, pickSolo('train'));
         // a few people head to the doors (while you walk the coaches: the coach doors you can see)
         const wd = s.walking && s.walkDoors && s.walkDoors.length ? s.walkDoors : null;
-        const nd = wd ? wd.length : st.doors.length;
+        const nd = wd ? wd.length : carDoors.length;
         const want = Math.min(nd * 2, 1 + Math.floor(rand() * 3));
         let n = 0;
         for (const m of st.people) {
@@ -947,7 +963,9 @@
           if (rand() < 0.55) {
             const side = (n >= nd ? 0.35 : -0.35) * 0.6;
             let dx;
-            if (wd) { const w = wd[n % nd]; m.wdoor = w.id; dx = w.x + side; } else { m.wdoor = undefined; dx = st.doors[n % nd] + side; }
+            if (wd) { const w = wd[n % nd]; m.wdoor = w.id; dx = w.x + side; }
+            else if (cabMode) { m.wdoor = undefined; dx = carDoors[0] + 0.5 + n * 0.55; }        // a short line by the cab, ahead of the door spot
+            else { m.wdoor = undefined; dx = carDoors[n % nd] + side; }
             m.arm = 'none'; if (m.P.holding === 'phone') m.P.hold(null);
             walkTo(m, dx, -2.35, () => { m.state = 'queue'; m.faceT = Math.PI; m.door = wd ? dx : dx; m.doorAbs = !!wd; });
             m.boarding = true; n++;
@@ -959,7 +977,7 @@
         // riders for here step off: through the car doors (or, while you walk the coaches, from the coach doors you watch them leave by)
         const off = riders.filter(r => r.dest === st.i).concat(riders.length > 14 ? riders.slice(0, riders.length - 14) : []);
         const offSet = new Set(off);
-        if (!s.walking) st.offQ = off.map((r, k) => ({ look: r.look, door: st.doors[k % st.doors.length], at: t + 0.4 + k * 0.65 }));
+        if (!s.walking) st.offQ = off.map((r, k) => ({ look: r.look, door: carDoors[k % carDoors.length], at: t + 0.4 + k * 0.65 }));
         for (let k = riders.length - 1; k >= 0; k--) if (offSet.has(riders[k])) riders.splice(k, 1);
         if (off.length) ridersChanged();
         st.boardAt = t + (s.walking ? 1.5 : 0.6 + off.length * 0.65);
@@ -967,7 +985,7 @@
       // riders stepping off, one after another, while the doors stand open
       if (st.offQ && st.offQ.length) {
         if (!st.opened || !stopped) st.offQ.length = 0;
-        else if (t >= st.offQ[0].at) { const q = st.offQ.shift(); spawn(st, false, q.door + st.d + (rand() - 0.5) * 0.2, q.look); }
+        else if (t >= st.offQ[0].at) { const q = st.offQ.shift(); st.cabSpot = cabMode; spawn(st, false, cabMode ? cabX : q.door + st.d + (rand() - 0.5) * 0.2, q.look); st.cabSpot = false; }
       }
       const giveUp = m => { m.boarding = false; m.then = null; m.target = null; m.train = false; m.wdoor = undefined; m.kT = 1; if (m.state !== 'gone') { m.state = 'idle'; m.t = 1 + rand() * 2; } };
       if (st.opened && s.shut) {
@@ -987,6 +1005,10 @@
           else if (s.walking) {
             q.kT = 1 / SC;                               // seen from inside the coach, at the coach's own scale
             q.target = { x: q.door, z: EDGE, wd: true }; q.then = null;
+          } else if (cabMode) {
+            // along the platform to just behind the cab, and on board out of sight
+            q.train = false;
+            q.target = { x: cabX, z: EDGE - 0.35 }; q.then = () => { addRider(q.look, st.i); ridersChanged(); q.state = 'gone'; q.P.root.visible = false; };
           } else {
             const x = q.door + st.d;
             q.target = { x, z: EDGE }; q.then = () => {
@@ -1199,7 +1221,7 @@
       },
       // whether the train's doors stand open at the station it is at: open once it has stood a moment, shut when told or moving
       doorsOpen: s => !!(cur && cur.opened && cur.stoppedNow && !(s && s.shut)),
-      _people: () => ST.map(st => st.people.map(m => ({ id: m.id, st: st.i, x: m.x, z: m.z, state: m.state, train: !!m.train, offPlat: !!m.offPlat, fade: !!m.fadeOut, appear: m.appear, k: m.k, vis: m.P.root.visible }))),
+      _people: () => ST.map(st => st.people.map(m => ({ id: m.id, st: st.i, x: m.x, z: m.z, w: m.P.root.getWorldPosition(new T.Vector3()).toArray(), state: m.state, train: !!m.train, offPlat: !!m.offPlat, fade: !!m.fadeOut, appear: m.appear, k: m.k, vis: m.P.root.visible }))),
       debug: () => ({ riders: riders.length, stations: ST.map(st => ({ i: st.i, people: st.people.length, d: +st.d.toFixed(1), home: st.home.aspect, start: st.start.aspect, dwell: +st.dwell.toFixed(1), chat: !!st.chat })), cur: cur && cur.i, near, ppl: cur ? cur.people.map(m => [m.state[0] + (m.train ? 'T' : '') + (m.offPlat ? 'O' : '') + (m.fadeOut ? 'F' : ''), +m.x.toFixed(2), +m.z.toFixed(2), +m.appear.toFixed(2), +m.k.toFixed(2), m.P.root.visible ? 1 : 0]) : [] })
     };
   };

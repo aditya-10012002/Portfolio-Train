@@ -1294,7 +1294,7 @@ if (!renderer) {
 
     if (dbg && window.__cam) { const c = window.__cam; camera.position.set(c[0], c[1], c[2]); camera.lookAt(c[3], c[4], c[5]); }
     if (life) {
-      try { life.update(dt, t, { trainS, vel, S, L, walking, stopTarget, stopAt, lights, camera, shut: doorsClosing, walkDoors: walking ? coachDoorsAt(svcK) : null }); }
+      try { life.update(dt, t, { trainS, vel, S, L, walking, cab, cabEye: EYE, stopTarget, stopAt, lights, camera, shut: doorsClosing, walkDoors: walking ? coachDoorsAt(svcK) : null }); }
       catch (e) { console.warn('station life stopped', e); life = null; }
     }
     if (!(dbg && window.__noRender)) {                // (tests only: run the logic without drawing)
@@ -1315,7 +1315,7 @@ if (!renderer) {
       if (stopTarget !== null && trainS === stopTarget) { arrivedT += dt; if (arrivedT > 1.2 && !switching) { switching = true; const k = stopAt; if (soundOn()) hiss(); shut(() => finishWalk(k, false), 520); } }
       else arrivedT = 0;
     } else updateBoard(cp, moving, vel);
-    if (dbg) { window.__c2l = (px, pz) => coachToLocal(svcK, px, pz); if (window.__each) try { window.__each(); } catch (e) { (window.__errs = window.__errs || []).push(String(e)); } }
+    if (dbg) { window.__c2l = (px, pz) => coachToLocal(svcK, px, pz); window.__cam3 = camera; if (window.__each) try { window.__each(); } catch (e) { (window.__errs = window.__errs || []).push(String(e)); } }
     if (dbg) window.__line = { calls: renderer.info.render.calls, tris: renderer.info.render.triangles, geos: renderer.info.memory.geometries, s: trainS, L, cp, loopMode, cab, walking, stopAt, walk: walk && walking ? walk.debug() : null, life: life ? life.debug() : null, lean2: +lean2.toFixed(2), vel: +vel.toFixed(2), svcK, dwellT: +dwellT.toFixed(1), x: train[0].position.x, z: train[0].position.z, cam: camera.position.toArray().map(v => +v.toFixed(1)), scr: train[0].position.clone().project(camera).toArray().map(v => +v.toFixed(2)) };
     requestAnimationFrame(frame);
   }
