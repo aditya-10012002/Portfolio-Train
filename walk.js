@@ -353,6 +353,30 @@ window.AdityaWalk = function (T, opt) {
   cabRoom();
   flush();
 
+  /* ---------- the station's name board, seen from inside: it stands on the platform beside the cab, clear of every door ----------
+     (two of them: the station you're at or coming to, and the one you just left as it slides away behind) */
+  const SIGNZ = CAB - 3.2, SIGNX = -(HW + 1.6);   // its near end a good metre past the front coach's last door, beside the cab
+  const signBoards = [0, 1].map(() => {
+    const g = new T.Group(), fr = new T.Group();
+    const face = new T.Mesh(new T.PlaneGeometry(4.4, 1.72), new T.MeshBasicMaterial({ color: '#ffffff' }));
+    face.position.set(0, 1.1, 0.07); g.add(face);   // low enough that its name shows through the coach windows
+    const back = new T.Mesh(new T.BoxGeometry(4.6, 1.9, 0.12), M.black); back.position.set(0, 1.1, 0); fr.add(back);
+    for (const k of [-1, 1]) { const p = new T.Mesh(new T.BoxGeometry(0.12, 0.2, 0.12), M.black); p.position.set(k * 1.9, 0.1, 0); fr.add(p); }
+    g.add(fr); g.rotation.y = Math.PI / 2; g.visible = false; scene.add(g);
+    return { g, face };
+  });
+  function setSigns(list) {
+    signBoards.forEach((b, k) => {
+      const it = list[k];
+      if (!it || !it.map || Math.abs(it.offset) > 95) { b.g.visible = false; return; }
+      // the board of the station you just left slides back along the front coach as you pull out, and is gone behind its end wall;
+      // it never stands beside another coach's doors (the coaches are longer than a platform)
+      if (it.leaving && (it.offset < -(SIGNZ - zR(NC - 1)) - 2.4 || st.z > zR(NC - 1) + 0.5)) { b.g.visible = false; return; }
+      if (b.face.material.map !== it.map) { b.face.material.map = it.map; b.face.material.needsUpdate = true; }
+      b.g.position.set(SIGNX, 0, SIGNZ - it.offset); b.g.visible = true;
+    });
+  }
+
   /* ---------- the side doors' leaves: one instanced mesh for every coach; the platform side (left) opens at stations ---------- */
   const LW = DWD / 2 + 0.01;
   const leafShape = rectPath(new T.Shape(), 0, 0, LW, DH);
@@ -897,6 +921,8 @@ window.AdityaWalk = function (T, opt) {
     setRiders,
     seatCount: () => seatList.length,
     setDoors(open) { doorSt.want = open ? 1 : 0; },
+    setSigns,
+    _signs: () => signBoards.map(b => ({ vis: b.g.visible, z: b.g.position.z, x: b.g.position.x })),
     _riders: () => [...riderMeshes].map(([id, P]) => ({ id, x: P.root.position.x, z: P.root.position.z, moving: !!(P.path || P.trans), leaving: !!P.leaving, ci: seatCoach(P.seat), door: P.door ? P.door.id : null })),
     _walkerCoach: () => Math.max(0, Math.min(NC - 1, Math.floor(-st.z / PITCH))),
     _view(z, yaw, pitch = 0, x = 0) { Object.assign(st, { z, x, xT: x, yaw, yawT: yaw, pitch, pitchT: pitch, v: 0, glide: null, glanced: true, gz: z, lookT: st.t + 1e9 }); },   // for the debug camera only
@@ -916,6 +942,7 @@ window.AdityaWalk = function (T, opt) {
       ui.hidden = false; setHint(startHint, 9000); loadPrints();
     },
     leave() {
+      setSigns([]);
       st.active = false; keys.f = keys.b = keys.l = keys.r = 0; drag.on = false; notice = ''; ui.hidden = true; showCard(null);
       riderMeshes.forEach((P, id) => { if (P.leaving) dropRider(id, P); else if (P.path || P.trans) { P.path = null; P.trans = null; P.root.position.set(P.seat.x, 0, P.seat.z); P.root.rotation.y = P.seat.ry; } });
     },
