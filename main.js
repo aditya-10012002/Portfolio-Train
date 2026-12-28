@@ -157,11 +157,54 @@ if (!renderer) {
 } else {
   const T = THREE;
   const mobile = matchMedia('(max-width: 900px)').matches;
-  const dpr = Math.min(devicePixelRatio || 1, mobile ? 1.5 : 1.75);
-  renderer.setPixelRatio(dpr);
-  renderer.shadowMap.enabled = true;
-  renderer.shadowMap.type = T.PCFSoftShadowMap;
+  const dbg = location.search.includes('debug');
 
+  /* --- auto quality: the picture is as sharp as this device can draw smoothly ---
+     Frame times are watched all the while. If they slip, the detail steps down (sharpness first, then how often and how
+     finely shadows are drawn); when there has been room to spare for a while, it steps back up. */
+  const QK = 'aditya-line-quality', topPR = Math.min(devicePixelRatio || 1, mobile ? 1.5 : 1.75);
+  const TIERS = [{ pr: 1, sm: mobile ? 1024 : 2048, still: 2, run: 1 }, { pr: 0.82, sm: 1024, still: 3, run: 1 }, { pr: 0.66, sm: 1024, still: 4, run: 2 }, { pr: 0.5, sm: 512, still: 6, run: 3 }];
+  const quality = (() => {
+    const fixed = /[?&]q=(\d)/.exec(location.search);
+    let tier = 0, buf = [], warm = 80, good = 0, wait = 8, trial = false, before = 0, tried = 0, home = 0, floor = 21.5, n = 0;
+    try { tier = Math.min(2, +localStorage.getItem(QK) || 0); } catch (e) {}
+    if (fixed) tier = Math.min(TIERS.length - 1, +fixed[1]); else if (dbg && !location.search.includes('auto')) tier = 0;
+    const off = fixed || (dbg && !location.search.includes('auto'));
+    const Qy = {
+      get tier() { return tier; }, onChange: null,
+      apply() { renderer.setPixelRatio(Math.max(0.6, topPR * TIERS[tier].pr)); if (Qy.onChange) Qy.onChange(TIERS[tier]); },
+      set(k) { k = Math.max(0, Math.min(TIERS.length - 1, k)); if (k === tier) return; tier = k; try { localStorage.setItem(QK, k); } catch (e) {} Qy.apply(); warm = 12; buf.length = 0; },
+      // is it time to draw the shadows again? every frame while the train runs, now and then while it stands
+      shadows(moving) { const t = TIERS[tier], e = moving ? t.run : t.still; return n++ % e === 0; },
+      watch(ms) {
+        if (off) return;
+        if (ms > 250 || document.hidden) { warm = 20; buf.length = 0; return; }     // the tab was away: that says nothing about speed
+        if (warm > 0) { warm--; return; }
+        buf.push(ms); if (buf.length < 48) return;
+        buf.sort((a, b) => a - b); const mid = buf[24], slow = buf[38]; buf.length = 0;
+        if (tried && mid > before * 0.92) {
+          // stepping down didn't help: this screen or battery mode simply runs at that pace, so keep the good picture
+          if (tried >= 2 || tier === TIERS.length - 1) { floor = Math.max(floor, before * 1.15); tried = 0; Qy.set(home); return; }
+        } else if (tried) tried = 0;
+        if (mid > floor) {
+          good = 0;
+          if (trial) { trial = false; wait = Math.min(60, wait * 3); }
+          if (tier < TIERS.length - 1) { if (!tried) { before = mid; home = tier; } tried++; Qy.set(tier + 1); }
+        } else {
+          trial = false;
+          if (tier > 0 && slow < floor * 0.86) { if (++good >= wait) { good = 0; trial = true; Qy.set(tier - 1); } } else good = 0;
+        }
+      }
+    };
+    return Qy;
+  })();
+  quality.apply();
+  renderer.shadowMap.enabled = true;
+  renderer.shadowMap.autoUpdate = false;
+  renderer.shadowMap.type = T.PCFSoftShadowMap;
+  window.AdityaFilm(T);                              // film-like light on every surface (sky.js)
+
+  let petU = null;
   const scene = new T.Scene();
   const camera = new T.PerspectiveCamera(42, 1, 0.5, 900);
   const SP = 60;                                   // world units between stations
@@ -240,59 +283,42 @@ if (!renderer) {
     return Math.sqrt(d2);
   }
 
-  /* --- light and colour per station: bright, warm, never black --- */
-  const PAL = [
-    { top: C('#86bfe6'), hor: C('#ffe4bf'), sun: C('#fff0d4'), si: 1.05, hs: C('#e4f1ff'), hg: C('#9c8a64'), az: -0.9, el: 0.32, lights: 0.05, stars: 0 },
-    { top: C('#6fb2e5'), hor: C('#eef4f2'), sun: C('#ffffff'), si: 1.1, hs: C('#e6f4ff'), hg: C('#8d9a68'), az: -0.4, el: 0.75, lights: 0, stars: 0 },
-    { top: C('#5f9ed8'), hor: C('#f8e7c9'), sun: C('#fff1da'), si: 1.05, hs: C('#e0ecff'), hg: C('#958a6a'), az: 0.4, el: 0.55, lights: 0.35, stars: 0 },
-    { top: C('#3d4482'), hor: C('#f5a37c'), sun: C('#ffb27a'), si: 0.85, hs: C('#b4b8e6'), hg: C('#7b5f58'), az: 0.9, el: 0.14, lights: 1, stars: 0.55 },
-    { top: C('#4c5e9e'), hor: C('#ffb98e'), sun: C('#ffa46f'), si: 0.85, hs: C('#c8cdee'), hg: C('#7c6a60'), az: 0.75, el: 0.1, lights: 0.85, stars: 0.25 },
-    { top: C('#84a3d8'), hor: C('#ffd3c4'), sun: C('#ffdcc8'), si: 0.95, hs: C('#eeedfc'), hg: C('#9a7f78'), az: -0.6, el: 0.2, lights: 0.15, stars: 0 },
-    { top: C('#5f80c6'), hor: C('#ffcb8f'), sun: C('#ffd08c'), si: 0.95, hs: C('#dbe2f6'), hg: C('#8a7358'), az: 0.8, el: 0.16, lights: 0.65, stars: 0.1 }
-  ];
-  const palIdx = p => { const i = Math.floor(p), f = smooth(0, 1, p - i); return [((i % N) + N) % N, (((i + 1) % N) + N) % N, f]; };
-  const lerpC = (p, k, out) => { const [i, j, f] = palIdx(p); return out.copy(PAL[i][k]).lerp(PAL[j][k], f); };
-  const lerpN = (p, k) => { const [i, j, f] = palIdx(p); return PAL[i][k] + (PAL[j][k] - PAL[i][k]) * f; };
-
-  /* --- sky dome with sun glow and stars --- */
-  const skyU = { uTop: { value: new T.Color() }, uHor: { value: new T.Color() }, uSun: { value: new T.Vector3() }, uSunC: { value: new T.Color() }, uStars: { value: 0 }, uTime: { value: 0 } };
-  const sky = new T.Mesh(new T.SphereGeometry(500, 32, 16), new T.ShaderMaterial({
-    uniforms: skyU, side: T.BackSide, depthWrite: false,
-    vertexShader: 'varying vec3 vD; void main(){ vD = normalize(position); gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }',
-    fragmentShader: `varying vec3 vD; uniform vec3 uTop, uHor, uSun, uSunC; uniform float uStars, uTime;
-      float h(vec3 p){ return fract(sin(dot(p, vec3(12.9898,78.233,45.164))) * 43758.5453); }
-      void main(){ float y = max(vD.y, -0.1);
-        vec3 c = mix(uHor, uTop, smoothstep(0.0, 0.55, y));
-        c = mix(c, uHor * 1.06, exp(-abs(y) * 14.0) * 0.5);
-        float s = max(dot(vD, normalize(uSun)), 0.0);
-        c += uSunC * (smoothstep(0.9985, 0.9992, s) * 0.9 + pow(s, 14.0) * 0.3 + pow(s, 3.0) * 0.1);
-        vec3 g = floor(vD * 260.0); float r = h(g);
-        float st = step(0.9975, r) * (0.6 + 0.4 * sin(uTime * 2.0 + r * 50.0)) * smoothstep(0.1, 0.5, y);
-        c += vec3(st) * uStars;
-        gl_FragColor = vec4(c, 1.0);
-      }`
-  }));
-  sky.renderOrder = -1;
-  scene.add(sky);
+  /* --- the sky, the sun and the moon as they stand over Hyderabad now, leaned toward each station's mood (sky.js) --- */
+  const sky = window.AdityaSky(T);
+  scene.add(sky.dome);
   scene.fog = new T.Fog(0xffffff, 90, 340);
 
   const hemi = new T.HemisphereLight(0xffffff, 0x887755, 0.55);
   scene.add(hemi);
   const sun = new T.DirectionalLight(0xffffff, 1);
   sun.castShadow = true;
-  sun.shadow.mapSize.set(mobile ? 1024 : 2048, mobile ? 1024 : 2048);
+  sun.shadow.mapSize.set(TIERS[quality.tier].sm, TIERS[quality.tier].sm);
+  quality.onChange = q => {
+    if (sun.shadow.mapSize.x !== q.sm) { sun.shadow.mapSize.set(q.sm, q.sm); if (sun.shadow.map) { sun.shadow.map.dispose(); sun.shadow.map = null; } }
+    renderer.shadowMap.needsUpdate = true; if (petU) petU.uPR.value = renderer.getPixelRatio();
+  };
+  // the shadow map moves in whole texels, so shadow edges hold still while the train runs
+  const _r = new T.Vector3(), _u = new T.Vector3(), UP = new T.Vector3(0, 1, 0);
+  function placeSun(dir) {
+    const tx = 88 / sun.shadow.mapSize.x, ty = 72 / sun.shadow.mapSize.y, p = sun.target.position;
+    _r.crossVectors(UP, dir).normalize(); _u.crossVectors(dir, _r);
+    const a = p.dot(_r), b = p.dot(_u), c = p.dot(dir);
+    p.set(0, 0, 0).addScaledVector(_r, Math.round(a / tx) * tx).addScaledVector(_u, Math.round(b / ty) * ty).addScaledVector(dir, c);
+    sun.position.copy(p).addScaledVector(dir, 100);
+  }
   Object.assign(sun.shadow.camera, { left: -44, right: 44, top: 36, bottom: -36, near: 1, far: 220 });
   sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.03;
   scene.add(sun, sun.target);
 
   /* --- terrain: hills, far mountains, the sea, and a flat bed for the line --- */
+  const seaNight = C('#27356b'), white1 = C('#ffffff'), moonC = C('#cfdcff');
   const seaX = 4 * SP, cityX = 2 * SP, fujiX = 5 * SP + 6;
   const hills = (x, z) => 2.6 * Math.sin(x * 0.07 + z * 0.05) * Math.cos(z * 0.09 - x * 0.02) + 1.6 * Math.sin(x * 0.19 + 1.3) * Math.sin(z * 0.17) + 0.8 * Math.sin(x * 0.41 + z * 0.37);
   const seaW = (x, z) => smooth(70, 35, Math.abs(x - seaX)) * smooth(-6, -16, z - zf(x));
   function height(x, z) {
     const d = lineDist(x, z);
     let hgt = (hills(x, z) + 2.4) * smooth(5, 20, d);
-    if (z < 0) hgt += Math.max(0, -z - 45) * 0.35 * (0.6 + 0.4 * Math.sin(x * 0.05 + z * 0.02));
+    if (z < 0) hgt += Math.max(0, -z - 45) * 0.25 * (0.6 + 0.4 * Math.sin(x * 0.05 + z * 0.02));
     else if (z < RZ + 50) hgt *= 0.3;
     else hgt = hgt * 0.6 + (z - RZ - 50) * 0.3;
     hgt *= 1 - 0.85 * smooth(45, 20, Math.abs(x - cityX)) * smooth(3, 8, Math.abs(z - zf(x))) * (z < zf(x) ? 1 : 0);
@@ -306,13 +332,12 @@ if (!renderer) {
     g.rotateX(-Math.PI / 2);
     g.translate((X0 + X1) / 2, 0, -D / 2 + 140);
     const pos = g.attributes.position, col = [];
-    const grass = C('#97ae6c'), dark = C('#61804a'), sand = C('#ead8a8'), rock = C('#a09382'), snow = C('#f4f1ea'), bed = C('#cdb994');
+    const grass = C('#647f57'), dark = C('#3b5c3d'), sand = C('#dcc896'), rock = C('#8f8c88'), snow = C('#f4f1ea');
     const c = new T.Color();
     for (let i = 0; i < pos.count; i++) {
       const x = pos.getX(i), z = pos.getZ(i), y = height(x, z);
       pos.setY(i, y);
       if (y < -0.3) c.copy(sand);
-      else if (lineDist(x, z) < 3.2) c.copy(bed);
       else if (y > 14) c.copy(rock).lerp(snow, smooth(18, 24, y));
       else c.copy(grass).lerp(dark, Math.min(1, Math.max(0, smooth(2, 8, y) * 0.8 + Math.sin(x * 0.3) * Math.sin(z * 0.27) * 0.15)));
       if (y > -0.3 && y < 0.25 && seaW(x, z) > 0.2) c.copy(sand);
@@ -326,30 +351,40 @@ if (!renderer) {
   }
 
   /* --- the sea, with foam where it meets the shore --- */
-  const waterU = { uTime: { value: 0 }, uDeep: { value: C('#2f7f95') }, uShal: { value: C('#86cfc9') }, uHor: { value: new T.Color() } };
+  const waterU = { uTime: { value: 0 }, uDeep: { value: C('#2f7f95') }, uShal: { value: C('#86cfc9') }, uHor: { value: new T.Color() }, uTop: { value: new T.Color() }, uLitC: { value: new T.Color() }, uLit: { value: new T.Vector3(0, 1, 0) }, uAmb: { value: new T.Color('#ffffff') }, uLitA: { value: 0 } };
   const water = new T.Mesh(new T.PlaneGeometry(220, 190, 1, 1), new T.ShaderMaterial({
-    uniforms: waterU, transparent: true,
+    uniforms: waterU,
     vertexShader: 'varying vec3 vW; void main(){ vec4 w = modelMatrix * vec4(position,1.0); vW = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }',
-    fragmentShader: `varying vec3 vW; uniform float uTime; uniform vec3 uDeep, uShal, uHor;
+    fragmentShader: `varying vec3 vW; uniform float uTime, uLitA; uniform vec3 uDeep, uShal, uHor, uTop, uLitC, uLit, uAmb;
       void main(){ float w = sin(vW.x * 0.6 + uTime * 1.2) * sin(vW.z * 0.5 - uTime * 0.9) + sin(vW.x * 1.7 - vW.z * 1.3 + uTime * 2.0) * 0.5;
-        vec3 c = mix(uShal, uDeep, smoothstep(-10.0, -60.0, vW.z));
-        c += vec3(1.0) * smoothstep(1.15, 1.45, w) * 0.35;
-        c = mix(c, uHor, smoothstep(90.0, 320.0, length(vW - cameraPosition)));
-        gl_FragColor = vec4(c, 0.94);
+        float far = length(vW - cameraPosition); vec3 V = (vW - cameraPosition) / far;
+        // ripples: three crossing swells, bent by a slower one so they never line up
+        vec2 q = vW.xz + vec2(sin(vW.z * 0.21 + uTime * 0.5), sin(vW.x * 0.17 - uTime * 0.4)) * 2.2;
+        float a1 = dot(q, vec2(0.83, 0.55)) * 1.1 + uTime * 1.3, a2 = dot(q, vec2(-0.42, 0.91)) * 1.7 - uTime * 1.1, a3 = dot(q, vec2(0.97, -0.24)) * 2.9 + uTime * 1.9;
+        vec2 rp = vec2(0.83, 0.55) * cos(a1) * 0.05 + vec2(-0.42, 0.91) * cos(a2) * 0.045 + vec2(0.97, -0.24) * cos(a3) * 0.035;
+        vec3 n = normalize(vec3(rp.x, 1.0, rp.y) * vec3(1.0 - smoothstep(60.0, 240.0, far) * 0.6, 1.0, 1.0 - smoothstep(60.0, 240.0, far) * 0.6));
+        vec3 R = reflect(V, n); float fr = pow(1.0 - max(dot(-V, n), 0.0), 3.0);
+        vec3 c = mix(uShal, uDeep, smoothstep(-10.0, -60.0, vW.z)) * uAmb;
+        c = mix(c, mix(uHor, uTop, clamp(R.y * 2.2, 0.0, 1.0)), fr * 0.75);
+        c += (vec3(0.25) + uAmb * 0.75) * smoothstep(1.15, 1.45, w) * 0.3;
+        // the path of light the sun or the moon lays on the sea
+        float g = max(dot(R, uLit), 0.0); c += uLitC * (pow(g, 40.0) * 0.35 + smoothstep(0.985, 0.999, g) * 0.75) * uLitA;
+        c = mix(c, uHor, smoothstep(110.0, 340.0, far));
+        gl_FragColor = vec4(c, 1.0);
       }`
   }));
-  water.rotation.x = -Math.PI / 2; water.position.set(seaX, -0.55, -105);
+  water.rotation.x = -Math.PI / 2; water.position.set(seaX, -0.55, -105); water.renderOrder = -1;     // drawn first, so the sea bed under it costs nothing
   scene.add(water);
 
   /* --- the line: ballast, sleepers, rails, telegraph poles --- */
   {
     const n = pts.length - 1, tan = [];
     for (let k = 0; k <= n; k++) { const a = pts[(k - 1 + n) % n], b = pts[(k + 1) % n]; tan.push(new T.Vector3().subVectors(b, a).setY(0).normalize()); }
-    const ribbon = (half, y, color, rough, metal, off = 0) => {
+    const ribbon = (half, y, color, rough, metal, off = 0, rag = 0) => {     // rag: a stony, uneven edge
       const pos = [], idx = [];
       for (let k = 0; k <= n; k++) {
-        const p = pts[k], t = tan[k], px = -t.z, pz = t.x;
-        pos.push(p.x + px * (off - half), y, p.z + pz * (off - half), p.x + px * (off + half), y, p.z + pz * (off + half));
+        const p = pts[k], t = tan[k], px = -t.z, pz = t.x, j = k % n, a = half + rag * (Math.sin(j * 2.3) + Math.sin(j * 5.1 + 1)), b = half + rag * (Math.sin(j * 1.9 + 2) + Math.sin(j * 4.3));
+        pos.push(p.x + px * (off - a), y, p.z + pz * (off - a), p.x + px * (off + b), y, p.z + pz * (off + b));
         if (k > 0) { const b = (k - 1) * 2; idx.push(b, b + 1, b + 2, b + 1, b + 3, b + 2); }
       }
       const g = new T.BufferGeometry();
@@ -357,7 +392,7 @@ if (!renderer) {
       const m = new T.Mesh(g, new T.MeshStandardMaterial({ color, roughness: rough, metalness: metal, side: T.DoubleSide }));
       m.receiveShadow = true; scene.add(m); return m;
     };
-    ribbon(1.7, 0.06, '#b9a585', 1, 0);
+    ribbon(2.15, 0.06, '#b9a585', 1, 0, 0, 0.09);
     ribbon(0.07, 0.32, '#d4d8de', 0.35, 0.6, -0.62);
     ribbon(0.07, 0.32, '#d4d8de', 0.35, 0.6, 0.62);
     const sleepers = curve.getSpacedPoints(Math.round(L / 0.9));
@@ -392,6 +427,8 @@ if (!renderer) {
     const wg = new T.BufferGeometry(); wg.setAttribute('position', new T.Float32BufferAttribute(wire, 3));
     scene.add(new T.LineSegments(wg, new T.LineBasicMaterial({ color: '#3b332c', transparent: true, opacity: 0.55 })));
   }
+
+  const glow = window.AdityaGlow(T, { scene });     // lamplight after dark, and the engine's steam (glow.js)
 
   /* --- station name signs (駅名標), drawn on canvas --- */
   function signTexture(kanji, kana, rom, prev, next) {
@@ -441,6 +478,10 @@ if (!renderer) {
     const LB = Batch();
     for (let k = -1; k <= 1; k += 2) LB.add(new T.CylinderGeometry(0.22, 0.22, 0.5, 8), '#ffffff', k * len * 0.3, 3.6, -3.3);
     lm.vertexColors = true; g.add(LB.mesh(lm, false));
+    for (let k = -1; k <= 1; k += 2) {
+      const lx = k * len * 0.3, at = (px, pz) => [x + px * Math.cos(a) + pz * Math.sin(a), z - px * Math.sin(a) + pz * Math.cos(a)], h = at(lx, -3.3), q = at(lx, -4.6);
+      glow.halo(h[0], 3.6, h[1], 2.6, '#ffb45e', 0.8); glow.pool(q[0], 0.95, q[1], 4.4, '#ff9f45', 0.5, 3.0);
+    }
     // a bench and a flower box (life.js replaces these with each station's own furniture)
     const EB = Batch();
     EB.add(new T.BoxGeometry(1.8, 0.12, 0.5), '#8a5a3a', -len * 0.2, 1.4, -3.9);
@@ -459,6 +500,7 @@ if (!renderer) {
     const d = lineDist(x, z);
     if (d < 7 || seaW(x, z) > 0.05 || (Math.abs(x - cityX) < 40 && z < zf(x))) continue;
     if (z > zf(x) + 20 && z < RZ + 55 && Math.abs(z - RZ) > 5) continue;      // keep the camera's view clear
+    if (Math.abs(x - (SP - 1)) < 19 && Math.abs(z - (zf(SP + 6) - 19)) < 8) continue;      // not inside the campus
     const y = height(x, z); if (y > 13) continue;
     (Math.abs(x - fujiX) < 45 && z < 30 && rand() < 0.6 ? sakuraSpots : treeSpots).push([x, y, z, 0.7 + rand() * 0.8]);
   }
@@ -486,20 +528,25 @@ if (!renderer) {
   { const HB = Batch();
     [[-14, -12, '#efe3cb', '#a8432f'], [-7, -17, '#f6ecd8', '#3f6a57'], [8, -13, '#eadbbf', '#a8432f'], [15, -18, '#f3e9d5', '#46536b'], [23, -12, '#ecdfc6', '#3f6a57'], [-22, -16, '#f1e4cc', '#46536b']].forEach(([dx, dz, wall, roofC]) => {
       const x = dx, z = zf(x) + dz, y = height(x, z);
-      HB.add(new T.BoxGeometry(4, 3, 4), wall, x, y + 1.5, z);
+      HB.add(new T.BoxGeometry(4, 3, 4), wall, x, y + 1.5, z); HB.add(new T.BoxGeometry(4.2, 3, 4.2), '#a79a86', x, y - 1.42, z);   // on a stone footing, down into the slope
       HB.add(new T.ConeGeometry(3.4, 2, 4), roofC, x, y + 4, z, 0, Math.PI / 4);
+      for (const s of [-1, 1]) { glow.pane(x + s * 0.95, y + 1.75, z + 2.02, 0.85, 0.85); glow.pane(x + s * 2.02, y + 1.75, z + 0.6, 0.8, 0.85, s * Math.PI / 2); }
+      glow.pool(x, y + 0.12, z + 3.0, 2.2, '#ffa64f', 0.2);
     });
     scene.add(HB.mesh()); }
 
   /* --- Origins: campus with a clock tower --- */
   {
     const x = SP + 6, z = zf(x) - 20, y = height(x, z), CB = Batch();
-    CB.add(new T.BoxGeometry(16, 6, 7), '#c06d50', x, y + 3, z);
+    CB.add(new T.BoxGeometry(16, 6, 7), '#c06d50', x, y + 3, z); CB.add(new T.BoxGeometry(16.4, 8, 7.4), '#a79a86', x, y - 3.9, z); CB.add(new T.BoxGeometry(10.4, 8, 6.4), '#a79a86', x - 14, y - 3.9, z + 3);
     CB.add(new T.BoxGeometry(4, 14, 4), '#b5604a', x, y + 7, z + 0.5);
     CB.add(new T.CircleGeometry(1.3, 24), '#fbf6ea', x, y + 11.5, z + 2.55);
     CB.add(new T.BoxGeometry(0.12, 1, 0.05), '#222222', x, y + 11.8, z + 2.6);
     CB.add(new T.ConeGeometry(3.2, 3, 4), '#3f6a57', x, y + 15.5, z + 0.5, 0, Math.PI / 4);
     CB.add(new T.BoxGeometry(10, 4, 6), '#cc8366', x - 14, y + 2, z + 3);
+    for (let r = 0; r < 2; r++) { for (let k = 0; k < 7; k++) if (Math.abs(k - 3) > 0.5) glow.pane(x - 6.3 + k * 2.1, y + 1.7 + r * 2.4, z + 3.52, 1.05, 1.35); for (let k = 0; k < 4; k++) glow.pane(x - 17.3 + k * 2.2, y + 1.15 + r * 1.75, z + 6.02, 1.0, 1.0); }
+    for (let r = 0; r < 3; r++) glow.pane(x, y + 2.4 + r * 2.6, z + 2.52, 0.9, 1.4);
+    glow.halo(x, y + 11.5, z + 2.9, 4, '#ffe2a0', 0.5);
     scene.add(CB.mesh());
   }
 
@@ -537,6 +584,7 @@ if (!renderer) {
     const lamp = new T.Mesh(new T.CylinderGeometry(0.75, 0.75, 1.2, 10), lampM); lamp.position.set(x, 12.6, z); scene.add(lamp);
     LB.add(new T.ConeGeometry(1.1, 1.2, 10), '#2f3a37', x, 13.8, z);
     scene.add(LB.mesh());
+    glow.halo(x, 12.6, z, 11, '#ffe39a', 1); glow.beam(x, 12.7, z);
   }
   const paperM = new T.MeshStandardMaterial({ color: '#fbf7ec', side: T.DoubleSide, flatShading: true });
   const triGeo = arr => { const g = new T.BufferGeometry(); g.setAttribute('position', new T.Float32BufferAttribute(arr, 3)); g.computeVertexNormals(); return g; };
@@ -571,6 +619,7 @@ if (!renderer) {
     const pic = new T.Mesh(new T.PlaneGeometry(7, 3.94), new T.MeshBasicMaterial({ map: loadTex(src) })); pic.position.set(0, 5.2, 0.16); g.add(pic);
     const lampB = new T.Mesh(new T.BoxGeometry(5, 0.15, 0.4), new T.MeshStandardMaterial({ color: '#333', emissive: '#ffd98a', emissiveIntensity: 0 })); lampB.position.set(0, 7.55, 0.3); g.add(lampB); lampMats.push(lampB.material);
     scene.add(g);
+    glow.halo(x, g.position.y + 7.5, z + 0.7, 3.2, '#ffd98a', 0.45); glow.pool(x, g.position.y + 0.15, z + 1.6, 4, '#ffd08a', 0.2, 2.4);
   });
   const prints = [];
   [['img/kyoto.jpg', 16 / 9], ['img/shrine.jpg', 1], ['img/kanazawa.jpg', 16 / 9]].forEach(([src, ar], i) => {
@@ -609,20 +658,27 @@ if (!renderer) {
   scene.add(bh);
 
   /* --- clouds, hot air balloons, birds --- */
-  // all thirty clouds are one mesh; each frame only their x positions move
-  const cloudX = [], cloudV = [];
+  // the clouds are one mesh, and the graphics card moves them: big, flat-bottomed heaps far off over the hills
+  const cloudU = { value: 0 };
   const clouds = (() => {
-    const CB = Batch(), spans = [];
-    for (let i = 0; i < 30; i++) {
-      const x = X0 + rand() * (X1 - X0), z = -45 - rand() * 90, y = 24 + rand() * 18, a = [];
-      for (let k = 0; k < 4; k++) a.push([k * 2.4 - 3.6 + rand(), rand() * 1.2, rand() * 1.5, 1.6 + rand() * 1.8]);
-      cloudX.push(x); cloudV.push(0.3 + rand() * 0.5);
-      a.forEach(([bx, by, bz, sc]) => { const before = CB.count(); CB.add(new T.IcosahedronGeometry(1, 0), '#ffffff', bx, y + by, z + bz, 0, 0, 0, sc, sc, sc); spans.push([i, before, CB.count()]); });
+    const CB = Batch(), cx = [], R = X1 - X0 + 260;
+    for (let i = 0; i < 18; i++) {
+      const x = X0 - 130 + (i + rand()) / 18 * R, far = i % 3 ? 1 : 0, z = far ? -150 - rand() * 95 : -95 - rand() * 40, y = (far ? 46 : 38) + rand() * 24, big = (far ? 1.5 : 0.95) * (0.75 + rand() * 0.6), v = 0.35 + rand() * 0.5, n = 6 + Math.floor(rand() * 4);
+      const from = CB.count();
+      for (let k = 0; k < n; k++) {
+        const u = n > 1 ? k / (n - 1) * 2 - 1 : 0, r = (3.3 - 1.7 * u * u + rand() * 1.1) * big;
+        CB.add(new T.IcosahedronGeometry(1, 1), '#ffffff', x + u * 9.5 * big + rand() * 1.5, y + r * 0.42 + rand() * 0.8, z + (rand() - 0.5) * 5 * big, rand() * 3, rand() * 3, 0, r * 1.15, r * 0.82, r);
+      }
+      for (let k = from; k < CB.count(); k++) cx.push(x, v);
     }
-    const m = CB.mesh(std('#ffffff', { roughness: 1 }), false), P = m.geometry.attributes.position;
-    const owner = new Uint8Array(P.count), base = new Float32Array(P.count);
-    spans.forEach(([i, a, b]) => { for (let k = a; k < b; k++) { owner[k] = i; base[k] = P.getX(k); } });
-    m.userData = { P, owner, base }; m.frustumCulled = false; P.setUsage(T.DynamicDrawUsage);
+    const mat = new T.MeshStandardMaterial({ color: '#ffffff', roughness: 1, flatShading: true });
+    mat.onBeforeCompile = sh => {
+      sh.uniforms.uDrift = cloudU;
+      sh.vertexShader = 'attribute vec2 aC; uniform float uDrift; varying float vLow;\n' + sh.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>\n  transformed.x += mod(aC.x + uDrift * aC.y - (${(X0 - 130).toFixed(1)}), ${R.toFixed(1)}) + (${(X0 - 130).toFixed(1)}) - aC.x;`);
+      // a cloud lets light through: its shaded side stays bright
+      sh.fragmentShader = sh.fragmentShader.replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\n  reflectedLight.directDiffuse *= 0.8; reflectedLight.indirectDiffuse = reflectedLight.indirectDiffuse * 1.9 + reflectedLight.directDiffuse * 0.0;');
+    };
+    const m = CB.mesh(mat, false); m.geometry.setAttribute('aC', new T.Float32BufferAttribute(cx, 2)); m.frustumCulled = false;
     return m;
   })();
   scene.add(clouds);
@@ -689,14 +745,14 @@ if (!renderer) {
     });
     trainLeaves.instanceMatrix.needsUpdate = true;
   }
-  const puffs = [], puffG = new T.IcosahedronGeometry(0.5, 1);
-  for (let i = 0; i < 14; i++) { const m = new T.Mesh(puffG, new T.MeshStandardMaterial({ color: '#ffffff', transparent: true, opacity: 0.8, roughness: 1, depthWrite: false })); m.userData.t = i / 14; scene.add(m); puffs.push(m); }
+  const headH = glow.halo(0, 0, 0, 3.4, '#fff0c8', 1), tailH = [glow.halo(0, 0, 0, 1.4, '#ff3b2a', 1), glow.halo(0, 0, 0, 1.4, '#ff3b2a', 1)];
+  glow.spill(train, 5.2);
 
   /* --- sakura petals at Detours --- */
   const petalN = 260, pPos = new Float32Array(petalN * 3), pSeed = new Float32Array(petalN);
   for (let i = 0; i < petalN; i++) { pPos[i * 3] = fujiX - 30 + rand() * 60; pPos[i * 3 + 1] = rand() * 14; pPos[i * 3 + 2] = zf(fujiX) - 18 + rand() * 30; pSeed[i] = rand() * 100; }
   const pGeo = new T.BufferGeometry(); pGeo.setAttribute('position', new T.BufferAttribute(pPos, 3)); pGeo.setAttribute('aS', new T.BufferAttribute(pSeed, 1));
-  const petU = { uTime: { value: 0 }, uA: { value: 0 }, uPR: { value: dpr } };
+  petU = { uTime: { value: 0 }, uA: { value: 0 }, uPR: { value: renderer.getPixelRatio() } };
   const petals = new T.Points(pGeo, new T.ShaderMaterial({
     uniforms: petU, transparent: true, depthWrite: false,
     vertexShader: `attribute float aS; uniform float uTime, uPR; varying float vS;
@@ -716,8 +772,23 @@ if (!renderer) {
   const cabHemi = new T.HemisphereLight(0xffffff, 0x3a3128, 0.8), cabSun = new T.DirectionalLight(0xffffff, 0.6), cabLamp = new T.PointLight('#ffcf8a', 0, 3);
   cabSun.position.set(0.4, 1, 0.5); cabLamp.position.set(0, 0.5, -0.6);
   cabScene.add(cabHemi, cabSun, cabLamp);
-  const headL = new T.SpotLight('#fff0c8', 0, 90, 0.4, 0.6, 1);   // the headlamp on the line ahead, at dusk and night
+  // one spotlight does two jobs after dark: the lamps of the platform you're at, and the headlamp on the line ahead in the cab
+  // (a driver dims the headlamp coming into a station, and so does this one: that is when it changes over)
+  const headL = new T.SpotLight('#fff0c8', 0, 90, 0.4, 0.6, 1);
   scene.add(headL, headL.target);
+  let spotHead = false, spotK = 0;
+  function practical(dt, cp, lights, headWanted) {
+    const near = Math.abs(cp - Math.round(cp)), head = headWanted && near > 0.12;
+    if (head !== spotHead) { spotK = Math.max(0, spotK - dt * 2.2); if (spotK === 0) { spotHead = head; } } else spotK = Math.min(1, spotK + dt * 1.6);
+    if (reduce) { spotHead = head; spotK = 1; }
+    if (spotHead) { headL.color.set('#fff0c8'); headL.angle = 0.4; headL.penumbra = 0.6; headL.distance = 90; headL.intensity = (0.2 + lights * 5) * spotK; }
+    else {
+      const inf = stInfo[((Math.round(cp) % N) + N) % N], c = Math.cos(inf.a), s = Math.sin(inf.a), at = (lx, y, lz, v) => v.set(inf.x + lx * c + lz * s, y, inf.z - lx * s + lz * c);
+      at(0, 5.6, -3.6, headL.position); at(0, 0, -5.4, headL.target.position);
+      headL.color.set('#ffb765'); headL.angle = 1.25; headL.penumbra = 0.9; headL.distance = 17; headL.intensity = smooth(0.25, 1, lights) * 2.6 * (1 - smooth(0.3, 0.48, near)) * spotK;
+    }
+    if (headL.intensity < 0.01) { headL.angle = 0.02; headL.distance = 0.01; }        // off by day, and then it costs nothing
+  }
   const cm = (c, o = {}) => new T.MeshStandardMaterial(Object.assign({ color: c, roughness: 0.7, metalness: 0.05 }, o));
   const mWall = cm('#8db3a1'), mTrim = cm('#f1e8d2'), mRubber = cm('#23211f', { roughness: 0.9 }), mDashF = cm('#456457'), mDashT = cm('#2c3934', { roughness: 0.95 });
   const mBrass = cm('#c79c46', { metalness: 0.75, roughness: 0.32 }), mBlack = cm('#1c1b1a', { roughness: 0.35 }), mChrome = cm('#d8dcdf', { metalness: 0.9, roughness: 0.22 });
@@ -844,6 +915,7 @@ if (!renderer) {
   const anchor = new T.Vector3(), v3 = new T.Vector3(), sd = new T.Vector3(), look = new T.Vector3(), camPos = new T.Vector3(), lookS = new T.Vector3(), tg = new T.Vector3();
   let W = 0, H = 0, portrait = false;
   let cab = false, vpx = 0, vpy = 0;                 // driver's view on?  vp: where the line ahead meets the horizon (screen, -1 … 1)
+  let seated = false;                                // sitting at a coach window?
   let walking = false, walk = null;                  // walking through the coaches?  walk: the coaches (walk.js)
   function computeVp() {
     if (portrait) { vpx = 0.1; vpy = 0.36; }
@@ -855,6 +927,11 @@ if (!renderer) {
     }
   }
   function applyProj() {
+    if (walking && walk && seated) {                 // in the window seat: the whole screen is the view
+      camera.fov = portrait ? 66 : (W <= 900 ? 58 : 54);
+      camera.updateProjectionMatrix(); walk.setProjection(camera.projectionMatrix, camera.projectionMatrixInverse);
+      return;
+    }
     if (walking && walk) {                           // inside the coaches: a wider eye; on phones the view sits above the card
       camera.fov = portrait ? 74 : (W <= 900 ? 66 : 60);
       camera.updateProjectionMatrix();
@@ -887,7 +964,6 @@ if (!renderer) {
   const ACC = 42;                                   // how fast the train can pick up speed (units per second, each second)
   let runV = 0;
   let trainS = Sx(progress()), lastS = trainS, dist = 0, prevT = performance.now(), joint = 0, wasMoving = false, still = 0, first = true;
-  const dbg = location.search.includes('debug');
   let loopMode = false, lastP = progress(), pStill = 0;
   document.addEventListener('click', e => {
     const a = e.target.closest && e.target.closest('a[href^="#"]');
@@ -902,13 +978,13 @@ if (!renderer) {
   const EYE = -8.5;                                  // the driver's eye, along the line from the train's marker: stopped, the platform and its sign are just ahead
   const eye = new T.Vector3(), fLook = new T.Vector3(), fA = new T.Vector3(), fB = new T.Vector3(), cabE = new T.Euler(0, 0, 0, 'YXZ');
   // stopped at a station, the camera leans in to here (station-local: camera x, y, z, then where it looks)
-  const LEANW = [-10.5, 11.3, 24, -6, 3, -9], LEANP = [0, 13.5, 27, 1.5, -4, -6];
+  const LEANW = [-10.5, 10.6, 24, -6, 4.5, -9], LEANP = [0, 13.5, 27, 1.5, -4, -6];
   let lean2 = 0;
   let fSnap = true, lean = 0, glance = 0, hYaw = 0, hPitch = 0, jolt = 0, joltV = 0, swZ = 0, swZv = 0, swX = 0, swXv = 0, accS = 0, prevVel = 0, needle = 0;
   const uAt = s => (((s % L) + L) % L) / L;
   function setCab(on) {
     cab = on; first = true; fSnap = true;
-    train.forEach(g => { g.visible = !on; }); puffs.forEach(m => { m.visible = !on; });
+    train.forEach(g => { g.visible = !on; });
     applyProj();
     root.classList.toggle('in-cab', on);
     if (viewBtn) { viewBtn.setAttribute('aria-pressed', on); viewBtn.querySelector('span').textContent = on ? 'Outside view' : "Driver's view"; }
@@ -981,19 +1057,92 @@ if (!renderer) {
   }
   const walkEnv = { hor: new T.Color('#ffe4bf'), sunC: new T.Color('#ffffff'), sunI: 1, sunDir: new T.Vector3(0, 1, 0), lights: 0, lat: 0, jolt: 0, joltV: 0, acc: 0, heading: 0 };
   if (window.AdityaWalk && walkBtn) {
-    try { walk = window.AdityaWalk(T, { reduce, mobile, canvas, onDoor: () => { if (soundOn()) hiss(0.6); }, onCab: walkToCab,
+    try { walk = window.AdityaWalk(T, { reduce, mobile, canvas, onDoor: () => { if (soundOn()) hiss(0.6); }, onCab: walkToCab, onStand: () => leaveSeat(),
       // a rider stepped out of a coach door onto the platform: the station's people carry them on from the same spot
       onAlight: (look, px, pz) => { if (life && svcK >= 0) { const q = coachToLocal(svcK, px, pz); life.alightAt(svcK, look, q.x, q.z); } } }); }
     catch (e) { walk = null; console.warn('coach walk unavailable', e); }
     if (dbg && walk) window.__walk = walk;
+    if (dbg) window.__sky = sky;
+  }
+  /* --- the small Aditya's photos: each one he takes slides in as a print and develops --- */
+  const SHOTS = [['japan/lookout', 'japan/mountain-evening', 'japan/valley-sunset'], ['japan/temple-2024', 'japan/stone', 'japan/utsunomiya'], ['japan/city-sea', 'japan/arcade-night', 'japan/express-seats'], ['japan/arcade-night', 'japan/red-signal', 'japan/mountain-evening'],
+    ['japan/city-sea', 'kanazawa', 'japan/valley-sunset'], ['shrine', 'japan/jizo', 'kyoto', 'japan/temple-dusk'], ['japan/express-arriving', 'japan/red-signal', 'japan/express-seats']];
+  const shotEl = document.getElementById('shot'), shotN = SHOTS.map(() => 0);
+  let shotT = 0;
+  // is the print lying over words someone may be reading?
+  const overWords = () => { const x = shotEl.offsetLeft, y = shotEl.offsetTop, w = shotEl.offsetWidth, h = shotEl.offsetHeight; return !seated && [...document.querySelectorAll('.stop .col > *')].some(e => { const b = e.getBoundingClientRect(); return b.left < x + w && b.right > x && b.top < y + h && b.bottom > y; }); };
+  function takeShot(k, root, asked) {
+    if (life) life.shutter();
+    if (!shotEl || (walking && !seated)) return;
+    const id = SHOTS[k][shotN[k]++ % SHOTS[k].length], src = `img/${id}.jpg`, thumb = src.replace('img/japan/', 'img/japan/t/');
+    const card = document.querySelector(`#coaches [data-img="${src}"] h3`), cap = card ? card.textContent : ((document.querySelector(`.prints img[src="${src}"] + figcaption`) || {}).textContent || '');
+    // it flies in from where he stands
+    v3.setFromMatrixPosition(root.matrixWorld); v3.y += 1; v3.project(camera);
+    shotEl.style.setProperty('--fx', Math.round((v3.x + 1) / 2 * W) + 'px'); shotEl.style.setProperty('--fy', Math.round((1 - v3.y) / 2 * H) + 'px');
+    const im = new Image();
+    im.onload = () => {
+      clearTimeout(shotT); shotEl.classList.remove('on', 'dev'); shotEl.hidden = false;
+      if (!asked && overWords()) { shotEl.hidden = true; return; }
+      shotEl.querySelector('img').src = thumb; shotEl.querySelector('img').alt = cap; shotEl.querySelector('.cap').textContent = cap;
+      void shotEl.offsetWidth; shotEl.classList.add('on', 'dev');
+      shotT = setTimeout(putAway, 11000);
+    };
+    im.src = thumb;
+  }
+  function putAway() { clearTimeout(shotT); shotEl.classList.remove('on'); shotT = setTimeout(() => { shotEl.hidden = true; }, 600); }
+  if (shotEl) { shotEl.addEventListener('click', putAway); addEventListener('scroll', () => { if (shotEl.classList.contains('on') && overWords()) putAway(); }, { passive: true }); }
+  // tap him (in the scene, not on the words) and he takes one for you
+  const onScene = e => e.target === canvas || (e.target.closest && e.target.closest('main') && !e.target.closest('.col'));
+  addEventListener('click', e => { if (life && !walking && onScene(e)) life.tapAt(e.clientX, e.clientY, { camera }); });
+  let hovT = 0;
+  addEventListener('pointermove', e => {
+    if (!life || walking || e.pointerType === 'touch' || e.timeStamp - hovT < 80) return; hovT = e.timeStamp;
+    const q = onScene(e) && life.meAt(camera); root.classList.toggle('on-me', !!q && Math.hypot(q.x - e.clientX, q.y - e.clientY) < q.r);
+  }, { passive: true });
+
+  /* --- the hour: the line runs on Hyderabad time, and visitors can look at another part of the day --- */
+  const hourBtn = document.getElementById('hourbtn'), hourBox = document.getElementById('hourbox'), hourT = document.getElementById('hourt'), hourR = document.getElementById('hourr'), hourNow = document.getElementById('hournow');
+  const fmt = m => { m = Math.floor(m) % 1440; const h = Math.floor(m / 60); return `${h % 12 || 12}:${String(m % 60).padStart(2, '0')} ${h < 12 ? 'am' : 'pm'}`; };
+  let hourShown = '', meShown = -1;
+  function hourUi() {
+    const m = sky.clock.minutes(), live = sky.clock.live(), text = live ? `${fmt(m)} in Hyderabad` : `Showing ${fmt(m)}`;
+    if (text !== hourShown) {
+      hourShown = text; hourT.textContent = text; hourBtn.classList.toggle('moon', sky.out.el < -2); hourBtn.classList.toggle('away', !live); hourNow.hidden = live;
+      if (document.activeElement !== hourR || live) hourR.value = m; hourR.setAttribute('aria-valuetext', fmt(m));
+    }
+    // a little camera on the route map, over the station where the small Aditya is
+    const k = life ? life.meStation() : -1;
+    if (k !== meShown) { meShown = k; routeLinks.forEach((a, i) => { a.classList.toggle('me', i === k); if (i === k) a.title = 'The small photographer is at this station'; else a.removeAttribute('title'); }); }
+  }
+  if (hourBtn) {
+    const dock = document.getElementById('dock'); dock.hidden = false;
+    const show = on => { hourBox.hidden = !on; dock.classList.toggle('open', on); hourBtn.setAttribute('aria-expanded', on); };
+    // the dock steps aside while there are words under it
+    let io = null, ioT = 0; const under = new Set();
+    const watchDock = () => {
+      if (io) io.disconnect(); under.clear(); dock.classList.remove('aside');
+      const r = [hourBtn, document.getElementById('seatbtn')].map(b => b.getBoundingClientRect()), px = v => `${-Math.max(0, Math.round(v))}px`;
+      if (!window.IntersectionObserver || !r[0].width) return;
+      io = new IntersectionObserver(es => { es.forEach(e => under[e.isIntersecting ? 'add' : 'delete'](e.target)); dock.classList.toggle('aside', under.size > 0); },
+        { rootMargin: [px(Math.min(r[0].top, r[1].top || 1e4)), px(innerWidth - r[0].right), px(innerHeight - Math.max(r[0].bottom, r[1].bottom)), px(Math.min(r[0].left, r[1].left || 1e4))].join(' ') });
+      document.querySelectorAll('.stop .col > *').forEach(el => io.observe(el));
+    };
+    setTimeout(watchDock, 1200); addEventListener('resize', () => { clearTimeout(ioT); ioT = setTimeout(watchDock, 300); });
+    hourBtn.addEventListener('click', () => show(hourBox.hidden));
+    hourR.addEventListener('input', () => { sky.clock.set(+hourR.value); hourUi(); });
+    hourBox.addEventListener('click', e => { const b = e.target.closest('[data-m]'); if (b) sky.clock.set(+b.dataset.m, !reduce); });
+    hourNow.addEventListener('click', () => sky.clock.set(null, !reduce));
+    addEventListener('pointerdown', e => { if (!hourBox.hidden && !e.target.closest('.hour')) show(false); });
+    addEventListener('keydown', e => { if (e.key === 'Escape' && !hourBox.hidden) { e.preventDefault(); show(false); hourBtn.focus(); } });
   }
   /* --- life at the stations: furniture, signals, people, pigeons and a cat (life.js) --- */
   let life = null;
   if (window.AdityaLife) {
     try {
       life = window.AdityaLife(T, {
-        scene, stations: stInfo, N, reduce, mobile, getAudio: () => audio, soundOn,
+        scene, stations: stInfo, N, reduce, mobile, glow, clock: sky.clock, onShot: takeShot, getAudio: () => audio, soundOn,
         seatCount: () => (walk && walk.seatCount ? walk.seatCount() : 0),
+        seatKept: k => !!(walk && walk.seatKept && walk.seatKept(k)),
         seatsFor: id => (walk && walk.seatsFor ? walk.seatsFor(id) : []),
         onRiders: list => { if (walk && walk.setRiders) walk.setRiders(list); }
       });
@@ -1001,10 +1150,12 @@ if (!renderer) {
       if (dbg) window.__life = life;
     } catch (e) { life = null; console.warn('station life unavailable', e); }
   }
+  glow.build();
   function setWalkBtn(on, label) {
     walkBtn.setAttribute('aria-pressed', on);
     walkBtn.querySelector('span').textContent = label || (on ? 'Step off' : 'Walk the coaches');
     walkBtn.classList.toggle('stopping', !!label);
+    if (seatBtn && !seated) seatBtn.querySelector('span').textContent = on ? 'Sit down' : 'Window seat';
   }
   function showToast(text) {
     clearTimeout(toastT); toast.textContent = text; toast.hidden = false;
@@ -1037,7 +1188,10 @@ if (!renderer) {
     walkBtn.classList.remove('new');
     try { localStorage.setItem('aditya-line-walk-seen', '1'); } catch (e) {}
     if (soundOn()) { pinpon(); setTimeout(() => { if (soundOn()) hiss(); }, 380); }
-    shut(() => {
+    shut(() => { board(); setWalkBtn(true); }, 700);
+  }
+  // into the coaches: the train is yours to walk through (or to sit in) and keeps its own timetable
+  function board() {
       if (cab) setCab(false);
       walking = true; stopTarget = null; stopAt = -1; arrivedT = 0; loopMode = false; chimeT = -1; doorsClosing = false; prevSvc = null;
       const off = trainS - lastS; trainS = ((trainS % L) + L) % L; lastS = trainS - off;
@@ -1045,10 +1199,53 @@ if (!renderer) {
       // boarded at a platform: the train waits there first, a little less than a full stop
       svcTarget = null; svcK = -1; dwellT = -1;
       for (let i = 0; i < N; i++) { const d = trainS - S[i]; if (Math.abs(d) < 1.5 && Math.abs(runV) < 1) { svcK = i; svcTarget = trainS = S[i]; lastS = trainS; runV = 0; dwellT = DWELL * 0.45; } }
-      train.forEach(g => { g.visible = false; }); puffs.forEach(m => { m.visible = false; });
+      train.forEach(g => { g.visible = false; });
       root.classList.add('walking'); walk.enter(); applyProj(); lastLed = '';
-      setWalkBtn(true);
-    }, 700);
+  }
+
+  /* --- the window seat: the words fade, the train keeps its timetable, and any key, tap or click brings the visitor back --- */
+  const seatBtn = document.getElementById('seatbtn'), veil = document.getElementById('veil'), seatUi = document.getElementById('seatui'), seatLine = document.getElementById('seatline'), seatHint = document.getElementById('seathint');
+  let seatFrom = 'out', stirT = 0, lineT = 0, hintT = 0;
+  function fade(then) {
+    if (reduce || !veil) { then(); switching = false; return; }
+    veil.classList.add('on'); setTimeout(() => { then(); requestAnimationFrame(() => requestAnimationFrame(() => { veil.classList.remove('on'); setTimeout(() => { switching = false; }, 380); })); }, 420);
+  }
+  function setSeated(on) {
+    seated = on; root.classList.toggle('seated', on); seatUi.hidden = !on; root.classList.remove('stir');
+    seatBtn.querySelector('span').textContent = on ? 'Get up' : walking ? 'Sit down' : 'Window seat';
+    applyProj(); clearTimeout(hintT); clearTimeout(lineT); seatLine.classList.remove('on');
+    if (on) { seatHint.classList.add('on'); hintT = setTimeout(() => seatHint.classList.remove('on'), 6500); } else seatHint.classList.remove('on');
+  }
+  function enterSeat() {
+    if (switching || !walk || seated) return;
+    try { localStorage.setItem('aditya-line-seat-seen', '1'); } catch (e) {}
+    seatBtn.classList.remove('new');
+    if (walking) { if (stopTarget !== null) return; seatFrom = 'walk'; walk.sit(false); setSeated(true); return; }
+    switching = true; seatFrom = 'out';
+    fade(() => { board(); walk.sit(true, walk.frontCar); setSeated(true); });
+  }
+  function leaveSeat() {
+    if (!seated || switching) return;
+    if (seatFrom === 'walk') { walk.stand(); setSeated(false); return; }
+    switching = true;
+    fade(() => { const { k } = pickStop(); setSeated(false); finishWalk(k, true); setSeated(false); });
+  }
+  // moving the mouse shows the few controls again for a moment; they fade once it rests
+  function stir() { if (!seated) return; root.classList.add('stir'); clearTimeout(stirT); stirT = setTimeout(() => { if (!hourBox || hourBox.hidden) root.classList.remove('stir'); else stir(); }, 2600); }
+  function sayStation(k) { if (!seated) return; seatLine.textContent = names[k]; seatLine.classList.add('on'); clearTimeout(lineT); lineT = setTimeout(() => seatLine.classList.remove('on'), 6000); }
+  if (walk && seatBtn) {
+    seatBtn.hidden = false;
+    try { if (!localStorage.getItem('aditya-line-seat-seen')) seatBtn.classList.add('new'); } catch (e) {}
+    seatBtn.addEventListener('click', () => { if (seated) leaveSeat(); else enterSeat(); });
+    document.querySelectorAll('[data-seat]').forEach(a => a.addEventListener('click', e => { e.preventDefault(); enterSeat(); }));
+    addEventListener('pointermove', e => { if (e.pointerType === 'mouse' || Math.hypot(e.movementX || 0, e.movementY || 0) > 2) stir(); }, { passive: true });     // a mouse, or a finger that drags to look around
+    addEventListener('focusin', stir);
+    addEventListener('keydown', e => {
+      if (!seated || e.defaultPrevented || e.metaKey || e.ctrlKey || e.altKey || ['Shift', 'Control', 'Alt', 'Meta', 'CapsLock'].includes(e.key)) return;
+      if (e.key === 'Tab') { stir(); return; }
+      if (e.target.closest && e.target.closest('.dock, .cab')) { stir(); if (e.key !== 'Escape') return; }      // the controls that are showing work as usual
+      e.preventDefault(); leaveSeat();
+    });
   }
   function stepOff() {
     if (!walking || stopTarget !== null || switching) return;
@@ -1063,12 +1260,13 @@ if (!renderer) {
     if (trainS >= L) { trainS -= L; lastS -= L; }
     if (toCab && k === 0 && trainS > S[0] + 0.5) { loopMode = true; pStill = 0; }
     root.classList.remove('walking'); walk.leave();
-    train.forEach(g => { g.visible = true; }); puffs.forEach(m => { m.visible = true; });
+    train.forEach(g => { g.visible = true; });
     measure();
     const y = k === 0 ? 0 : k === N - 1 ? root.scrollHeight : Math.max(0, Math.round((marks[k].a + marks[k].d) / 2));
     root.style.scrollBehavior = 'auto'; scrollTo(0, y); root.style.scrollBehavior = '';
     lastP = progress(); pStill = 0; first = true; fSnap = true; lastLed = '';
     setWalkBtn(false); applyProj();
+    if (seatBtn) seatBtn.querySelector('span').textContent = 'Window seat';
   }
   function walkToCab() {
     if (!walking || switching) return;
@@ -1088,7 +1286,7 @@ if (!renderer) {
     walkBtn.hidden = false;
     try { if (!localStorage.getItem('aditya-line-walk-seen')) walkBtn.classList.add('new'); } catch (e) {}
     walkBtn.addEventListener('click', () => { if (walking) stepOff(); else enterWalk(); });
-    addEventListener('keydown', e => { if (e.key === 'Escape' && walking) stepOff(); });
+    addEventListener('keydown', e => { if (e.key === 'Escape' && walking && !seated && !e.defaultPrevented) stepOff(); });
   }
   let lastWalkLed = '', signsWalking = false;
   function walkBoard(cp) {
@@ -1103,6 +1301,7 @@ if (!renderer) {
   }
 
   function frame(now) {
+    quality.watch(now - prevT);
     const dt = Math.min(0.05, (now - prevT) / 1000); prevT = now; const t = now / 1000;
     const p = progress();
     if (Math.abs(p - lastP) > 1e-4) pStill = 0; else pStill += dt;
@@ -1122,16 +1321,16 @@ if (!renderer) {
             if (soundOn()) { pinpon(); setTimeout(() => { if (soundOn()) hiss(0.6); }, 900); }
           }
           if (chimeT >= 0 && dwellT > chimeT + 2.4) { prevSvc = { k: svcK, target: svcTarget }; svcTarget = null; svcK = -1; dwellT = -1; chimeT = -1; doorsClosing = false; walk.notice(''); }
-        } else { const d = svcTarget - trainS; want = d > 0.03 ? Math.min(d > 150 ? 30 : VW, Math.sqrt(7 * d)) : 0; }
+        } else { const d = svcTarget - trainS; want = d > 0.03 ? Math.min(d > 150 ? (seated ? 18 : 30) : seated ? 10 : VW, Math.sqrt((seated ? 5 : 7) * d)) : 0; }
       }
       if (reduce) runV = want;
-      else runV += Math.max(-9 * dt, Math.min((stopTarget !== null ? (stopTarget - trainS > 150 ? 10 : 6) : 3.5) * dt, want - runV));
+      else runV += Math.max(-9 * dt, Math.min((stopTarget !== null ? (stopTarget - trainS > 150 ? 10 : 6) : seated ? 2.4 : 3.5) * dt, want - runV));
       trainS += runV * dt;
       if (stopTarget !== null && (trainS >= stopTarget || (stopTarget - trainS < 0.03 && runV < 0.6))) { trainS = stopTarget; runV = 0; }
       if (stopTarget === null && svcTarget !== null && dwellT < 0 && (trainS >= svcTarget || (svcTarget - trainS < 0.03 && runV < 0.6))) {
         trainS = svcTarget; runV = 0; dwellT = 0;
         if (soundOn()) hiss(0.7);
-        walk.notice(`Now at ${ST[svcK][2]}. The doors are open.`);
+        walk.notice(`Now at ${ST[svcK][2]}. The doors are open.`); sayStation(svcK);
       }
       if (stopTarget === null && trainS >= L) { trainS -= L; lastS -= L; if (svcTarget !== null) svcTarget -= L; if (prevSvc) prevSvc.target -= L; }
     } else {
@@ -1189,7 +1388,7 @@ if (!renderer) {
     } else if (!cab) {
     const orbit = Math.sin(cp * 1.3) * 3, rear = smooth(18, 48, tz);          // on the line round the back
     if (portrait) { v3.set(tx - 1 + orbit, 15 + speed * 1.5 + rear * 6, tz + 34); look.set(tx + 1, -7 + rear * 5, tz - 6); }
-    else { v3.set(tx - 13 + orbit + mouse.x * 4, 12.5 + speed * 1.5 - mouse.y * 2.5 + rear * 7, tz + 30 + rear * 6); look.set(tx - 9, 3, tz - 8 - rear * 10); }
+    else { v3.set(tx - 13 + orbit + mouse.x * 4, 12.5 + speed * 1.5 - mouse.y * 2.5 + rear * 7, tz + 30 + rear * 6); look.set(tx - 9, 4.3, tz - 8 - rear * 10); }
     // smooth the camera's offset from the train, not its world position, so it never falls behind
     anchor.set(tx, 0, tz); v3.sub(anchor); look.sub(anchor);
     // stopped at a station, the camera leans in a little on the platform, where the people are
@@ -1234,8 +1433,7 @@ if (!renderer) {
       cabCam.quaternion.setFromEuler(cabE.set(hPitch, hYaw, 0));
       cabRoot.position.y = reduce ? 0 : -jolt * 0.01;
       // the headlamp lights the line ahead as the day goes
-      headL.position.set(eye.x + tg.x * 3, 1.3, eye.z + tg.z * 3);
-      curve.getPointAt(uAt(se + 34), headL.target.position);
+      if (spotHead) { headL.position.set(eye.x + tg.x * 3, 1.3, eye.z + tg.z * 3); curve.getPointAt(uAt(se + 34), headL.target.position); }
       // the gauges, the lever and the charm
       const kmh = Math.min(118, Math.abs(vel) * 1.5);
       needle += (kmh - needle) * Math.min(1, dt * 5);
@@ -1253,26 +1451,27 @@ if (!renderer) {
       }
       fSnap = false;
     }
-    sky.position.copy(camera.position);
+    sky.dome.position.copy(camera.position);
 
-    // light and colour
-    lerpC(cp, 'top', skyU.uTop.value); lerpC(cp, 'hor', skyU.uHor.value);
-    lerpC(cp, 'sun', sun.color); sun.intensity = lerpN(cp, 'si');
-    lerpC(cp, 'hs', hemi.color); lerpC(cp, 'hg', hemi.groundColor);
-    scene.fog.color.copy(skyU.uHor.value);
-    const az = lerpN(cp, 'az'), el = lerpN(cp, 'el');
-    sd.set(Math.sin(az) * Math.cos(el), Math.sin(el), -Math.cos(az) * Math.cos(el) * 0.6 + 0.4).normalize();
-    skyU.uSun.value.copy(sd); skyU.uSunC.value.copy(sun.color);
+    // light and colour: the hour in Hyderabad, and the station's mood
+    sky.clock.tick(dt);
+    const sk = sky.update(cp, t);
+    if (hourBtn) hourUi();
+    sun.color.copy(sk.sun); sun.intensity = sk.si;
+    hemi.color.copy(sk.hs); hemi.groundColor.copy(sk.hg); hemi.intensity = sk.hi;
+    scene.fog.color.copy(sk.hor);
+    sd.copy(sk.dir);
     if (cab || walking) sun.target.position.set(eye.x + tg.x * 22, 0, eye.z + tg.z * 22); else sun.target.position.set(tx - 4, 0, tz - 6);
-    sun.position.copy(sun.target.position).addScaledVector(sd, 100);
-    skyU.uStars.value = lerpN(cp, 'stars'); skyU.uTime.value = t;
-    waterU.uTime.value = t; waterU.uHor.value.copy(skyU.uHor.value);
-    const lights = lerpN(cp, 'lights');
+    placeSun(sd);
+    waterU.uTime.value = t; waterU.uHor.value.copy(sk.hor); waterU.uTop.value.copy(sk.top); waterU.uAmb.value.copy(seaNight).lerp(white1, sk.day);
+    if (sk.disc > 0.02) { waterU.uLit.value.copy(sk.sunV); waterU.uLitC.value.copy(sk.sun); waterU.uLitA.value = sk.disc * (0.35 + 0.65 * smooth(30, 6, sk.el)); }
+    else { waterU.uLit.value.copy(sk.moonV); waterU.uLitC.value.copy(moonC); waterU.uLitA.value = sk.moon * 0.6; }
+    const lights = sk.lights;
     winMat.emissiveIntensity = 0.12 + lights * 1.1;
     lampMats.forEach(m => { m.emissiveIntensity = 0.2 + lights * 1.6; });
     towerMats.forEach(m => { m.emissiveIntensity = 0.3 + lights * 1.4; });
-    headL.intensity = cab ? 0.2 + lights * 2.4 : 0;
-    if (walking) { walkEnv.hor.copy(skyU.uHor.value); walkEnv.sunC.copy(sun.color); walkEnv.sunI = sun.intensity; walkEnv.sunDir.copy(sd); walkEnv.lights = lights; }
+    practical(dt, cp, lights, cab);
+    if (walking) { walkEnv.hor.copy(sk.hor); walkEnv.sunC.copy(sun.color); walkEnv.sunI = sun.intensity; walkEnv.sunDir.copy(sd); walkEnv.lights = lights; }
     if (cab) {
       cabHemi.color.copy(hemi.color); cabHemi.intensity = 0.55 + sun.intensity * 0.25;
       cabSun.color.copy(sun.color); cabSun.intensity = sun.intensity * 0.5;
@@ -1284,8 +1483,7 @@ if (!renderer) {
     petU.uTime.value = t; petU.uA.value = weight(cp, 5, 0.8) * 0.9; petals.visible = petU.uA.value > 0.01;
 
     // living details
-    for (let i = 0; i < cloudX.length; i++) { cloudX[i] += cloudV[i] * dt; if (cloudX[i] > X1 + 20) cloudX[i] = X0 - 20; }
-    { const { P, owner, base } = clouds.userData, a = P.array; for (let k = 0; k < P.count; k++) a[k * 3] = base[k] + cloudX[owner[k]]; P.needsUpdate = true; }
+    cloudU.value = t;
     balloons.forEach((b, i) => { b.position.y = b.userData.y + Math.sin(t * 0.4 + i * 2) * 1.2; b.position.x = b.userData.x + Math.sin(t * 0.05 + i) * 12; b.rotation.y = t * 0.1 + i; });
     boats.forEach((b, i) => { b.position.y = -0.25 + Math.sin(t * 1.4 + i) * 0.12; b.rotation.z = Math.sin(t * 1.1 + i) * 0.08; b.rotation.y = i; });
     planes.forEach(pl => { const k = pl.userData.k, a = t * 0.35 + k * 2.1, r = 9 + k * 2.5;
@@ -1304,12 +1502,11 @@ if (!renderer) {
       BA.needsUpdate = true; }
     const loco = train[0], hx = Math.cos(loco.rotation.y), hz = -Math.sin(loco.rotation.y);
     const cx = loco.position.x + hx * 2.2, cz = loco.position.z + hz * 2.2;
-    puffs.forEach(m => {
-      m.userData.t += dt * (0.35 + speed * 0.6); if (m.userData.t > 1) m.userData.t -= 1;
-      const u = m.userData.t, back2 = u * (2 + speed * 6);
-      m.position.set(cx - hx * back2, 3.3 + u * 4.5, cz - hz * back2 + Math.sin(u * 6 + m.id) * 0.4);
-      m.scale.setScalar(0.5 + u * 1.8); m.material.opacity = 0.75 * (1 - u) * (u < 0.08 ? u / 0.08 : 1);
-    });
+    glow.steam(dt, t, loco.visible, cx, cz, hx, hz, speed);
+    glow.move(headH, loco.position.x + hx * 4.1, loco.visible ? 1.87 : -50, loco.position.z + hz * 4.1);
+    { const tl = train[train.length - 1], bx = Math.cos(tl.rotation.y), bz = -Math.sin(tl.rotation.y); [-1, 1].forEach((k, i) => glow.move(tailH[i], loco.visible ? tl.position.x - bx * 2.75 - bz * k * 0.6 : 0, loco.visible ? 1.32 : -50, tl.position.z - bz * 2.75 + bx * k * 0.6)); }
+    glow.steamU.uLit.value.copy(sk.hor).lerp(white1, 0.55 + 0.2 * sk.day).multiplyScalar(0.8 + 0.2 * sk.day); glow.steamU.uShade.value.copy(sk.top).lerp(sk.hor, 0.6).lerp(white1, 0.12 + 0.2 * sk.day).multiplyScalar(0.88 + 0.07 * sk.day);
+    glow.update({ lights, t, reduce, H: canvas.height, proj5: camera.projectionMatrix.elements[5], beam: Math.abs(cp - 4) < 1.7, train: loco.visible });
 
     if (dbg && window.__cam) { const c = window.__cam; camera.position.set(c[0], c[1], c[2]); camera.lookAt(c[3], c[4], c[5]); }
     if (life) {
@@ -1317,6 +1514,7 @@ if (!renderer) {
       catch (e) { console.warn('station life stopped', e); life = null; }
     }
     if (!(dbg && window.__noRender)) {                // (tests only: run the logic without drawing)
+    if (quality.shadows(Math.abs(vel) > 0.5 || first)) renderer.shadowMap.needsUpdate = true;
     renderer.render(scene, camera);
     if (cab) { renderer.autoClear = false; renderer.clearDepth(); renderer.render(cabScene, cabCam); renderer.autoClear = true; }
     else if (walking) { renderer.autoClear = false; renderer.clearDepth(); renderer.render(walk.scene, walk.cam); renderer.autoClear = true; }
@@ -1338,6 +1536,7 @@ if (!renderer) {
     if (dbg) window.__line = { calls: renderer.info.render.calls, tris: renderer.info.render.triangles, geos: renderer.info.memory.geometries, s: trainS, L, cp, loopMode, cab, walking, stopAt, walk: walk && walking ? walk.debug() : null, life: life ? life.debug() : null, lean2: +lean2.toFixed(2), vel: +vel.toFixed(2), svcK, dwellT: +dwellT.toFixed(1), x: train[0].position.x, z: train[0].position.z, cam: camera.position.toArray().map(v => +v.toFixed(1)), scr: train[0].position.clone().project(camera).toArray().map(v => +v.toFixed(2)) };
     requestAnimationFrame(frame);
   }
+  { const w = new T.Scene(); sky.skies.forEach(m => w.add(new T.Mesh(sky.dome.geometry, m))); renderer.compile(w, camera); }     // both skies ready, so dusk doesn't hitch
   requestAnimationFrame(frame);
 }
 }

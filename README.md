@@ -16,16 +16,35 @@ A personal portfolio as a little 3D railway. Scroll and the train runs from stat
     <td><img src="docs/screenshots/walk-1.jpg" alt="Inside a green-seated coach with posters on the walls and a reading card about where it all started"><br><sub><b>Walk the coaches.</b> Five coaches, each a part of the story, from the back of the train to the cab.</sub></td>
   </tr>
   <tr>
-    <td><img src="docs/screenshots/st-detours.jpg" alt="Detours station by the sea with a lighthouse, photos from Japan and station ink stamps"><br><sub><b>Detours.</b> Photos, Japan and hobbies by the lighthouse.</sub></td>
+    <td><img src="docs/screenshots/st-detours.jpg" alt="Detours station with a red torii and sakura on the hills, photos from Japan and station ink stamps"><br><sub><b>Detours.</b> Photos, Japan and hobbies among the sakura.</sub></td>
     <td align="center"><img src="docs/screenshots/phone-hero.jpg" width="230" alt="The Departure station on a phone screen"><br><sub><b>On a phone.</b></sub></td>
   </tr>
 </table>
+
+### Light, sky and a window seat
+
+The line runs on Hyderabad time. The sun and the moon stand where they stand over the city at this minute, with the moon's real phase, so a visitor in the morning and one at midnight see two different railways. Lamps come on at dusk, windows light up, and the lighthouse turns. The clock in the corner shows any other hour of the day.
+
+![A day passes outside the window seat: dawn over Mount Fuji and the lighthouse, noon, sunset, then night with the lamps lit](docs/screenshots/day.gif)
+
+<table>
+  <tr>
+    <td width="50%"><img src="docs/screenshots/seat.jpg" alt="Window seat in the tatami coach: a teapot, a cup and a camera by a wide window, with Mount Fuji, a red torii and people on the platform outside"><br><sub><b>Window seat.</b> The words fade and the world goes by. Any key or tap brings you back.</sub></td>
+    <td width="50%"><img src="docs/screenshots/photo.jpg" alt="The seaside platform at dusk with a small Aditya and his camera on it, and a polaroid of one of his real photographs that has just developed"><br><sub><b>Someone with a camera.</b> A small Aditya photographs the line. Each picture he takes develops into one of the real ones.</sub></td>
+  </tr>
+  <tr>
+    <td><img src="docs/screenshots/night-city.jpg" alt="The Day job station at night with the city's windows lit"><br><sub><b>Night in the city.</b></sub></td>
+    <td><img src="docs/screenshots/posters.jpg" alt="Inside the Workshop coach: a poster of a black hole whose disc is turning"><br><sub><b>Living posters.</b> The black hole turns, a photo gets graded as you walk past, kanji write themselves.</sub></td>
+  </tr>
+</table>
+
+The page watches its own frame times. If a device struggles, the picture steps down a little in sharpness and shadow detail, and steps back up when there is room.
 
 ### Life at the stations
 
 Every station has its own furniture and its own crowd: vending machines and a sleepy cat in the hill town, a chai stall and a big clock at Origins, a kiosk and single seats in the city, a standing soba counter at the Workshop, a post box and a book shelf by the sea, an ekiben stand and a station stamp under the sakura. A few low-poly people wander, sit, buy drinks, pet the cat and chat in speech bubbles, in English, Japanese and Hindi. When the train comes in, some of them walk to the doors and get on, riders whose stop it is get off, and the riders on board sit in the coaches you can walk through. While you walk the coaches the train keeps a timetable: it stops at every station and the sliding doors open on the platform side. Riders whose stop it is get up, walk to a door that opens onto the platform and step off, then carry on along the platform; new riders walk up to the door, step in and walk down the aisle to sit down. Once everyone is through, the chime sounds, the doors close and the train runs on. Every person walks one unbroken way: up the steps from the street, along the platform, through a door, to a seat, and back out again, so nobody pops in or out in view. From the driver's seat the cars are behind you, so people get on and off just behind the cab, and never cross the tracks in front of you. Each station's name board stands at the front of the train, beside the driver's coach, in every view, so it never blocks a door, and people walk round it. People never leave the platform, and the crowd stays small so the site stays quick. Japanese-style signals guard each platform: the home signal shows caution as a train comes in to stop, the starter turns green a few seconds into the stop with a short departure melody, and pigeons take off as the train arrives. The clocks keep Indian time.
 
-![The train pulls into Origins: people walk to the doors, chat in speech bubbles in Hindi and English, and the starter signal turns green](docs/screenshots/stations.gif)
+![The train pulls into Origins: people walk to the doors and get on, and someone orders chai in Hindi](docs/screenshots/stations.gif)
 
 ![Inside the last coach at the Day job stop: a rider steps in through the open door and walks down the aisle, another walks out onto the platform and away, then the doors close](docs/screenshots/doors.gif)
 
@@ -36,13 +55,16 @@ Every station has its own furniture and its own crowd: vending machines and a sl
   </tr>
 </table>
 
-Two more ways to ride: the driver's view (V) puts you in the cab, and "Walk the coaches" lets you walk through the train while it runs on by itself, from the oldest stories at the back to the present at the front, and on into the cab. "Step off" stops the train at the next station.
+Three more ways to ride: the window seat; the driver's view (V), which puts you in the cab; and "Walk the coaches", which lets you walk through the train while it runs on by itself, from the oldest stories at the back to the present at the front, and on into the cab. "Step off" stops the train at the next station.
 
 Plain HTML, CSS and JavaScript with three.js r128 (vendored in `vendor/`, MIT licence). No build step: serve the folder as static files.
 
 - `index.html`: all the content
 - `style.css`: the paper and ticket look
 - `main.js`: the 3D world, the train, the station board, the driver's view and the synthesised sound
+- `sky.js`: the film-like light, the sky, and the sun and moon worked out for Hyderabad
+- `glow.js`: lamplight, lit windows, the lighthouse beam and the steam
+- `posters.js`: the posters that move
 - `life.js`: life at the stations: each station's furniture, the signals, the clocks, pigeons, a cat and the people (their looks, what they do, what they say and the riders on the train)
 - `walk.js`: the walk through the coaches ("Walk the coaches"): five coaches and the cab, built at human scale and drawn over the world from inside the moving train. Each coach's posters and cards are in `index.html`, inside `#coaches`
 - `img/`: project screenshots, illustrated covers and photos
