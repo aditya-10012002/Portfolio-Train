@@ -10,6 +10,8 @@ window.AdityaFilm = function (T) {
   S.adityaFilm = true;
   // nothing here reflects an environment picture, so no pixel needs to work out how much of one it would show
   T.ShaderChunk.lights_fragment_end = T.ShaderChunk.lights_fragment_end.replace(/#if defined\( RE_IndirectSpecular \)[\s\S]*?#endif/, '');
+  // nor does a matte surface need its highlight widened where it bends
+  T.ShaderChunk.lights_physical_fragment = T.ShaderChunk.lights_physical_fragment.replace(/vec3 dxy = [^;]*;\s*float geometryRoughness = [^;]*;/, 'float geometryRoughness = 0.0;\nif ( roughness < 0.9 ) { vec3 dxy = max( abs( dFdx( geometryNormal ) ), abs( dFdy( geometryNormal ) ) ); geometryRoughness = max( max( dxy.x, dxy.y ), dxy.z ); }');
   // colours are written as you see them (sRGB); the light is worked out in linear light and turned back at the end
   S.fragmentShader = S.fragmentShader
     .replace('void main() {', `
@@ -34,6 +36,8 @@ window.AdityaFilm = function (T) {
     // and a lamp that doesn't reach a pixel costs it nothing
     .replace('#include <lights_fragment_begin>', T.ShaderChunk.lights_fragment_begin.replace('irradiance += getLightProbeIrradiance( lightProbe, geometry );', '').replace(/RE_Direct\( directLight, geometry, material, reflectedLight \);/g, 'if (directLight.visible) RE_Direct( directLight, geometry, material, reflectedLight );')
       .replace(/all\( bvec2\( directLight\.visible, receiveShadow \) \)/g, '( directLight.visible && receiveShadow && dot( geometry.normal, directLight.direction ) > 0.0 )'))     // nor does the shadow on a side the sun can't reach
+    // the headlamp is out by day (its reach is then next to nothing), and no pixel needs to ask where it points
+    .replace('#include <lights_pars_begin>', T.ShaderChunk.lights_pars_begin.replace(/(void getSpotDirectLightIrradiance\([^{]*\{)/, '$1\n if ( spotLight.distance < 0.02 ) { directLight.color = directLight.direction = vec3( 0.0 ); directLight.visible = false; return; }'))
     // a soft shadow edge takes sixteen looks at the shadow map; most pixels are wholly lit or wholly shaded, and five looks settle those
     .replace('#include <shadowmap_pars_fragment>', T.ShaderChunk.shadowmap_pars_fragment.replace(/shadow = \([\s\S]*?1\.0 \/ 9\.0 \);/, `
       #define LOOK(a, b) texture2DCompare( shadowMap, uv + vec2( a, b ) * texelSize, shadowCoord.z )

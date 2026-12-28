@@ -364,11 +364,20 @@ if (!renderer) {
     g.translate((X0 + X1) / 2, 0, -D / 2 + 140);
     const pos = g.attributes.position;
     for (let i = 0; i < pos.count; i++) pos.setY(i, height(pos.getX(i), pos.getZ(i)));
-    g.setAttribute('color', new T.Float32BufferAttribute(new Float32Array(pos.count * 3), 3));
     g.computeVertexNormals();
-    const ground = new T.Mesh(g, groundMat); painted.push(ground);
-    ground.receiveShadow = true; ground.renderOrder = 3;      // drawn after everything that stands on it, so what they hide is never worked out
-    scene.add(ground);
+    // laid in tiles, so the land behind you or out of sight is never worked out
+    const NX = 10, NZ = 5, P = g.attributes.position.array, N3 = g.attributes.normal.array, row = sx + 1;
+    for (let cz = 0; cz < NZ; cz++) for (let cx = 0; cx < NX; cx++) {
+      const x0 = Math.round(sx * cx / NX), x1 = Math.round(sx * (cx + 1) / NX), z0 = Math.round(sz * cz / NZ), z1 = Math.round(sz * (cz + 1) / NZ), w = x1 - x0 + 1, h = z1 - z0 + 1;
+      const tp = new Float32Array(w * h * 3), tn = new Float32Array(w * h * 3), idx = [];
+      for (let j = 0; j < h; j++) {
+        const at = ((z0 + j) * row + x0) * 3; tp.set(P.subarray(at, at + w * 3), j * w * 3); tn.set(N3.subarray(at, at + w * 3), j * w * 3);
+        if (j) for (let i = 1; i < w; i++) { const d = j * w + i, c = d - 1, u = d - w, l = u - 1; idx.push(l, c, u, c, d, u); }
+      }
+      const t = new T.BufferGeometry(); t.setAttribute('position', new T.BufferAttribute(tp, 3)); t.setAttribute('normal', new T.BufferAttribute(tn, 3)); t.setAttribute('color', new T.BufferAttribute(new Float32Array(w * h * 3), 3)); t.setIndex(idx);
+      const tile = new T.Mesh(t, groundMat); tile.receiveShadow = true; tile.matrixAutoUpdate = false; painted.push(tile); scene.add(tile);
+      tile.renderOrder = 3;                            // drawn after everything that stands on it, so what they hide is never worked out
+    }
   }
 
   /* --- the sea, with foam where it meets the shore --- */
