@@ -4,11 +4,13 @@ A personal portfolio as a little 3D railway. Scroll and the train runs from stat
 
 **Live:** https://portfolio-train.adityakr1001.workers.dev
 
+![The page opens on mist; it lifts over the hill-town station and the train pulls in to the platform](docs/screenshots/opening.gif)
+
 ![Scrolling from Departure to Origins: the cream and red train pulls out of the hill-town station and runs to the next platform](docs/screenshots/ride.gif)
 
 <table>
   <tr>
-    <td width="50%"><img src="docs/screenshots/hero.jpg" alt="Departure station: station sign with the name in katakana, a polaroid portrait, and the train at the platform"><br><sub><b>Departure.</b> The station sign, a polaroid and the train waiting at the platform.</sub></td>
+    <td width="50%"><img src="docs/screenshots/hero.jpg" alt="Departure station in the snow: station sign with the name in katakana, a polaroid portrait, three tickets for the ways to ride, the departure board, and the train at the platform"><br><sub><b>Departure.</b> Three ways to ride, and a board with the newest post and project.</sub></td>
     <td width="50%"><img src="docs/screenshots/st-projects.jpg" alt="Workshop station: projects as paper tickets with screenshots and ink stamps, under a black hole"><br><sub><b>Workshop.</b> Each project is a ticket, stamped if it's still running.</sub></td>
   </tr>
   <tr>
@@ -18,6 +20,20 @@ A personal portfolio as a little 3D railway. Scroll and the train runs from stat
   <tr>
     <td><img src="docs/screenshots/st-detours.jpg" alt="Detours station with a red torii and sakura on the hills, photos from Japan and station ink stamps"><br><sub><b>Detours.</b> Photos, Japan and hobbies among the sakura.</sub></td>
     <td align="center"><img src="docs/screenshots/phone-hero.jpg" width="230" alt="The Departure station on a phone screen"><br><sub><b>On a phone.</b></sub></td>
+  </tr>
+</table>
+
+### A first screen with a choice
+
+On a first visit the mist lifts and the train comes in to Departure. The first screen offers three ways to ride: scroll from stop to stop, sit in the driver's cab, or walk the coaches. The departure board under it shows the newest post and the latest project update, and marks what is new since your last visit. Someone in a hurry can take the express (`/#express`), the whole story in 30 seconds with a way back to the train.
+
+<table>
+  <tr>
+    <td width="50%"><img src="docs/screenshots/conductor.jpg" alt="Inside the green coach: a conductor in a navy uniform and cap shows the way with a white glove and says what the coach is about"><br><sub><b>The conductor</b> walks the train, bows, and introduces each coach.</sub></td>
+    <td width="50%"><img src="docs/screenshots/express.jpg" alt="The express card in navy and gold: now, before, built, works with and also, with a small train running along the top"><br><sub><b>The express.</b> The short version, for a busy day.</sub></td>
+  </tr>
+  <tr>
+    <td colspan="2" align="center"><img src="docs/screenshots/wave.jpg" width="60%" alt="On the platform someone waves back at the visitor, with the ginger cat by the bench and vending machines behind"><br><sub><b>They notice you.</b> People glance up at the pointer and wave back at a tap, pigeons hop out of the way, and the cat stretches.</sub></td>
   </tr>
 </table>
 
@@ -80,7 +96,7 @@ Every station has its own furniture and its own crowd: vending machines and a sl
 
 Three more ways to ride: the window seat; the driver's view (V), which puts you in the cab; and "Walk the coaches", which lets you walk through the train while it runs on by itself, from the oldest stories at the back to the present at the front, and on into the cab. "Step off" stops the train at the next station.
 
-Plain HTML, CSS and JavaScript with three.js r128 (vendored in `vendor/`, MIT licence). No build step: serve the folder as static files.
+Plain HTML, CSS and JavaScript with three.js r128 (vendored in `vendor/`, MIT licence). No build step: serve the folder as static files. `npx wrangler dev` runs it with the live board.
 
 - `index.html`: all the content
 - `style.css`: the paper and ticket look
@@ -93,7 +109,10 @@ Plain HTML, CSS and JavaScript with three.js r128 (vendored in `vendor/`, MIT li
 - `glow.js`: lamplight, lit windows, the lighthouse beam and the steam
 - `posters.js`: the posters that move
 - `life.js`: life at the stations: each station's furniture, the signals, the clocks, pigeons, a cat and the people (their looks, what they do, what they say and the riders on the train)
+- `board.js`: the departure board on the first screen and the express card
+- `live.js`: a small Cloudflare Worker that answers `/live.json` with the newest public posts and project updates for the board; the page has its own copy to fall back on
+- `crew.js`: the conductor
 - `walk.js`: the walk through the coaches ("Walk the coaches"): five coaches and the cab, built at human scale and drawn over the world from inside the moving train. Each coach's posters and cards are in `index.html`, inside `#coaches`
 - `img/`: project screenshots, illustrated covers and photos
 
-Deployed as the Cloudflare Worker `portfolio-train`; every push to `main` redeploys it.
+Deployed as the Cloudflare Worker `portfolio-train` (static files, plus `live.js` for the board); every push to `main` redeploys it.
