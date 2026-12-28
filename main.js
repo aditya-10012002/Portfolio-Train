@@ -172,7 +172,7 @@ if (!renderer) {
      Frame times are watched all the while. If they slip, the detail steps down (sharpness first, then how often and how
      finely shadows are drawn); when there has been room to spare for a while, it steps back up. */
   const QK = 'aditya-line-quality', topPR = Math.min(devicePixelRatio || 1, mobile ? 1.5 : 1.75);
-  const TIERS = [{ pr: 1, sm: mobile ? 1024 : 2048, still: 2, run: 1 }, { pr: 0.82, sm: 1024, still: 3, run: 1 }, { pr: 0.66, sm: 1024, still: 4, run: 2 }, { pr: 0.5, sm: 512, still: 6, run: 3 }];
+  const TIERS = [{ pr: 1, sm: mobile ? 1024 : 2048, still: 3, run: 1 }, { pr: 0.82, sm: 1024, still: 3, run: 1 }, { pr: 0.66, sm: 1024, still: 4, run: 2 }, { pr: 0.5, sm: 512, still: 6, run: 3 }];
   const quality = (() => {
     const fixed = /[?&]q=(\d)/.exec(location.search);
     let tier = 0, buf = [], warm = 80, good = 0, wait = 8, trial = false, before = 0, tried = 0, home = 0, floor = 21.5, n = 0;
