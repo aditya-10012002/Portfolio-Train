@@ -1073,10 +1073,11 @@ if (!renderer) {
     walk.doorPoints().forEach(d => {
       // stood at the platform: exactly where the world shows it; coming in: where it will be when the train stops
       const q = dwellT >= 0 ? coachToLocal(k, d.x, d.z) : { x: walk.offset() + (p.z - d.z), z: d.x - p.x };
-      if (Math.abs(q.x) <= inf.len / 2 - 0.7) { out.push({ id: d.id, x: q.x, z: q.z }); ids.add(d.id); }
+      if (Math.abs(q.x) <= inf.len / 2 - 0.7) { out.push({ id: d.id, x: q.x, z: q.z, near: Math.abs(d.z - p.z) < 1.5 }); ids.add(d.id); }
     });
     walk.setUsable(ids);
-    return out;
+    const free = out.filter(d => !d.near);                      // nobody boards through the door you're standing at, if there's another
+    return free.length ? free : out;
   }
   const walkEnv = { hor: new T.Color('#ffe4bf'), sunC: new T.Color('#ffffff'), sunI: 1, sunDir: new T.Vector3(0, 1, 0), lights: 0, lat: 0, jolt: 0, joltV: 0, acc: 0, heading: 0 };
   if (window.AdityaWalk && walkBtn) {

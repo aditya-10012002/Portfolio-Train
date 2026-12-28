@@ -155,6 +155,12 @@
     if (L.kind === 'suit') { box(0.1, 0.3, 0.01, '#f4f1ea', 0, 1.24, 0.106); box(0.035, 0.24, 0.012, ['#c8432c', '#2b4f8e', '#3f6a57'][Math.floor(L.voice * 7) % 3], 0, 1.22, 0.112); }
     if (L.kind === 'uniform') box(0.36, 0.05, 0.215, '#f4f1ea', 0, 1.32, 0.0);
     if (L.kind === 'jacket') { box(0.37, 0.5, 0.215, L.bottom, 0, 1.13, -0.002); box(0.12, 0.5, 0.01, L.top, 0, 1.13, 0.108); }
+    const crew = L.kind === 'crew';                                            // the conductor: a double-breasted jacket, white gloves and a peaked cap
+    if (crew) {
+      box(0.1, 0.13, 0.01, '#f7f4ec', 0, 1.325, 0.111); box(0.032, 0.12, 0.012, '#8f2f27', 0, 1.32, 0.114);
+      for (const sx of [-1, 1]) { box(0.05, 0.17, 0.012, '#1b2745', sx * 0.045, 1.28, 0.112, 0, 0, sx * -0.42); for (let y = 0; y < 3; y++) box(0.022, 0.022, 0.012, '#e2b84c', sx * 0.06, 1.15 - y * 0.09, 0.109); box(0.12, 0.014, 0.16, '#e2b84c', sx * 0.15, 1.396, 0); }
+      box(0.37, 0.1, 0.216, L.top, 0, 0.9, 0); box(0.06, 0.035, 0.008, '#e2b84c', 0.1, 1.24, 0.109);
+    }
     if (longTop) B.add(new T.CylinderGeometry(0.19, L.kind === 'dress' ? 0.27 : 0.22, L.kind === 'dress' ? 0.42 : 0.3, 8), L.top, 0, L.kind === 'dress' ? 0.7 : 0.76, 0);
     box(0.33, 0.14, 0.2, L.bottom, 0, 0.86, 0);
     if (L.scarf) { box(0.2, 0.09, 0.19, L.scarf, 0, 1.4, 0.0); box(0.08, 0.26, 0.035, L.scarf, 0.06, 1.26, 0.118, 0, 0, 0.1); }
@@ -168,6 +174,7 @@
     if (L.glasses) box(0.2, 0.012, 0.01, '#1c1a17', 0, 1.56, 0.126);
     }
     if (L.hat === 'cap') { B.add(new T.SphereGeometry(0.138, 10, 6, 0, TAU, 0, Math.PI * 0.5), L.hatC, 0, 1.57, 0); box(0.18, 0.02, 0.12, L.hatC, 0, 1.585, 0.14); }
+    if (L.hat === 'peak') { B.add(new T.CylinderGeometry(0.17, 0.142, 0.075, 14), L.hatC, 0, 1.672, -0.004, 0.07); B.add(new T.CylinderGeometry(0.144, 0.14, 0.05, 14), '#8f2f27', 0, 1.614, 0, 0.05); B.add(new T.CylinderGeometry(0.146, 0.146, 0.01, 14), '#e2b84c', 0, 1.634, 0, 0.05); B.add(new T.CylinderGeometry(0.15, 0.17, 0.014, 12, 1, false, -1.1, 2.2), '#14161c', 0, 1.588, 0.028, 0.24); box(0.045, 0.04, 0.012, '#e2b84c', 0, 1.655, 0.158, -0.2); }
     if (L.hat === 'straw') { B.add(new T.CylinderGeometry(0.26, 0.26, 0.02, 12), '#e6cf8f', 0, 1.62, 0); B.add(new T.CylinderGeometry(0.12, 0.14, 0.1, 10), '#e6cf8f', 0, 1.67, 0); box(0.29, 0.025, 0.29, '#c8432c', 0, 1.64, 0, 0, Math.PI / 4); }
     if (L.hat === 'beanie') B.add(new T.SphereGeometry(0.14, 10, 6, 0, TAU, 0, Math.PI * 0.55), L.hatC, 0, 1.56, -0.005);
     if (L.bun) B.add(new T.IcosahedronGeometry(0.06, 0), L.hair, 0, 1.66, -0.09);
@@ -185,7 +192,7 @@
         for (const y of [0.08, 0.2]) box(0.118, 0.012, 0.128, '#a98a4b', sx * 0.245, 1.36 - y, 0);
         box(0.08, 0.24, 0.085, L.skin, sx * 0.245, 1.36 - 0.4, 0); box(0.085, 0.09, 0.09, L.skin, sx * 0.245, 1.36 - 0.54, 0);
         if (k === 1) box(0.092, 0.035, 0.098, '#c9ccce', sx * 0.245, 1.36 - 0.47, 0);
-      } else { box(0.1, 0.5, 0.11, L.kind === 'jacket' ? L.bottom : L.top, sx * 0.245, 1.36 - 0.24, 0); box(0.085, 0.1, 0.09, L.skin, sx * 0.245, 1.36 - 0.53, 0); }
+      } else { box(0.1, 0.5, 0.11, L.kind === 'jacket' ? L.bottom : L.top, sx * 0.245, 1.36 - 0.24, 0); box(0.085, 0.1, 0.09, crew ? '#f7f4ec' : L.skin, sx * 0.245, 1.36 - 0.53, 0); if (crew) box(0.106, 0.02, 0.116, '#e2b84c', sx * 0.245, 1.36 - 0.44, 0); }
     }
     const mesh = new T.SkinnedMesh(B.geometry(), bodyMat(T));
     mesh.add(bones[0]); mesh.updateMatrixWorld(true); mesh.bind(new T.Skeleton(bones));
@@ -274,6 +281,12 @@
     // the first arm is the right one (at -x): a positive z turns it in; the left one turns in with a negative z
     aR.rotation.set(rx, 0, rz); aL.rotation.set(lx, 0, -lz);
   }
+  // a bow from the hips, on top of a standing pose: the legs stay where they are
+  function bow(P, k) {
+    const a = 0.62 * k, [L, R] = P.legs;
+    P.body.rotation.x = a; P.body.position.z = -0.85 * Math.sin(a) * 0.92; P.body.position.y = 0.85 * (1 - Math.cos(a));
+    L.hip.rotation.x = R.hip.rotation.x = -a; P.head.rotation.x = 0.18 * k;
+  }
   // halfway between two poses: for sitting down and getting up smoothly
   function snapPose(P) {
     const [L, R] = P.legs, [aR, aL] = P.arms, b = P.body;
@@ -306,7 +319,7 @@
     { reg: 3, habit: 'read', kind: 'jacket', skin: '#f1caa5', hair: '#3b2c20', top: '#c9a56b', bottom: '#4d7c8a', shoe: '#6b4a3a', hat: 'beanie', hatC: '#e9b23a', bag: 'back', bagC: '#5b4636', glasses: false, long: true, h: 1.0, w: 0.95, umb: 3, voice: 1.1 },
     { reg: 4, habit: 'window', kid: true, kind: 'casual', skin: '#c48a5f', hair: '#1b1612', top: '#f2ead8', bottom: '#2b4f8e', shoe: '#f2ead8', hat: 'cap', hatC: '#f0c22c', bag: 'back', bagC: '#c8432c', glasses: false, long: false, h: 0.72, w: 0.8, umb: 2, voice: 1.5 }
   ];
-  window.AdityaPeople = { ME, REGULARS, make: makePerson, makeCat, pose, blendPose, setOpacity, randomLook, Batch, season: '' };
+  window.AdityaPeople = { ME, REGULARS, make: makePerson, makeCat, pose, bow, blendPose, setOpacity, randomLook, Batch, season: '' };
 
   /* ---------- the lines people say: per station, in English, Japanese and Hindi ---------- */
   // each chat is a list of [speaker 0|1, language, words, English if the words aren't English]
