@@ -48,12 +48,15 @@
   <button class="pill" id="seatbtn" type="button" title="Sit by the window and watch the world go by" hidden><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><rect x="3.5" y="4" width="17" height="14" rx="2.5" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M3.5 14.5 9 10l3.6 3 3-2.4 4.9 3.9M2 21h20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg><span>Window seat</span></button>
   <div class="hour">
     <div class="hourbox" id="hourbox" hidden>
-      <label for="hourr">The light here follows Hyderabad's sun and moon. Look at another hour:</label>
+      <label for="hourr">The light follows Hyderabad's sun and moon. Look at another hour:</label>
       <input type="range" id="hourr" min="0" max="1439" step="5" value="720">
       <div class="hours"><button type="button" data-m="385">Dawn</button><button type="button" data-m="750">Midday</button><button type="button" data-m="1055">Sunset</button><button type="button" data-m="1290">Night</button></div>
+      <p id="skyl">The seasons turn with the calendar, and the line makes its own weather:</p>
+      <div class="hours" role="group" aria-labelledby="skyl"><button type="button" data-se="spring">Spring</button><button type="button" data-se="summer">Summer</button><button type="button" data-se="autumn">Autumn</button><button type="button" data-se="winter">Winter</button></div>
+      <div class="hours two" role="group" aria-labelledby="skyl"><button type="button" data-sk="clear">Clear</button><button type="button" data-sk="cloud">Cloudy</button><button type="button" data-sk="wet" id="wetbtn">Rain</button></div>
       <button type="button" id="hournow" hidden>Back to now</button>
     </div>
-    <button class="pill" id="hourbtn" type="button" aria-expanded="false" aria-controls="hourbox" title="See the line at another hour"><i aria-hidden="true"></i><span id="hourt">in Hyderabad</span></button>
+    <button class="pill" id="hourbtn" type="button" aria-expanded="false" aria-controls="hourbox" title="See the line at another hour, in another season"><i aria-hidden="true"></i><span id="hourt">in Hyderabad</span></button>
   </div>
 </div>
 
@@ -595,6 +598,10 @@
 <script src="glow.js"></script>
 <script src="life.js"></script>
 <script src="posters.js"></script>
+<script src="nature.js"></script>
+<script src="sights.js"></script>
+<script src="train.js"></script>
+<script src="sound.js"></script>
 <script src="walk.js"></script>
 <script src="main.js"></script>
 </body>

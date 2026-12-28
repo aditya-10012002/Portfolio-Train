@@ -40,18 +40,41 @@ The line runs on Hyderabad time. The sun and the moon stand where they stand ove
 
 The page watches its own frame times. If a device struggles, the picture steps down a little in sharpness and shadow detail, and steps back up when there is room.
 
+### Seasons, weather and the country in between
+
+The line keeps the calendar: cherry blossom in spring, deep green and cicadas in summer, red maples and yellow ginkgo in autumn, snow in winter. It also makes its own weather, the same for everyone at the same hour. Rain runs down the windscreen and the coach windows, umbrellas go up on the platforms, and snow settles on the roofs. The panel under the clock lets you look at any season or sky.
+
+![The same view of Departure station through winter, spring, summer and autumn, then a snowy evening with the lamps lit](docs/screenshots/seasons.gif)
+
+<table>
+  <tr>
+    <td width="50%"><img src="docs/screenshots/rain-cab.jpg" alt="Rain on the driver's windscreen with the wiper moving, people with umbrellas on the Day job platform and the tunnel ahead"><br><sub><b>Rain.</b> Drops run down the glass and the wiper keeps up.</sub></td>
+    <td width="50%"><img src="docs/screenshots/bridge.jpg" alt="The train crossing a red iron truss bridge over a river with a waterfall, in autumn"><br><sub><b>The iron bridge.</b> Over the river after Origins.</sub></td>
+  </tr>
+  <tr>
+    <td><img src="docs/screenshots/tunnel.jpg" alt="The driver's view of a stone tunnel mouth with its name plate, just past the Day job platform"><br><sub><b>Sunset Tunnel.</b> The coach lamps are all the light there is inside.</sub></td>
+    <td><img src="docs/screenshots/dusk.jpg" alt="The train at Origins on a winter evening, its windows lit and the riders visible inside"><br><sub><b>Lit windows.</b> The riders you see from outside are the ones sitting in the coaches.</sub></td>
+  </tr>
+  <tr>
+    <td><img src="docs/screenshots/regulars.jpg" alt="A grandmother in a purple cardigan with a boxed lunch on her knees in the blue commuter coach"><br><sub><b>The regulars.</b> A few riders come back again and again: one has lunch, one dozes, one is lost in music.</sub></td>
+    <td><img src="docs/screenshots/cat.jpg" alt="The ginger station cat sitting on a red seat in the Workshop coach"><br><sub><b>And the cat,</b> when it feels like travelling.</sub></td>
+  </tr>
+</table>
+
+Between stations there is a level crossing with someone waiting at the bars and, now and then, a blue express rushing past on the second track. Trees bend and grass ripples in the wind. Each place has its own sound: waves by the sea, birds in the hills, the hum of the city, all muffled inside the coach until the doors open.
+
 ### Life at the stations
 
 Every station has its own furniture and its own crowd: vending machines and a sleepy cat in the hill town, a chai stall and a big clock at Origins, a kiosk and single seats in the city, a standing soba counter at the Workshop, a post box and a book shelf by the sea, an ekiben stand and a station stamp under the sakura. A few low-poly people wander, sit, buy drinks, pet the cat and chat in speech bubbles, in English, Japanese and Hindi. When the train comes in, some of them walk to the doors and get on, riders whose stop it is get off, and the riders on board sit in the coaches you can walk through. While you walk the coaches the train keeps a timetable: it stops at every station and the sliding doors open on the platform side. Riders whose stop it is get up, walk to a door that opens onto the platform and step off, then carry on along the platform; new riders walk up to the door, step in and walk down the aisle to sit down. Once everyone is through, the chime sounds, the doors close and the train runs on. Every person walks one unbroken way: up the steps from the street, along the platform, through a door, to a seat, and back out again, so nobody pops in or out in view. From the driver's seat the cars are behind you, so people get on and off just behind the cab, and never cross the tracks in front of you. Each station's name board stands at the front of the train, beside the driver's coach, in every view, so it never blocks a door, and people walk round it. People never leave the platform, and the crowd stays small so the site stays quick. Japanese-style signals guard each platform: the home signal shows caution as a train comes in to stop, the starter turns green a few seconds into the stop with a short departure melody, and pigeons take off as the train arrives. The clocks keep Indian time.
 
-![The train pulls into Origins: people walk to the doors and get on, and someone orders chai in Hindi](docs/screenshots/stations.gif)
+![The train pulls into Origins: people wait and walk along the platform, and two of them talk in Hindi](docs/screenshots/stations.gif)
 
 ![Inside the last coach at the Day job stop: a rider steps in through the open door and walks down the aisle, another walks out onto the platform and away, then the doors close](docs/screenshots/doors.gif)
 
 <table>
   <tr>
     <td width="50%"><img src="docs/screenshots/life-writing.jpg" alt="The seaside station under the lighthouse, with people on the platform, a clock, a vending machine and the starter signal past the train's nose"><br><sub><b>By the sea.</b> The camera leans in on the platform while the train waits.</sub></td>
-    <td width="50%"><img src="docs/screenshots/life-cab.jpg" alt="From the driver's cab: the Detours platform with a vending machine, a hanging clock and two people talking in speech bubbles, one in Hindi"><br><sub><b>From the cab.</b> Pulling in to Detours while two riders talk.</sub></td>
+    <td width="50%"><img src="docs/screenshots/life-cab.jpg" alt="From the driver's cab: the Detours platform with an ekiben stand, a vending machine, a hanging clock and people talking in speech bubbles"><br><sub><b>From the cab.</b> At Detours while the platform talks.</sub></td>
   </tr>
 </table>
 
@@ -61,7 +84,11 @@ Plain HTML, CSS and JavaScript with three.js r128 (vendored in `vendor/`, MIT li
 
 - `index.html`: all the content
 - `style.css`: the paper and ticket look
-- `main.js`: the 3D world, the train, the station board, the driver's view and the synthesised sound
+- `main.js`: the 3D world, the station board, the driver's view and the sound of the train itself
+- `train.js`: the train, with its lit windows and the riders inside
+- `nature.js`: the seasons, the weather, the trees and the grass
+- `sights.js`: the bridge and the river, the tunnel, the level crossing and the express
+- `sound.js`: the sound of each place and of the weather, all made in code as it plays
 - `sky.js`: the film-like light, the sky, and the sun and moon worked out for Hyderabad
 - `glow.js`: lamplight, lit windows, the lighthouse beam and the steam
 - `posters.js`: the posters that move

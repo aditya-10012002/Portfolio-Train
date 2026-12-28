@@ -8,6 +8,10 @@ window.AdityaFilm = function (T) {
   const S = T.ShaderLib.physical;
   if (S.adityaFilm) return;
   S.adityaFilm = true;
+  // nothing here reflects an environment picture, so no pixel needs to work out how much of one it would show
+  T.ShaderChunk.lights_fragment_end = T.ShaderChunk.lights_fragment_end.replace(/#if defined\( RE_IndirectSpecular \)[\s\S]*?#endif/, '');
+  // nor does a matte surface need its highlight widened where it bends
+  T.ShaderChunk.lights_physical_fragment = T.ShaderChunk.lights_physical_fragment.replace(/vec3 dxy = [^;]*;\s*float geometryRoughness = [^;]*;/, 'float geometryRoughness = 0.0;\nif ( roughness < 0.9 ) { vec3 dxy = max( abs( dFdx( geometryNormal ) ), abs( dFdy( geometryNormal ) ) ); geometryRoughness = max( max( dxy.x, dxy.y ), dxy.z ); }');
   // colours are written as you see them (sRGB); the light is worked out in linear light and turned back at the end
   S.fragmentShader = S.fragmentShader
     .replace('void main() {', `
@@ -30,8 +34,10 @@ window.AdityaFilm = function (T) {
     // matte surfaces (grass, paint, plaster) skip the highlight they would hardly show: that pays for the film look
     .replace('#include <lights_physical_pars_fragment>', T.ShaderChunk.lights_physical_pars_fragment.replace(/(#ifdef USE_SHEEN[\s\S]*?#else)(\s*)(reflectedLight\.directSpecular[\s\S]*?;)(\s*)(#endif)/, '$1$2if (material.specularRoughness < 0.78) $3$4$5'))
     // and a lamp that doesn't reach a pixel costs it nothing
-    .replace('#include <lights_fragment_begin>', T.ShaderChunk.lights_fragment_begin.replace(/RE_Direct\( directLight, geometry, material, reflectedLight \);/g, 'if (directLight.visible) RE_Direct( directLight, geometry, material, reflectedLight );')
+    .replace('#include <lights_fragment_begin>', T.ShaderChunk.lights_fragment_begin.replace('irradiance += getLightProbeIrradiance( lightProbe, geometry );', '').replace(/RE_Direct\( directLight, geometry, material, reflectedLight \);/g, 'if (directLight.visible) RE_Direct( directLight, geometry, material, reflectedLight );')
       .replace(/all\( bvec2\( directLight\.visible, receiveShadow \) \)/g, '( directLight.visible && receiveShadow && dot( geometry.normal, directLight.direction ) > 0.0 )'))     // nor does the shadow on a side the sun can't reach
+    // the headlamp is out by day (its reach is then next to nothing), and no pixel needs to ask where it points
+    .replace('#include <lights_pars_begin>', T.ShaderChunk.lights_pars_begin.replace(/(void getSpotDirectLightIrradiance\([^{]*\{)/, '$1\n if ( spotLight.distance < 0.02 ) { directLight.color = directLight.direction = vec3( 0.0 ); directLight.visible = false; return; }'))
     // a soft shadow edge takes sixteen looks at the shadow map; most pixels are wholly lit or wholly shaded, and five looks settle those
     .replace('#include <shadowmap_pars_fragment>', T.ShaderChunk.shadowmap_pars_fragment.replace(/shadow = \([\s\S]*?1\.0 \/ 9\.0 \);/, `
       #define LOOK(a, b) texture2DCompare( shadowMap, uv + vec2( a, b ) * texelSize, shadowCoord.z )
@@ -124,6 +130,7 @@ window.AdityaSky = function (T) {
     dir: new T.Vector3(0, 1, 0), sunV: new T.Vector3(0, 1, 0), moonV: new T.Vector3(0, 1, 0), spin: new T.Matrix3()
   };
   const _m4 = new T.Matrix4(), _ax = new T.Vector3(0, Math.sin(LAT * RAD), -Math.cos(LAT * RAD)).normalize(), _q = new T.Color();
+  const wx = { gloom: 0, white: 0 }, GREY = { top: C('#8795a6'), hor: C('#bcc7cf'), snow: C('#aebaca'), snowHor: C('#dde3ea') };     // set each frame from the weather (nature.js)
   let lastMs = 0;
   function sample(p) {
     const ms = clock.ms();
@@ -144,6 +151,15 @@ window.AdityaSky = function (T) {
     out.si *= 1 + (mix('dim') - 1) * out.day;
     out.lights = Math.max(out.lights, mix('lights')); out.stars = Math.max(out.stars, mix('stars'));
 
+    // under rain or snow clouds the colours go soft and grey, the sun hides, and the lamps come on early
+    const gl = wx.gloom;
+    if (gl > 0.001) {
+      const d = out.day, w = wx.white;
+      out.top.lerp(_q.copy(GREY.top).lerp(GREY.snow, w).multiplyScalar(0.16 + 0.84 * d), gl * 0.9); out.hor.lerp(_q.copy(GREY.hor).lerp(GREY.snowHor, w).multiplyScalar(0.3 + 0.7 * d), gl * 0.86);
+      out.glow.lerp(out.hor, gl); out.sun.lerp(_q.set('#e8eef5'), gl * 0.75); out.hs.lerp(_q.copy(GREY.hor), gl * 0.6 * d); out.hg.lerp(_q.set('#7f8486'), gl * 0.4 * d);
+      out.si *= 1 - gl * 0.74; out.hi *= 1 + gl * 0.42 * d; out.stars *= 1 - gl; out.lights = Math.max(out.lights, gl * 0.58);
+    }
+
     // the light comes from the sun by day and from the moon at night; between the two it is dim and soft
     const night = 1 - smooth(-7.2, -4.8, e), H = Math.max(-1.7, Math.min(1.7, sunP.H)), azs = mix('az');
     const up = Math.max(0, Math.sin(moonP.el));
@@ -160,7 +176,7 @@ window.AdityaSky = function (T) {
     // where they show in the sky: rising on the left, setting on the right, low enough to be seen from the line
     const show = (P, v, spread) => { const az = P.H / 1.571 * spread + 0.12; v.set(Math.sin(az) * Math.cos(P.el), Math.sin(P.el), -Math.cos(az) * Math.cos(P.el)); };
     show(sunP, out.sunV, 0.5); show(moonP, out.moonV, 0.55);
-    out.disc = smooth(-3, 0.5, e); out.moon = smooth(-0.02, 0.06, moonP.el) * smooth(8, -5, e); out.age = moonP.age;
+    out.disc = smooth(-3, 0.5, e) * (1 - gl); out.moon = smooth(-0.02, 0.06, moonP.el) * smooth(8, -5, e) * (1 - gl * 0.9); out.age = moonP.age;
     _m4.makeRotationAxis(_ax, -sidereal); out.spin.setFromMatrix4(_m4);
     return out;
   }
@@ -226,5 +242,5 @@ window.AdityaSky = function (T) {
     dome.material = skies[s.stars > 0.01 || s.moon > 0.01 ? 1 : 0];
     return s;
   }
-  return { clock, update, dome, skies, out, sunP, moonP, astronomy };
+  return { clock, update, dome, skies, out, sunP, moonP, astronomy, wx };
 };

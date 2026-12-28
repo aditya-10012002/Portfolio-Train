@@ -172,7 +172,7 @@ if (!renderer) {
      Frame times are watched all the while. If they slip, the detail steps down (sharpness first, then how often and how
      finely shadows are drawn); when there has been room to spare for a while, it steps back up. */
   const QK = 'aditya-line-quality', topPR = Math.min(devicePixelRatio || 1, mobile ? 1.5 : 1.75);
-  const TIERS = [{ pr: 1, sm: mobile ? 1024 : 2048, still: 2, run: 1 }, { pr: 0.82, sm: 1024, still: 3, run: 1 }, { pr: 0.66, sm: 1024, still: 4, run: 2 }, { pr: 0.5, sm: 512, still: 6, run: 3 }];
+  const TIERS = [{ pr: 1, sm: mobile ? 1024 : 2048, still: 3, run: 1 }, { pr: 0.82, sm: 1024, still: 3, run: 1 }, { pr: 0.66, sm: 1024, still: 4, run: 2 }, { pr: 0.5, sm: 512, still: 6, run: 3 }];
   const quality = (() => {
     const fixed = /[?&]q=(\d)/.exec(location.search);
     let tier = 0, buf = [], warm = 80, good = 0, wait = 8, trial = false, before = 0, tried = 0, home = 0, floor = 21.5, n = 0;
@@ -283,6 +283,8 @@ if (!renderer) {
     if (s >= S[0] && s <= S[N - 1]) { for (let i = 0; i < N - 1; i++) if (s <= S[i + 1]) return i + (s - S[i]) / (S[i + 1] - S[i]); }
     return N - 1 + (((s - S[N - 1]) % L + L) % L) / ret;
   }
+  const sOfX = x => { let best = 0, bd = 1e9; pts.forEach((p, k) => { if (p.z < 25) { const d = Math.abs(p.x - x); if (d < bd) { bd = d; best = k; } } }); return best * dS; };
+  const plan = window.AdityaSights.plan(zf, dzf, RZ, SP, N);  // where the river, the lane and the tunnel go (sights.js)
   // distance to the line, via buckets of sample points
   const buckets = new Map();
   pts.forEach(p => { const k = Math.floor(p.x / 10); if (!buckets.has(k)) buckets.set(k, []); buckets.get(k).push(p); });
@@ -290,6 +292,20 @@ if (!renderer) {
     const k = Math.floor(x / 10); let d2 = 1e9;
     for (let j = k - 2; j <= k + 2; j++) { const b = buckets.get(j); if (b) for (const p of b) { const dx = p.x - x, dz = p.z - z, q = dx * dx + dz * dz; if (q < d2) d2 = q; } }
     return Math.sqrt(d2);
+  }
+
+  // how far something stands from the middle of the nearer track, all the way round the loop: whatever is built beside the line asks here first
+  function trackGap(x, z) {
+    let bd = 1e9, bi = -1;
+    const k = Math.floor(x / 10); for (let j = k - 2; j <= k + 2; j++) { const b = buckets.get(j); if (b) for (const p of b) { const q = (p.x - x) ** 2 + (p.z - z) ** 2; if (q < bd) { bd = q; bi = pts.indexOf(p); } } }
+    if (bi < 0) return 1e9;
+    const n = pts.length - 1, a = pts[(bi - 1 + n) % n], b = pts[(bi + 1) % n], tx = b.x - a.x, tz = b.z - a.z, v = ((x - a.x) * -tz + (z - a.z) * tx) / Math.hypot(tx, tz);
+    return bd > 400 ? Math.sqrt(bd) : Math.min(Math.abs(v), Math.abs(v - plan.OFF));
+  }
+  // a spot beside the rails: ds along the line from station i, v out from the middle of the track (minus: the driver's left)
+  function beside(i, ds, v) {
+    const u = (((S[i] + ds) / L) % 1 + 1) % 1, p = curve.getPointAt(u), t = curve.getTangentAt(u), l = Math.hypot(t.x, t.z), x = p.x - t.z / l * v, z = p.z + t.x / l * v;
+    return { x, z, y: Math.max(-0.4, Math.min(0, height(x, z))), yaw: -Math.atan2(t.z, t.x) };
   }
 
   /* --- the sky, the sun and the moon as they stand over Hyderabad now, leaned toward each station's mood (sky.js) --- */
@@ -326,37 +342,56 @@ if (!renderer) {
   const seaW = (x, z) => smooth(70, 35, Math.abs(x - seaX)) * smooth(-6, -16, z - zf(x));
   function height(x, z) {
     const d = lineDist(x, z);
-    let hgt = (hills(x, z) + 2.4) * smooth(5, 20, d);
+    let hgt = (hills(x, z) + 2.4) * (z < zf(x) && x > -40 && x < 402 ? smooth(5, 20, d) : smooth(9, 23, d));   // flat a little further out on the side of the second track
     if (z < 0) hgt += Math.max(0, -z - 45) * 0.25 * (0.6 + 0.4 * Math.sin(x * 0.05 + z * 0.02));
     else if (z < RZ + 50) hgt *= 0.3;
     else hgt = hgt * 0.6 + (z - RZ - 50) * 0.3;
     hgt *= 1 - 0.85 * smooth(45, 20, Math.abs(x - cityX)) * smooth(3, 8, Math.abs(z - zf(x))) * (z < zf(x) ? 1 : 0);
     // flat ground under each station's platform, which runs back about ten units from the line
     { const si = Math.round(x / SP), lz = z - zf(x); if (si >= 0 && si < N) hgt *= 1 - smooth(si === N - 1 ? 14 : 12, si === N - 1 ? 12 : 10, Math.abs(x - si * SP)) * smooth(-13, -10.5, lz) * smooth(1, -1, lz); }
+    const rw = plan.riverW(x, z); hgt *= 1 - plan.roadW(x, z); hgt = hgt * (1 - rw) - 3.1 * rw;
     return hgt * (1 - seaW(x, z)) - 3.2 * seaW(x, z);
   }
+  // the colours of the land, season by season: open grass, the darker slopes, shore, rock and the far snow
+  const LAND = { spring: ['#6c8c58', '#45693f'], summer: ['#5f7f52', '#36583a'], autumn: ['#928654', '#6f6340'], winter: ['#87805c', '#625f47'] };
+  const painted = [], landC = new T.Color(), landA = C('#000000'), landB = C('#000000'), sandC = C('#dcc896'), rockC = C('#8f8c88'), snowC = C('#f4f1ea'), bedC = C('#8f8468');
+  function paintLand(se) {
+    landA.set(LAND[se][0]); landB.set(LAND[se][1]);
+    painted.forEach(m => {
+      const P = m.geometry.attributes.position, K = m.geometry.attributes.color;
+      for (let i = 0; i < P.count; i++) {
+        const x = P.getX(i), z = P.getZ(i), y = P.getY(i), sea = seaW(x, z);
+        if (y < -0.3) landC.copy(sea > 0.02 ? sandC : bedC);
+        else if (y > 14) landC.copy(rockC).lerp(snowC, smooth(18, 24, y));
+        else landC.copy(landA).lerp(landB, Math.min(1, Math.max(0, smooth(2, 8, y) * 0.8 + Math.sin(x * 0.3) * Math.sin(z * 0.27) * 0.15)));
+        if (y > -0.3 && y < 0.25 && sea > 0.2) landC.copy(sandC);
+        K.setXYZ(i, landC.r, landC.g, landC.b);
+      }
+      K.needsUpdate = true;
+    });
+  }
+  const groundMat = new T.MeshStandardMaterial({ vertexColors: true, flatShading: true, roughness: 1 });
   {
     const W = X1 - X0, D = 330, sx = mobile ? 200 : 290, sz = mobile ? 110 : 150;
     const g = new T.PlaneGeometry(W, D, sx, sz);
     g.rotateX(-Math.PI / 2);
     g.translate((X0 + X1) / 2, 0, -D / 2 + 140);
-    const pos = g.attributes.position, col = [];
-    const grass = C('#647f57'), dark = C('#3b5c3d'), sand = C('#dcc896'), rock = C('#8f8c88'), snow = C('#f4f1ea');
-    const c = new T.Color();
-    for (let i = 0; i < pos.count; i++) {
-      const x = pos.getX(i), z = pos.getZ(i), y = height(x, z);
-      pos.setY(i, y);
-      if (y < -0.3) c.copy(sand);
-      else if (y > 14) c.copy(rock).lerp(snow, smooth(18, 24, y));
-      else c.copy(grass).lerp(dark, Math.min(1, Math.max(0, smooth(2, 8, y) * 0.8 + Math.sin(x * 0.3) * Math.sin(z * 0.27) * 0.15)));
-      if (y > -0.3 && y < 0.25 && seaW(x, z) > 0.2) c.copy(sand);
-      col.push(c.r, c.g, c.b);
-    }
-    g.setAttribute('color', new T.Float32BufferAttribute(col, 3));
+    const pos = g.attributes.position;
+    for (let i = 0; i < pos.count; i++) pos.setY(i, height(pos.getX(i), pos.getZ(i)));
     g.computeVertexNormals();
-    const ground = new T.Mesh(g, new T.MeshStandardMaterial({ vertexColors: true, flatShading: true, roughness: 1 }));
-    ground.receiveShadow = true;
-    scene.add(ground);
+    // laid in tiles, so the land behind you or out of sight is never worked out
+    const NX = 10, NZ = 5, P = g.attributes.position.array, N3 = g.attributes.normal.array, row = sx + 1;
+    for (let cz = 0; cz < NZ; cz++) for (let cx = 0; cx < NX; cx++) {
+      const x0 = Math.round(sx * cx / NX), x1 = Math.round(sx * (cx + 1) / NX), z0 = Math.round(sz * cz / NZ), z1 = Math.round(sz * (cz + 1) / NZ), w = x1 - x0 + 1, h = z1 - z0 + 1;
+      const tp = new Float32Array(w * h * 3), tn = new Float32Array(w * h * 3), idx = [];
+      for (let j = 0; j < h; j++) {
+        const at = ((z0 + j) * row + x0) * 3; tp.set(P.subarray(at, at + w * 3), j * w * 3); tn.set(N3.subarray(at, at + w * 3), j * w * 3);
+        if (j) for (let i = 1; i < w; i++) { const d = j * w + i, c = d - 1, u = d - w, l = u - 1; idx.push(l, c, u, c, d, u); }
+      }
+      const t = new T.BufferGeometry(); t.setAttribute('position', new T.BufferAttribute(tp, 3)); t.setAttribute('normal', new T.BufferAttribute(tn, 3)); t.setAttribute('color', new T.BufferAttribute(new Float32Array(w * h * 3), 3)); t.setIndex(idx);
+      const tile = new T.Mesh(t, groundMat); tile.receiveShadow = true; tile.matrixAutoUpdate = false; painted.push(tile); scene.add(tile);
+      tile.renderOrder = 3;                            // drawn after everything that stands on it, so what they hide is never worked out
+    }
   }
 
   /* --- the sea, with foam where it meets the shore --- */
@@ -382,39 +417,46 @@ if (!renderer) {
         gl_FragColor = vec4(c, 1.0);
       }`
   }));
-  water.rotation.x = -Math.PI / 2; water.position.set(seaX, -0.55, -105); water.renderOrder = -1;     // drawn first, so the sea bed under it costs nothing
+  water.rotation.x = -Math.PI / 2; water.position.set(seaX, -0.55, -105); water.renderOrder = 2.5;     // drawn just before the ground, so the sea bed under it costs nothing
   scene.add(water);
 
   /* --- the line: ballast, sleepers, rails, telegraph poles --- */
+  let bed = null; const sleeperMat = std('#6e4c36'), sleeperParts = [];
   {
     const n = pts.length - 1, tan = [];
     for (let k = 0; k <= n; k++) { const a = pts[(k - 1 + n) % n], b = pts[(k + 1) % n]; tan.push(new T.Vector3().subVectors(b, a).setY(0).normalize()); }
-    const ribbon = (half, y, color, rough, metal, off = 0, rag = 0) => {     // rag: a stony, uneven edge
+    const ribbon = (half, y, color, rough, metal, offs = [0], rag = 0) => {     // offs: one strip for each distance to the side; rag: a stony, uneven edge, and none of it on the bridges
       const pos = [], idx = [];
-      for (let k = 0; k <= n; k++) {
-        const p = pts[k], t = tan[k], px = -t.z, pz = t.x, j = k % n, a = half + rag * (Math.sin(j * 2.3) + Math.sin(j * 5.1 + 1)), b = half + rag * (Math.sin(j * 1.9 + 2) + Math.sin(j * 4.3));
+      const join = rag && offs.length > 1 ? 0.45 : 0;                       // the two beds of stones meet between the tracks
+      for (const off of offs) for (let k = 0; k <= n; k++) {
+        const p = pts[k], t = tan[k], px = -t.z, pz = t.x, j = k % n, a = half + (off ? join : 0) + rag * (Math.sin(j * 2.3 + off) + Math.sin(j * 5.1 + 1)), b = half + (off ? 0 : join) + rag * (Math.sin(j * 1.9 + 2) + Math.sin(j * 4.3 + off)), at = pos.length / 3;
         pos.push(p.x + px * (off - a), y, p.z + pz * (off - a), p.x + px * (off + b), y, p.z + pz * (off + b));
-        if (k > 0) { const b = (k - 1) * 2; idx.push(b, b + 1, b + 2, b + 1, b + 3, b + 2); }
+        if (k > 0 && !(rag && plan.overRiver(p.x, p.z))) idx.push(at - 2, at - 1, at, at - 1, at + 1, at);
       }
       const g = new T.BufferGeometry();
       g.setAttribute('position', new T.Float32BufferAttribute(pos, 3)); g.setIndex(idx); g.computeVertexNormals();
       const m = new T.Mesh(g, new T.MeshStandardMaterial({ color, roughness: rough, metalness: metal, side: T.DoubleSide }));
       m.receiveShadow = true; scene.add(m); return m;
     };
-    ribbon(2.15, 0.06, '#b9a585', 1, 0, 0, 0.09);
-    ribbon(0.07, 0.32, '#d4d8de', 0.35, 0.6, -0.62);
-    ribbon(0.07, 0.32, '#d4d8de', 0.35, 0.6, 0.62);
+    const O2 = plan.OFF;                             // the second track, for trains the other way
+    bed = ribbon(2.15, 0.06, '#b9a585', 1, 0, [0, O2], 0.09);
+    ribbon(0.07, 0.32, '#d4d8de', 0.35, 0.6, [-0.62, 0.62, O2 - 0.62, O2 + 0.62]);
     const sleepers = curve.getSpacedPoints(Math.round(L / 0.9));
-    const sl = new T.InstancedMesh(new T.BoxGeometry(0.42, 0.16, 2.3), std('#6e4c36'), sleepers.length);
-    const m4 = new T.Matrix4(), q = new T.Quaternion(), e = new T.Euler(), s1 = new T.Vector3(1, 1, 1), v = new T.Vector3();
-    sleepers.forEach((p, i) => {
-      const t = curve.getTangentAt(i / (sleepers.length - 1));
-      e.set(0, -Math.atan2(t.z, t.x), 0); q.setFromEuler(e);
-      m4.compose(v.set(p.x, 0.16, p.z), q, s1); sl.setMatrixAt(i, m4);
-    });
-    sl.receiveShadow = true; scene.add(sl);
+    // in stretches, so only those near the camera are drawn
+    const slG = new T.BoxGeometry(0.42, 0.16, 2.3), PER = 60, m4 = new T.Matrix4(), q = new T.Quaternion(), e = new T.Euler(), s1 = new T.Vector3(1, 1, 1), v = new T.Vector3();
+    slG.setIndex([...slG.index.array].filter((_, k) => Math.floor(k / 6) !== 3));       // nobody sees the underside
+    for (let i0 = 0; i0 < sleepers.length; i0 += PER) {
+      const part = sleepers.slice(i0, i0 + PER), sl = new T.InstancedMesh(slG, sleeperMat, part.length * 2);
+      part.forEach((p, j) => {
+        const t = curve.getTangentAt((i0 + j) / (sleepers.length - 1)), l = Math.hypot(t.x, t.z);
+        e.set(0, -Math.atan2(t.z, t.x), 0); q.setFromEuler(e);
+        m4.compose(v.set(p.x, 0.16, p.z), q, s1); sl.setMatrixAt(j, m4);
+        m4.setPosition(p.x - t.z / l * O2, 0.16, p.z + t.x / l * O2); sl.setMatrixAt(j + part.length, m4);
+      });
+      sl.receiveShadow = true; scene.add(sl); sleeperParts.push([sl, part[Math.floor(part.length / 2)]]);
+    }
     // telegraph poles on the far side of the front line, with sagging wires
-    const poleXs = []; for (let x = -30; x <= 410; x += 14) if (Math.abs(((x % SP) + SP) % SP - 0) > 8 && Math.abs(((x % SP) + SP) % SP - SP) > 8) poleXs.push(x);
+    const poleXs = []; for (let x = -30; x <= 410; x += 14) if (Math.abs(((x % SP) + SP) % SP - 0) > 8 && Math.abs(((x % SP) + SP) % SP - SP) > 8 && !plan.overRiver(x, 0) && !plan.inTunnel(x, zf(x), 1)) poleXs.push(x);
     const poleM = std('#6b5040');
     const polesI = new T.InstancedMesh(new T.CylinderGeometry(0.1, 0.13, 5.6, 6), poleM, poleXs.length);
     const armsI = new T.InstancedMesh(new T.BoxGeometry(0.12, 0.12, 1.4), poleM, poleXs.length);
@@ -511,26 +553,20 @@ if (!renderer) {
     if (z > zf(x) + 20 && z < RZ + 55 && Math.abs(z - RZ) > 5) continue;      // keep the camera's view clear
     if (Math.abs(x - (SP - 1)) < 19 && Math.abs(z - (zf(SP + 6) - 19)) < 8) continue;      // not inside the campus
     const y = height(x, z); if (y > 13) continue;
+    if (trackGap(x, z) < 5) { rand(); rand(); continue; }      // nor so near the second track that a branch would brush a train
     (Math.abs(x - fujiX) < 45 && z < 30 && rand() < 0.6 ? sakuraSpots : treeSpots).push([x, y, z, 0.7 + rand() * 0.8]);
   }
-  {
-    const mk = (geo, mat, n) => { const m = new T.InstancedMesh(geo, mat, Math.max(1, n)); m.castShadow = true; m.receiveShadow = true; scene.add(m); return m; };
-    const trunks = mk(new T.CylinderGeometry(0.12, 0.18, 1, 5), std('#7a5a3c'), treeSpots.length + sakuraSpots.length);
-    const cones = mk(new T.ConeGeometry(1, 2.6, 6), std('#ffffff'), treeSpots.length);
-    const balls = mk(new T.IcosahedronGeometry(1.1, 0), std('#ffffff'), sakuraSpots.length);
-    const m4 = new T.Matrix4(), col = new T.Color();
-    let k = 0;
-    treeSpots.forEach(([x, y, z, s], i) => {
-      m4.makeScale(s, s * 1.2, s); m4.setPosition(x, y + 0.6 * s, z); trunks.setMatrixAt(k++, m4);
-      m4.makeScale(s, s, s); m4.setPosition(x, y + 2.1 * s, z); cones.setMatrixAt(i, m4);
-      cones.setColorAt(i, col.set(['#5e8a4a', '#78a05a', '#4f7a43', '#8aa85e'][i % 4]));
-    });
-    sakuraSpots.forEach(([x, y, z, s], i) => {
-      m4.makeScale(s, s * 1.4, s); m4.setPosition(x, y + 0.7 * s, z); trunks.setMatrixAt(k++, m4);
-      m4.makeScale(s * 1.2, s, s * 1.2); m4.setPosition(x, y + 2 * s, z); balls.setMatrixAt(i, m4);
-      balls.setColorAt(i, col.set(i % 2 ? '#f4b6c6' : '#f8d2dc'));
-    });
-  }
+  // what the train passes between stations: the second track's express, a level crossing, a bridge, a tunnel (sights.js)
+  const uAt = s => (((s % L) + L) % L) / L;
+  const sights = window.AdityaSights(T, { scene, Batch, batchMat, groundMat, glow, plan, curve, L, uAt, sOfX, reduce, waterU });
+  painted.push(...sights.hillPaint); sights.hillPaint.forEach(m => { m.renderOrder = 3; }); bed.renderOrder = 2;
+  const places = window.AdityaSound({ audio: () => audio, on: soundOn });      // the sound of each place (sound.js)
+  // the seasons, the weather, the woods and the grass (nature.js)
+  const nature = window.AdityaNature(T, {
+    hill: plan.moundTop, hillX: (plan.TUN[0] + plan.TUN[1]) / 2, scene, mobile, reduce, zf, height, lineDist, trackGap, RZ, SP, seaW, trees: treeSpots, sakura: sakuraSpots, free: plan.free, onSeason: paintLand,
+    onPlatform: (x, z) => { const i = Math.round(x / SP), d = z - zf(x); return i >= 0 && i < N && Math.abs(x - i * SP) < (i === N - 1 ? 12 : 10) && d > -13 && d < 0; }
+  });
+  nature.weathered(groundMat, { ripple: true, shine: 0.3 }); nature.weathered(batchMat, { minY: 1.5 }); nature.weathered(bed.material, { amount: 0.6 }); nature.weathered(sleeperMat, { amount: 0.5 });
   const box = (w, h, d, c, x, y, z, ry = 0) => { const m = shadowy(new T.Mesh(new T.BoxGeometry(w, h, d), typeof c === 'string' ? std(c) : c)); m.position.set(x, y, z); m.rotation.y = ry; scene.add(m); return m; };
 
   /* --- Departure: a little town --- */
@@ -667,30 +703,24 @@ if (!renderer) {
   scene.add(bh);
 
   /* --- clouds, hot air balloons, birds --- */
-  // the clouds are one mesh, and the graphics card moves them: big, flat-bottomed heaps far off over the hills
-  const cloudU = { value: 0 };
+  // big, flat-bottomed heaps far off over the hills, each its own mesh, so only those in the sky you see are drawn
   const clouds = (() => {
-    const CB = Batch(), cx = [], R = X1 - X0 + 260;
+    const R = X1 - X0 + 260, all = [];
+    const mat = new T.MeshStandardMaterial({ color: '#ffffff', roughness: 1, flatShading: true });
+    // a cloud lets light through: its shaded side stays bright
+    mat.onBeforeCompile = sh => { sh.fragmentShader = sh.fragmentShader.replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\n  reflectedLight.directDiffuse *= 0.8; reflectedLight.indirectDiffuse *= 1.9;'); };
+    mat.customProgramCacheKey = () => 'cloud';
     for (let i = 0; i < 18; i++) {
       const x = X0 - 130 + (i + rand()) / 18 * R, far = i % 3 ? 1 : 0, z = far ? -150 - rand() * 95 : -95 - rand() * 40, y = (far ? 46 : 38) + rand() * 24, big = (far ? 1.5 : 0.95) * (0.75 + rand() * 0.6), v = 0.35 + rand() * 0.5, n = 6 + Math.floor(rand() * 4);
-      const from = CB.count();
+      const CB = Batch();
       for (let k = 0; k < n; k++) {
         const u = n > 1 ? k / (n - 1) * 2 - 1 : 0, r = (3.3 - 1.7 * u * u + rand() * 1.1) * big;
-        CB.add(new T.IcosahedronGeometry(1, 1), '#ffffff', x + u * 9.5 * big + rand() * 1.5, y + r * 0.42 + rand() * 0.8, z + (rand() - 0.5) * 5 * big, rand() * 3, rand() * 3, 0, r * 1.15, r * 0.82, r);
+        CB.add(new T.IcosahedronGeometry(1, 1), '#ffffff', u * 9.5 * big + rand() * 1.5, y + r * 0.42 + rand() * 0.8, z + (rand() - 0.5) * 5 * big, rand() * 3, rand() * 3, 0, r * 1.15, r * 0.82, r);
       }
-      for (let k = from; k < CB.count(); k++) cx.push(x, v);
+      const m = CB.mesh(mat, false); m.renderOrder = 4; m.userData = { x: x - (X0 - 130), v }; all.push(m); scene.add(m);
     }
-    const mat = new T.MeshStandardMaterial({ color: '#ffffff', roughness: 1, flatShading: true });
-    mat.onBeforeCompile = sh => {
-      sh.uniforms.uDrift = cloudU;
-      sh.vertexShader = 'attribute vec2 aC; uniform float uDrift; varying float vLow;\n' + sh.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>\n  transformed.x += mod(aC.x + uDrift * aC.y - (${(X0 - 130).toFixed(1)}), ${R.toFixed(1)}) + (${(X0 - 130).toFixed(1)}) - aC.x;`);
-      // a cloud lets light through: its shaded side stays bright
-      sh.fragmentShader = sh.fragmentShader.replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\n  reflectedLight.directDiffuse *= 0.8; reflectedLight.indirectDiffuse = reflectedLight.indirectDiffuse * 1.9 + reflectedLight.directDiffuse * 0.0;');
-    };
-    const m = CB.mesh(mat, false); m.geometry.setAttribute('aC', new T.Float32BufferAttribute(cx, 2)); m.frustumCulled = false;
-    return m;
+    return { material: mat, drift(t) { all.forEach(m => { m.position.x = (m.userData.x + t * m.userData.v) % R + X0 - 130; }); } };
   })();
-  scene.add(clouds);
   const balloons = [[70, 22, -40, '#cf3f28'], [205, 26, -50, '#2b4f8e'], [330, 20, -30, '#e9b23a']].map(([x, y, z, c]) => {
     const g = new T.Group(), BB = Batch();
     BB.add(new T.SphereGeometry(2.6, 12, 10), c, 0, 0, 0, 0, 0, 0, 1, 1.15, 1);
@@ -706,54 +736,9 @@ if (!renderer) {
   const birds = (() => { const g = new T.BufferGeometry(), a = new Float32Array(9 * 18); g.setAttribute('position', new T.BufferAttribute(a, 3).setUsage(T.DynamicDrawUsage));
     const m = new T.Mesh(g, birdM); m.frustumCulled = false; scene.add(m); return m; })();
 
-  /* --- the train: a cream and vermilion streamliner with two coaches --- */
-  const train = [], wheels = [];
-  const trainMat = new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.5, flatShading: false }), lampBasic = new T.MeshBasicMaterial({ vertexColors: true });
-  const winMat = new T.MeshStandardMaterial({ color: '#2a3540', roughness: 0.25, metalness: 0.3, emissive: '#ffcf7a', emissiveIntensity: 0 });
-  function car(kind) {
-    // each car is three meshes: the painted body, its glass, and its lamps
-    const g = new T.Group(), Lc = 5.2, PB = Batch(), GB = Batch(), KB = Batch();
-    const CR = '#f6eedb', VM = '#c8432c', DK = '#2b2f33';
-    PB.add(new T.BoxGeometry(Lc, 1.7, 1.9), CR, 0, 1.55, 0);
-    PB.add(new T.BoxGeometry(Lc, 0.32, 1.7), DK, 0, 2.55, 0);
-    PB.add(new T.BoxGeometry(Lc + 0.02, 0.36, 1.94), VM, 0, 1.0, 0);
-    GB.add(new T.BoxGeometry(Lc * 0.86, 0.5, 1.95), '#ffffff', 0, 1.85, 0);
-    PB.add(new T.BoxGeometry(Lc - 0.4, 0.4, 1.6), DK, 0, 0.55, 0);
-    for (let k = -1; k <= 1; k += 2) for (let s = -1; s <= 1; s += 2) PB.add(new T.CylinderGeometry(0.34, 0.34, 0.2, 14), DK, k * 1.7, 0.5, s * 0.78, Math.PI / 2);
-    if (kind === 'loco') {
-      PB.add(new T.SphereGeometry(1, 22, 14, 0, Math.PI), CR, Lc / 2, 1.55, 0, 0, Math.PI / 2, 0, 0.96, 0.95, 1.5);
-      PB.add(new T.SphereGeometry(1, 22, 8, 0, Math.PI, Math.PI * 0.55, Math.PI * 0.2), VM, Lc / 2, 1.55, 0, 0, Math.PI / 2, 0, 0.98, 0.97, 1.52);
-      KB.add(new T.SphereGeometry(0.18, 10, 8), '#fff4cf', Lc / 2 + 1.45, 1.75, 0);
-      PB.add(new T.CylinderGeometry(0.22, 0.3, 0.7, 10), DK, Lc / 2 - 0.4, 2.95, 0);
-      GB.add(new T.BoxGeometry(0.5, 0.45, 1.5), '#ffffff', Lc / 2 + 0.6, 2.0, 0, 0, 0, -0.6);
-    }
-    // side doorways (dark recesses); the leaves themselves are one instanced mesh for the whole train
-    const dx = kind === 'loco' ? [-1.6] : [1.3, -1.3];
-    dx.forEach(x => { for (const s of [-1, 1]) PB.add(new T.BoxGeometry(0.86, 1.47, 0.02), '#1d2024', x, 1.47, s * 0.952); });
-    g.userData.doors = dx;
-    if (kind === 'tail') for (let s = -1; s <= 1; s += 2) KB.add(new T.SphereGeometry(0.13, 8, 6), '#ff3b2a', -Lc / 2 - 0.05, 1.2, s * 0.6);
-    g.add(PB.mesh(trainMat), GB.mesh(winMat, false));
-    if (KB.count()) g.add(KB.mesh(lampBasic, false));
-    scene.add(g); return g;
-  }
-  train.push(car('loco'), car(''), car('tail'));
-  // door leaves: two per doorway, both sides; the platform side (the car's -z) slides open at stations
-  const leafSlots = [];
-  train.forEach((g, k) => g.userData.doors.forEach(x => { for (const s of [-1, 1]) for (const e of [-1, 1]) leafSlots.push({ k, x, s, e }); }));
-  const trainLeaves = new T.InstancedMesh(new T.BoxGeometry(0.42, 1.45, 0.03), new T.MeshStandardMaterial({ color: '#ece2cc', roughness: 0.5 }), leafSlots.length);
-  trainLeaves.frustumCulled = false; trainLeaves.castShadow = true; scene.add(trainLeaves);
+  /* --- the train: a cream and vermilion streamliner with two coaches (train.js) --- */
+  const cars = window.AdityaTrain(T, { scene, Batch, reduce }), train = cars.cars;
   let outDoor = 0;
-  const _lm = new T.Matrix4(), _lp = new T.Vector3(), _lq = new T.Quaternion(), _ls = new T.Vector3(1, 1, 1);
-  function placeLeaves() {
-    trainLeaves.visible = train[0].visible;
-    if (!trainLeaves.visible) return;
-    leafSlots.forEach((l, n) => {
-      const g = train[l.k], slide = l.s < 0 ? outDoor * 0.41 : 0;
-      _lm.compose(_lp.set(l.x + l.e * (0.215 + slide), 1.47, l.s * 0.968), _lq, _ls).premultiply(g.matrix);
-      trainLeaves.setMatrixAt(n, _lm);
-    });
-    trainLeaves.instanceMatrix.needsUpdate = true;
-  }
   const headH = glow.halo(0, 0, 0, 3.4, '#fff0c8', 1), tailH = [glow.halo(0, 0, 0, 1.4, '#ff3b2a', 1), glow.halo(0, 0, 0, 1.4, '#ff3b2a', 1)];
   glow.spill(train, 5.2);
 
@@ -850,6 +835,7 @@ if (!renderer) {
   const mSpeed = cm('#ffffff', { map: speedTex, emissive: '#ffffff', emissiveMap: speedTex, emissiveIntensity: 0.1 });
   const mClock = cm('#ffffff', { map: clockTex, emissive: '#ffffff', emissiveMap: clockTex, emissiveIntensity: 0.1 });
   const mPlate = cm('#ffffff', { map: plateTex, metalness: 0.4, roughness: 0.4 });
+  const cabWetU = { uT: { value: 0 }, uR: { value: 0 }, uV: { value: 0 }, uHi: { value: new T.Color('#dfe8f0') }, uLo: { value: new T.Color('#33404a') }, uW: { value: new T.Vector4(0, 0, 1, 1.9) }, uK: { value: 1 } }, cabWet = window.AdityaWetGlass(T, cabWetU, true);
   const mGlass = new T.MeshBasicMaterial({ map: glassTex, transparent: true, opacity: 0.05, depthWrite: false });
 
   // A point in the cab's own space (the eye at the origin) that shows at screen spot (nx, ny), d units ahead.
@@ -874,7 +860,8 @@ if (!renderer) {
     slab(trim, 0.004, -D, mTrim);
     const seal = rrect(new T.Shape(), a.x, a.y, b.x, b.y, r); seal.holes.push(rrect(new T.Path(), a.x + s, a.y + s, b.x - s, b.y - s, r - s));
     slab(seal, 0.02, -D - 0.04, mRubber);
-    const glass = new T.Mesh(new T.ShapeGeometry(rrect(new T.Shape(), a.x, a.y, b.x, b.y, r)), mGlass); glass.position.z = -D - 0.03; cabParts.add(glass);
+    const glass = new T.Mesh(new T.ShapeGeometry(rrect(new T.Shape(), a.x, a.y, b.x, b.y, r)), mGlass); glass.position.z = -D - 0.03; glass.layers.set(1); cabParts.add(glass);
+    const rain = new T.Mesh(glass.geometry, cabWet); rain.position.z = -D - 0.028; rain.renderOrder = 2; rain.layers.set(1); cabParts.add(rain); cabBits.rain = rain; cabWetU.uK.value = 0.62 / hh;
     // the dashboard: a slab across the bottom, its dark top running back under the glass
     const Df = 0.82, top = P(0, dashTop, Df).y, bot = -3 * hh;
     const dash = new T.Mesh(new T.BoxGeometry(2 * far, top - bot, 0.36), [mDashF, mDashF, mDashT, mDashF, mDashF, mDashF]);
@@ -902,13 +889,13 @@ if (!renderer) {
     const rod = new T.Mesh(new T.CylinderGeometry(R * 0.07, R * 0.07, R * 1.5, 10), mChrome); rod.position.y = R * 0.75; arm.add(rod);
     const knob = new T.Mesh(new T.SphereGeometry(R * 0.26, 16, 12), mBlack); knob.position.y = R * 1.55; arm.add(knob);
     cabParts.add(lv); cabBits.lever = arm;
-    // a wiper at rest along the bottom of the glass
+    // a wiper, at rest along the bottom of the glass until it rains
     const wp = P(Math.min(0.5, gcx - 0.1), wb + 0.035, D - 0.02), wl = 0.62 * hh;
     const wiper = new T.Group(); wiper.position.copy(wp); wiper.rotation.z = 0.07;
     const wArm = new T.Mesh(new T.BoxGeometry(wl, 0.012 * hh, 0.006), mBlack); wArm.position.x = wl / 2; wiper.add(wArm);
     const blade = new T.Mesh(new T.BoxGeometry(wl * 0.8, 0.02 * hh, 0.01), mRubber); blade.position.set(wl * 0.55, 0.012 * hh, -0.004); wiper.add(blade);
     const pivot = new T.Mesh(new T.CylinderGeometry(0.025 * hh, 0.025 * hh, 0.02, 12), mChrome); pivot.rotation.x = Math.PI / 2; wiper.add(pivot);
-    cabParts.add(wiper);
+    cabParts.add(wiper); cabBits.wiper = wiper; cabWetU.uW.value.set(wp.x * (D + 0.028) / (D - 0.02), wp.y * (D + 0.028) / (D - 0.02), wl * 1.0, 1.9);
     // a roof lamp, and an omamori charm hanging from the roof that swings with the train
     const rl = P(Math.min(0.6, vpx), wt + (1 - wt) * 0.55, 0.9);
     const lamp = new T.Mesh(new T.SphereGeometry(0.05 * hh, 16, 10, 0, Math.PI * 2, 0, Math.PI / 2), mLampC); lamp.rotation.x = Math.PI; lamp.position.copy(rl); cabParts.add(lamp);
@@ -993,7 +980,6 @@ if (!renderer) {
   const LEANW = [-10.5, 10.6, 24, -6, 4.5, -9], LEANP = [0, 13.5, 27, 1.5, -4, -6];
   let lean2 = 0;
   let fSnap = true, lean = 0, glance = 0, hYaw = 0, hPitch = 0, jolt = 0, joltV = 0, swZ = 0, swZv = 0, swX = 0, swXv = 0, accS = 0, prevVel = 0, needle = 0;
-  const uAt = s => (((s % L) + L) % L) / L;
   function setCab(on) {
     cab = on; first = true; fSnap = true;
     train.forEach(g => { g.visible = !on; });
@@ -1069,12 +1055,12 @@ if (!renderer) {
   }
   const walkEnv = { hor: new T.Color('#ffe4bf'), sunC: new T.Color('#ffffff'), sunI: 1, sunDir: new T.Vector3(0, 1, 0), lights: 0, lat: 0, jolt: 0, joltV: 0, acc: 0, heading: 0 };
   if (window.AdityaWalk && walkBtn) {
-    try { walk = window.AdityaWalk(T, { reduce, mobile, canvas, onDoor: () => { if (soundOn()) hiss(0.6); }, onCab: walkToCab, onStand: () => leaveSeat(),
+    try { walk = window.AdityaWalk(T, { reduce, mobile, canvas, onDoor: () => { if (soundOn()) hiss(0.6); }, onCab: walkToCab, onStand: () => leaveSeat(), onCat: on => life && life.catAboard ? life.catAboard(on) : null, always: dbg,
       // a rider stepped out of a coach door onto the platform: the station's people carry them on from the same spot
       onAlight: (look, px, pz) => { if (life && svcK >= 0) { const q = coachToLocal(svcK, px, pz); life.alightAt(svcK, look, q.x, q.z); } } }); }
     catch (e) { walk = null; console.warn('coach walk unavailable', e); }
     if (dbg && walk) window.__walk = walk;
-    if (dbg) window.__sky = sky;
+    if (dbg) { window.__curve = curve; window.__sky = sky; window.__nature = nature; window.__sights = sights; window.__cars = cars; const w = /[?&]wx=(\w+):(\w+)/.exec(location.search); if (w) nature.choose(w[1], w[2]); }
   }
   /* --- the small Aditya's photos: each one he takes slides in as a print and develops --- */
   const SHOTS = [['japan/lookout', 'japan/mountain-evening', 'japan/valley-sunset'], ['japan/temple-2024', 'japan/stone', 'japan/utsunomiya'], ['japan/city-sea', 'japan/arcade-night', 'japan/express-seats'], ['japan/arcade-night', 'japan/red-signal', 'japan/mountain-evening'],
@@ -1115,9 +1101,16 @@ if (!renderer) {
   /* --- the hour: the line runs on Hyderabad time, and visitors can look at another part of the day --- */
   const hourBtn = document.getElementById('hourbtn'), hourBox = document.getElementById('hourbox'), hourT = document.getElementById('hourt'), hourR = document.getElementById('hourr'), hourNow = document.getElementById('hournow');
   const fmt = m => { m = Math.floor(m) % 1440; const h = Math.floor(m / 60); return `${h % 12 || 12}:${String(m % 60).padStart(2, '0')} ${h < 12 ? 'am' : 'pm'}`; };
-  let hourShown = '', meShown = -1;
+  let hourShown = '', meShown = -1, skyShown = '';
+  const skyBtns = [...document.querySelectorAll('#hourbox [data-se], #hourbox [data-sk]')], wetBtn = document.getElementById('wetbtn');
   function hourUi() {
-    const m = sky.clock.minutes(), live = sky.clock.live(), text = live ? `${fmt(m)} in Hyderabad` : `Showing ${fmt(m)}`;
+    const m = sky.clock.minutes(), own = nature.chosen, live = sky.clock.live() && !own, text = sky.clock.live() ? `${fmt(m)} in Hyderabad` : `Showing ${fmt(m)}`;
+    const now = nature.S.season + nature.S.sky + own;
+    if (now !== skyShown) {
+      skyShown = now; wetBtn.textContent = nature.S.season === 'winter' ? 'Snow' : 'Rain'; hourShown = '';
+      skyBtns.forEach(b => b.setAttribute('aria-pressed', (b.dataset.se || b.dataset.sk) === (b.dataset.se ? nature.S.season : nature.S.sky)));
+      hourBtn.classList.toggle('wet', nature.S.sky === 'wet' && nature.S.season !== 'winter'); hourBtn.classList.toggle('snowy', nature.S.sky === 'wet' && nature.S.season === 'winter');
+    }
     if (text !== hourShown) {
       hourShown = text; hourT.textContent = text; hourBtn.classList.toggle('moon', sky.out.el < -2); hourBtn.classList.toggle('away', !live); hourNow.hidden = live;
       if (document.activeElement !== hourR || live) hourR.value = m; hourR.setAttribute('aria-valuetext', fmt(m));
@@ -1139,27 +1132,32 @@ if (!renderer) {
     if (window.ResizeObserver) new ResizeObserver(soon).observe(document.body);     // fonts and pictures arriving move the words
     hourBtn.addEventListener('click', () => show(hourBox.hidden));
     hourR.addEventListener('input', () => { sky.clock.set(+hourR.value); hourUi(); });
-    hourBox.addEventListener('click', e => { const b = e.target.closest('[data-m]'); if (b) sky.clock.set(+b.dataset.m, !reduce); });
-    hourNow.addEventListener('click', () => sky.clock.set(null, !reduce));
+    hourBox.addEventListener('click', e => {
+      const b = e.target.closest('[data-m], [data-se], [data-sk]'); if (!b) return;
+      if (b.dataset.m) sky.clock.set(+b.dataset.m, !reduce); else if (b.dataset.se) nature.choose(b.dataset.se); else nature.choose(undefined, b.dataset.sk);
+    });
+    hourNow.addEventListener('click', () => { sky.clock.set(null, !reduce); nature.choose(null, null); });
     addEventListener('pointerdown', e => { if (!hourBox.hidden && !e.target.closest('.hour')) show(false); });
     addEventListener('keydown', e => { if (e.key === 'Escape' && !hourBox.hidden) { e.preventDefault(); show(false); hourBtn.focus(); } });
   }
   /* --- life at the stations: furniture, signals, people, pigeons and a cat (life.js) --- */
   let life = null;
+  if (window.AdityaPeople) window.AdityaPeople.season = nature.S.season;      // scarves in winter, straw hats in summer
   if (window.AdityaLife) {
     try {
       life = window.AdityaLife(T, {
-        scene, stations: stInfo, N, reduce, mobile, glow, clock: sky.clock, onShot: takeShot, getAudio: () => audio, soundOn,
+        scene, stations: stInfo, N, reduce, mobile, glow, beside, clock: sky.clock, onShot: takeShot, getAudio: () => audio, soundOn,
         seatCount: () => (walk && walk.seatCount ? walk.seatCount() : 0),
         seatKept: k => !!(walk && walk.seatKept && walk.seatKept(k)),
         seatsFor: id => (walk && walk.seatsFor ? walk.seatsFor(id) : []),
-        onRiders: list => { if (walk && walk.setRiders) walk.setRiders(list); }
+        onRiders: list => { if (walk && walk.setRiders) walk.setRiders(list); cars.setRiders(list, walking || first); }
       });
       stInfo.forEach(s => s.extras.forEach(m => { m.visible = false; }));
       if (dbg) window.__life = life;
     } catch (e) { life = null; console.warn('station life unavailable', e); }
   }
   glow.build();
+  nature.begin(0);
   function setWalkBtn(on, label) {
     walkBtn.setAttribute('aria-pressed', on);
     walkBtn.querySelector('span').textContent = label || (on ? 'Step off' : 'Walk the coaches');
@@ -1372,8 +1370,7 @@ if (!renderer) {
     { const want = life && life.doorsOpen({ shut: doorsClosing }) ? 1 : 0;
       outDoor = reduce ? want : Math.max(0, Math.min(1, outDoor + Math.sign(want - outDoor) * dt * 1.6));
       if (walking && walk.setDoors) walk.setDoors(want);
-      placeLeaves(); }
-    wheels.forEach(w => { w.rotation.y = dist / 0.34; });
+      cars.update(dt, t, { outDoor, lights: sky.out.lights, hor: sky.out.hor, jolt }); }
 
     // camera: outside the loop's front, a little above; follows the train all the way round
     mouse.x += (mouse.tx - mouse.x) * 0.05; mouse.y += (mouse.ty - mouse.y) * 0.05;
@@ -1462,6 +1459,17 @@ if (!renderer) {
     }
     sky.dome.position.copy(camera.position);
 
+    sleeperParts.forEach(([m, p]) => { m.visible = Math.hypot(p.x - camera.position.x, p.z - camera.position.z) < 150; });
+    // the weather, the wind, and what the train meets between stations
+    const eyeS = walking ? trainS + walk.offset() : cab ? trainS + EYE : -999, inside = walking || cab, dk = inside ? sights.dark(eyeS) : 0;
+    nature.update({ dt, t, camera, near: tx, night: 1 - sky.out.day, hor: sky.out.hor, H: canvas.height, dark: dk, high: !inside });
+    sky.wx.gloom = nature.S.gloom; sky.wx.white = nature.S.season === 'winter' ? 1 : 0;
+    clouds.material.color.setScalar(1 - nature.S.gloom * (sky.wx.white ? 0.12 : 0.34));
+    sights.express.update({ dt, trainS, vel, lights: sky.out.lights, blocked: false, onMeet: () => { if (inside) { joltV += 1.6; } } });
+    sights.crossing.update({ dt, t, nose: trainS + 4.2, tail: trainS - 13.8, vel, express: sights.express.span(), eyeX: camera.position.x, inside, rain: nature.S.rain, bell: places.kan });
+    { const ts = trainS - 5, wrapD = d => { d = ((d % L) + L) % L; return d > L / 2 ? d - L : d; };
+      places.update({ dt, t, cp, speed, day: sky.out.day, season: nature.S.season, rain: nature.S.rain, snow: nature.S.snow > 0.3, wind: nature.S.wind, view: walking ? 'coach' : cab ? 'cab' : 'out', open: walking && walk.doorsOpen ? walk.doorsOpen() : 0, dark: inside ? dk : 0, river: wrapD(ts - sights.bridgeS), express: sights.express.near(ts) }); }
+
     // light and colour: the hour in Hyderabad, and the station's mood
     sky.clock.tick(dt);
     const sk = sky.update(cp, t);
@@ -1476,23 +1484,30 @@ if (!renderer) {
     if (sk.disc > 0.02) { waterU.uLit.value.copy(sk.sunV); waterU.uLitC.value.copy(sk.sun); waterU.uLitA.value = sk.disc * (0.35 + 0.65 * smooth(30, 6, sk.el)); }
     else { waterU.uLit.value.copy(sk.moonV); waterU.uLitC.value.copy(moonC); waterU.uLitA.value = sk.moon * 0.6; }
     const lights = sk.lights;
-    winMat.emissiveIntensity = 0.12 + lights * 1.1;
     lampMats.forEach(m => { m.emissiveIntensity = 0.2 + lights * 1.6; });
     towerMats.forEach(m => { m.emissiveIntensity = 0.3 + lights * 1.4; });
     practical(dt, cp, lights, cab);
-    if (walking) { walkEnv.hor.copy(sk.hor); walkEnv.sunC.copy(sun.color); walkEnv.sunI = sun.intensity; walkEnv.sunDir.copy(sd); walkEnv.lights = lights; }
+    if (walking) { walkEnv.hor.copy(sk.hor); walkEnv.sunC.copy(sun.color); walkEnv.sunI = sun.intensity; walkEnv.sunDir.copy(sd); walkEnv.lights = lights; walkEnv.rain = nature.S.rain; walkEnv.dark = dk; walkEnv.speed = Math.min(1, Math.abs(vel) / 26); }
     if (cab) {
       cabHemi.color.copy(hemi.color); cabHemi.intensity = 0.55 + sun.intensity * 0.25;
       cabSun.color.copy(sun.color); cabSun.intensity = sun.intensity * 0.5;
       cabLamp.intensity = lights * 0.9; mLampC.emissiveIntensity = 0.1 + lights * 1.4;
       mSpeed.emissiveIntensity = mClock.emissiveIntensity = 0.08 + lights * 0.55;
+      if (dk > 0) { cabHemi.intensity *= 1 - dk * 0.6; cabSun.intensity *= 1 - dk; cabLamp.intensity = Math.max(cabLamp.intensity, dk * 0.8); mLampC.emissiveIntensity = Math.max(mLampC.emissiveIntensity, dk * 1.4); mSpeed.emissiveIntensity = mClock.emissiveIntensity = Math.max(mSpeed.emissiveIntensity, dk * 0.6); }
+      const wetR = nature.S.rain * (1 - dk);
+      if (cabBits.rain) {
+        cabBits.rain.visible = wetR > 0.03; cabWetU.uR.value = wetR; cabWetU.uHi.value.copy(sk.hor).lerp(white1, 0.25); cabWetU.uLo.value.copy(sk.hor).multiplyScalar(0.34);
+        const PW = cabWetU.uW.value.w, u0 = (cabWetU.uT.value / PW) % 1;
+        if (!reduce && (wetR > 0.05 || u0 > 0.02)) cabWetU.uT.value += dt; else if (!reduce) cabWetU.uT.value = Math.round(cabWetU.uT.value / PW) * PW;      // it finishes its sweep, then rests
+        const u = (cabWetU.uT.value / PW) % 1; cabBits.wiper.rotation.z = 0.07 + (u < 0.5 ? u * 2 : 2 - u * 2) * (Math.PI - 0.14);
+      }
     }
     beacon.visible = Math.sin(t * 3) > 0.2;
     bhU.uTime.value = t; bhU.uA.value = weight(cp, 3, 0.9); bh.lookAt(camera.position); bh.visible = bhU.uA.value > 0.01;
     petU.uTime.value = t; petU.uA.value = weight(cp, 5, 0.8) * 0.9; petals.visible = petU.uA.value > 0.01;
 
     // living details
-    cloudU.value = t;
+    clouds.drift(t);
     balloons.forEach((b, i) => { b.position.y = b.userData.y + Math.sin(t * 0.4 + i * 2) * 1.2; b.position.x = b.userData.x + Math.sin(t * 0.05 + i) * 12; b.rotation.y = t * 0.1 + i; });
     boats.forEach((b, i) => { b.position.y = -0.25 + Math.sin(t * 1.4 + i) * 0.12; b.rotation.z = Math.sin(t * 1.1 + i) * 0.08; b.rotation.y = i; });
     planes.forEach(pl => { const k = pl.userData.k, a = t * 0.35 + k * 2.1, r = 9 + k * 2.5;
@@ -1519,19 +1534,24 @@ if (!renderer) {
 
     if (dbg && window.__cam) { const c = window.__cam; camera.position.set(c[0], c[1], c[2]); camera.lookAt(c[3], c[4], c[5]); }
     if (life) {
-      try { life.update(dt, t, { trainS, vel, S, L, walking, cab, cabEye: EYE, stopTarget, stopAt, lights, camera, shut: doorsClosing, walkDoors: walking ? coachDoorsAt(svcK) : null, walkSign: walking ? walkSignZone() : null, svcK }); }
+      try { life.update(dt, t, { rain: nature.S.rain, trainS, vel, S, L, walking, cab, cabEye: EYE, stopTarget, stopAt, lights, camera, shut: doorsClosing, walkDoors: walking ? coachDoorsAt(svcK) : null, walkSign: walking ? walkSignZone() : null, svcK }); }
       catch (e) { console.warn('station life stopped', e); life = null; }
     }
     if (!(dbg && window.__noRender)) {                // (tests only: run the logic without drawing)
     if (quality.shadows(Math.abs(vel) > 0.5 || first)) renderer.shadowMap.needsUpdate = true;
-    renderer.render(scene, camera);
-    if (cab) { renderer.autoClear = false; renderer.clearDepth(); renderer.render(cabScene, cabCam); renderer.autoClear = true; }
-    else if (walking) { renderer.autoClear = false; renderer.clearDepth(); renderer.render(walk.scene, walk.cam); renderer.autoClear = true; }
+    if (cab || walking) {
+      // the cab or the coach first, in the front slice of the depth buffer; then the world, which costs nothing where it can't be seen; then the glass over both
+      const S2 = cab ? cabScene : walk.scene, C2 = cab ? cabCam : walk.cam, gl = renderer.getContext();
+      gl.depthRange(0, 0.05); C2.layers.set(0); renderer.render(S2, C2); renderer.autoClear = false;
+      gl.depthRange(0.05, 1); renderer.render(scene, camera);
+      gl.depthRange(0, 0.05); C2.layers.set(1); renderer.render(S2, C2);
+      gl.depthRange(0, 1); renderer.autoClear = true;
+    } else renderer.render(scene, camera);
     }
 
     // rail clacks, arrival chime (by scrolling or by the station buttons), LED board
     const j = Math.floor(trainS / 12);
-    if (j !== joint) { if (soundOn()) clack(0.4 + speed); joint = j; joltV -= 0.9 * speed; }
+    if (j !== joint) { if (soundOn()) { clack(0.4 + speed); if (Math.abs(trainS - 5 - sights.bridgeS) < 10) places.hollow(0.5 + speed); } joint = j; joltV -= 0.9 * speed; }
     if (audio) audio.rumble.gain.value += ((soundOn() ? 0.04 + speed * 0.5 : 0) - audio.rumble.gain.value) * 0.1;
     const moving = Math.abs(vel) > 1.5;
     if (moving) { wasMoving = true; still = 0; } else if (wasMoving && (still += dt) > 0.3) { wasMoving = false; if (Math.abs(cp - Math.round(cp)) < 0.04) { if (soundOn()) chime(); if (dbg) window.__chimes = (window.__chimes || 0) + 1; } }
