@@ -410,6 +410,7 @@ window.AdityaNature = function (T, o) {
   /* ---------- every frame ----------
      e: dt, t, camera, near (x of the train), night 0…1, hor (the horizon's colour), H (canvas pixels high), dark (0…1: in a tunnel) */
   let started = false, fall = 0, drift = 0, slow = false;
+  const gC = new T.Vector3();
   function update(e) {
     const { dt, t, camera } = e;
     if (t - checked > 20 || t < checked) { checked = t; plan(); }
@@ -420,6 +421,12 @@ window.AdityaNature = function (T, o) {
     if (!started) camera.getWorldPosition(lastC); started = true;
     setSeason(S.season, e.near);
     for (let i = 0; i < 2 && queue.length; i++) grow(queue.pop(), season);
+    // far off, the grass thins out: a blade there is smaller than a pixel (the tufts are in random order, so fewer of them is an even thinning)
+    camera.getWorldPosition(gC);
+    for (const s of stretches.values()) if (s.band === 'g' && s.mesh && s.mesh.visible) {
+      const d = Math.hypot(Math.max(0, Math.abs(gC.x - s.x) - SPAN / 2), gC.z - zf(Math.max(s.x - SPAN / 2, Math.min(s.x + SPAN / 2, gC.x)))), n = s.mesh.geometry.attributes.position.count;
+      const w = Math.max(0.16, 1 - Math.max(0, d - 42) / 110); s.mesh.geometry.setDrawRange(0, w > 0.99 ? Infinity : Math.floor(n * w / 3) * 3);
+    }
     U.uWT.value = reduce ? 0 : t; U.uWind.value = S.wind; U.uSnow.value = S.cover; U.uWet.value = S.wet; U.uWetC.value.copy(e.hor);
 
     // the box of rain or snow hangs in front of the camera, and its drops belong to the world, not to the camera
