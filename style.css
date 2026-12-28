@@ -364,6 +364,8 @@ html:not(.walking) .dock.aside:not(.open):not(:has(:focus-visible)){opacity:0;vi
   linear-gradient(rgba(var(--m),.72),rgba(var(--m),1) 46%,rgba(var(--m),1) 78%,rgba(var(--m),.86))}
 [data-hour=low] .mist{--m:244,224,206}
 [data-hour=night] .mist{--m:52,62,98}
+@keyframes clear{to{opacity:0;visibility:hidden}}      /* and by itself, should the 3D never start */
+.mist{animation:clear .8s 9s forwards}
 .mist.up{opacity:0;transform:translateY(-7%) scale(1.09);transition:opacity 2.4s cubic-bezier(.3,.1,.4,1),transform 4s ease-out}
 .mist.quick{opacity:0;transition:opacity .5s}
 .no-gl .mist{display:none}

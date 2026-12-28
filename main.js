@@ -1008,6 +1008,7 @@ if (!renderer) {
     applyProj();
     root.classList.toggle('in-cab', on);
     if (viewBtn) { viewBtn.setAttribute('aria-pressed', on); viewBtn.querySelector('span').textContent = on ? 'Outside view' : "Driver's view"; }
+    document.querySelectorAll('[data-ride=cab]').forEach(b => { b.setAttribute('aria-pressed', on); b.querySelector('b').textContent = on ? 'Outside view' : "Driver's view"; b.querySelector('span').textContent = on ? 'leave the cab' : 'from the cab'; });
   }
   let switching = false;
   function toggleView() {

@@ -27,12 +27,12 @@ window.AdityaCrew = function (T, W) {
   /* --- their words --- */
   const layer = document.createElement('div'); layer.className = 'chatter crewtalk'; layer.setAttribute('aria-hidden', 'true'); W.canvas.after(layer);
   let bub = null, bubT = 0;
-  function hush() { if (!bub) return; const b = bub; bub = null; b.classList.remove('on'); setTimeout(() => b.remove(), 300); }
+  function hush() { if (!bub) return; const b = bub; bub = null; W.quiet(false); b.classList.remove('on'); setTimeout(() => b.remove(), 300); }
   function say(line, sub) {
     hush();
     const b = document.createElement('div'); b.className = 'bub'; const p = document.createElement('p'); p.textContent = line; b.append(p);
     const s = document.createElement('small'); s.lang = 'ja'; s.textContent = sub; b.append(s); layer.append(b);
-    b._w = b.offsetWidth || 160; bub = b; bubT = 2.2 + line.length * 0.062; requestAnimationFrame(() => b.classList.add('on'));
+    b._w = b.offsetWidth || 160; b._h = b.offsetHeight || 80; bub = b; W.quiet(true); bubT = 2.2 + line.length * 0.062; requestAnimationFrame(() => b.classList.add('on'));
   }
   const v = new T.Vector3();
   function onScreen(x, z, y = 1.2) { v.set(x, y, z).project(cam); return v.z < 1 && Math.abs(v.x) < 1.15 && Math.abs(v.y) < 1.4; }
@@ -46,7 +46,7 @@ window.AdityaCrew = function (T, W) {
   }
 
   function enter() {
-    told.clear(); hush();
+    told.clear(); hush(); c.first = reduce ? 0.3 : 2.6;                        // the note on how to walk comes first
     const p = st.seat ? post(coachOf(st.z), false) : post(0, false);
     Object.assign(c, { on: true, i: p.i, x: p.x, z: p.z, tx: p.x, tz: p.z, yaw: 0, state: 'post', t: 0, bow: 0, gait: 0, arm: 0, dir: 1, wait: st.seat ? 14 : 0 });
     P.root.visible = true; place();
@@ -101,7 +101,7 @@ window.AdityaCrew = function (T, W) {
       yawT = c.dir < 0 && sitting ? Math.PI : dz < 0 ? Math.PI - 0.25 : -0.25;           // turned to the aisle, facing the way you'll come
       if (!sitting && dist < 7) { yawT = c.yaw + Math.max(-0.7, Math.min(0.7, angDiff(toYou, c.yaw))); look = 1; }
       const th = theme(c.i);
-      if (!sitting && !told.has(th) && dist < 7 && dist > 1.1 && c.t > 0.3 && visible(c.x, c.z) && (coachOf(st.z) === c.i || W.doors[coachOf(st.z)].open > 0.6)) { told.add(th); c.state = 'greet'; c.t = 0; c.th = th; }
+      if (!sitting && !told.has(th) && dist < 7 && dist > 1.1 && c.t > (told.size ? 0.3 : c.first) && visible(c.x, c.z) && (coachOf(st.z) === c.i || W.doors[coachOf(st.z)].open > 0.6)) { told.add(th); c.state = 'greet'; c.t = 0; c.th = th; }
       else if (c.t > 0.8) decide();
     } else if (c.state === 'greet') {
       yawT = toYou; look = 1;
@@ -144,7 +144,7 @@ window.AdityaCrew = function (T, W) {
       if ((bubT -= dt) < 0 || dist > 9 || !st.active) { hush(); return; }
       v.set(c.x, 1.98, c.z).project(cam); const w = innerWidth, hh = W.canvas.clientHeight, vis = v.z < 1 && Math.abs(v.x) < 1.25 && Math.abs(v.y) < 1.5 && dist > 0.8;
       if (bub._vis !== vis) { bub._vis = vis; bub.style.visibility = vis ? '' : 'hidden'; }
-      if (vis) { const bx = Math.max(bub._w / 2 + 8, Math.min(w - bub._w / 2 - 8, (v.x + 1) / 2 * w)), by = Math.max(150, (1 - v.y) / 2 * hh); bub.style.transform = `translate(${bx.toFixed(1)}px, ${by.toFixed(1)}px) translate(-50%, -100%)`; }
+      if (vis) { const bx = Math.max(bub._w / 2 + 8, Math.min(w - bub._w / 2 - 8, (v.x + 1) / 2 * w)), by = Math.max((w <= 900 ? 122 : 72) + bub._h, (1 - v.y) / 2 * hh); bub.style.transform = `translate(${bx.toFixed(1)}px, ${by.toFixed(1)}px) translate(-50%, -100%)`; }
     }
   }
   return {

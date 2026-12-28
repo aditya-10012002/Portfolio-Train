@@ -934,7 +934,7 @@ window.AdityaWalk = function (T, opt) {
     if (P.look.kid && P.see) P.arms[0].rotation.set(-2.5, 0, -0.3 + Math.sin(t * 10) * 0.3);                                    // the child waves
   }
   // the conductor (crew.js)
-  const crew = window.AdityaCrew ? window.AdityaCrew(T, { st, scene, cam, reduce, NC, CL, PITCH, zR, zF, angDiff, doors, riders: riderMeshes, canvas, theme: i => cars[i].dataset.theme }) : null;
+  const crew = window.AdityaCrew ? window.AdityaCrew(T, { st, scene, cam, reduce, NC, CL, PITCH, zR, zF, angDiff, doors, riders: riderMeshes, canvas, theme: i => cars[i].dataset.theme, quiet: on => { if (on) hideHint(); else if (st.active && !st.seat && st.z > ZMAX - 0.3 && Math.abs(st.yaw) < 0.4) setHint(startHint, 6000); } }) : null;
   let joltNow = 0;
   function poseRiders(t) {
     const PPL = window.AdityaPeople;
