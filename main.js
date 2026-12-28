@@ -404,8 +404,9 @@ if (!renderer) {
     for (let k = 0; k <= n; k++) { const a = pts[(k - 1 + n) % n], b = pts[(k + 1) % n]; tan.push(new T.Vector3().subVectors(b, a).setY(0).normalize()); }
     const ribbon = (half, y, color, rough, metal, offs = [0], rag = 0) => {     // offs: one strip for each distance to the side; rag: a stony, uneven edge, and none of it on the bridges
       const pos = [], idx = [];
+      const join = rag && offs.length > 1 ? 0.45 : 0;                       // the two beds of stones meet between the tracks
       for (const off of offs) for (let k = 0; k <= n; k++) {
-        const p = pts[k], t = tan[k], px = -t.z, pz = t.x, j = k % n, a = half + rag * (Math.sin(j * 2.3 + off) + Math.sin(j * 5.1 + 1)), b = half + rag * (Math.sin(j * 1.9 + 2) + Math.sin(j * 4.3 + off)), at = pos.length / 3;
+        const p = pts[k], t = tan[k], px = -t.z, pz = t.x, j = k % n, a = half + (off ? join : 0) + rag * (Math.sin(j * 2.3 + off) + Math.sin(j * 5.1 + 1)), b = half + (off ? 0 : join) + rag * (Math.sin(j * 1.9 + 2) + Math.sin(j * 4.3 + off)), at = pos.length / 3;
         pos.push(p.x + px * (off - a), y, p.z + pz * (off - a), p.x + px * (off + b), y, p.z + pz * (off + b));
         if (k > 0 && !(rag && plan.overRiver(p.x, p.z))) idx.push(at - 2, at - 1, at, at - 1, at + 1, at);
       }
