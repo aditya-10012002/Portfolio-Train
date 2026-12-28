@@ -62,11 +62,13 @@
   function randomLook(r, style) {
     const kinds = style || ['casual', 'casual', 'suit', 'jacket', 'dress', 'uniform', 'kurta'];
     const kind = pick(r, kinds);
+    const se = window.AdityaPeople ? window.AdityaPeople.season : '', cold = se === 'winter';
     const top = kind === 'suit' ? pick(r, ['#1f2430', '#2f3a44', '#3b4252', '#4a4a4a']) : kind === 'uniform' ? pick(r, ['#1f2b45', '#22262e']) : pick(r, TOPS);
     return {
       kind, skin: pick(r, SKIN), hair: pick(r, HAIR), top, bottom: kind === 'suit' ? top : kind === 'kurta' ? pick(r, ['#f2ead8', '#efe3cb', '#ffffff']) : pick(r, BOTTOMS),
       shoe: pick(r, ['#1c1a17', '#3a2a20', '#f2ead8', '#6b4a3a']),
-      hat: r() < 0.22 ? pick(r, ['cap', 'cap', 'straw', 'beanie']) : null, hatC: pick(r, TOPS),
+      hat: r() < (cold ? 0.42 : 0.22) ? pick(r, cold ? ['beanie', 'beanie', 'cap'] : se === 'summer' ? ['cap', 'straw', 'straw'] : ['cap', 'cap', 'straw', 'beanie']) : null, hatC: pick(r, TOPS),
+      scarf: cold && r() < 0.6 ? pick(r, ['#c8432c', '#e9b23a', '#f2ead8', '#3f6a57', '#8a3024', '#2b4f8e']) : null, umb: Math.floor(r() * 5),
       bag: r() < 0.4 ? pick(r, ['shoulder', 'back', 'back']) : null, bagC: pick(r, ['#5b4636', '#2a2d33', '#7a2a22', '#3f6a57', '#c9a56b']),
       glasses: r() < 0.25, long: r() < 0.35, h: 0.93 + r() * 0.12, w: 0.92 + r() * 0.14, voice: 0.7 + r() * 0.7
     };
@@ -80,8 +82,17 @@
         can: [new T.CylinderGeometry(0.035, 0.035, 0.12, 8), new T.MeshStandardMaterial({ color: '#c8432c', roughness: 0.4, metalness: 0.4 })],
         cup: [new T.CylinderGeometry(0.04, 0.03, 0.09, 8), new T.MeshStandardMaterial({ color: '#f4efe4', roughness: 0.5 })],
         book: [new T.BoxGeometry(0.14, 0.19, 0.03), new T.MeshStandardMaterial({ color: '#2b4f8e', roughness: 0.8 })],
-        phone: [new T.BoxGeometry(0.07, 0.13, 0.012), new T.MeshStandardMaterial({ color: '#1c1b1a', roughness: 0.3 })]
+        phone: [new T.BoxGeometry(0.07, 0.13, 0.012), new T.MeshStandardMaterial({ color: '#1c1b1a', roughness: 0.3 })],
+        sticks: (() => { const b = Batch(T); for (const k of [-1, 1]) b.add(new T.BoxGeometry(0.007, 0.007, 0.22), '#c98a4a', k * 0.012, -0.01, 0.1, 0.25, k * 0.05); return [b.geometry(), new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.7 })]; })()
       };
+      // umbrellas, in a few colours: one is clear plastic, as they are at every Japanese station
+      ['#c8432c', '#2b4f8e', '#e9b23a', '#3f6a57', '#f2ead8'].forEach((c, k) => {
+        const b = Batch(T), R = 0.56, n = 8, y = 0.98, pos = [];
+        for (let i = 0; i < n; i++) { const a = i / n * TAU, d = (i + 1) / n * TAU, m = (a + d) / 2; for (const [p, q, r] of [[[0, y, 0], [Math.cos(d) * R, y - 0.22, Math.sin(d) * R], [Math.cos(a) * R, y - 0.22, Math.sin(a) * R]], [[Math.cos(a) * R, y - 0.22, Math.sin(a) * R], [Math.cos(d) * R, y - 0.22, Math.sin(d) * R], [Math.cos(m) * R * 0.94, y - 0.27, Math.sin(m) * R * 0.94]]]) pos.push(...p, ...q, ...r); }
+        const g = new T.BufferGeometry(); g.setAttribute('position', new T.Float32BufferAttribute(pos, 3)); g.computeVertexNormals(); b.addM(g, c, new T.Matrix4());
+        b.add(new T.CylinderGeometry(0.009, 0.009, 1.06, 5), '#3a3632', 0, 0.5, 0); b.add(new T.BoxGeometry(0.02, 0.05, 0.05), '#5a3a24', 0, -0.03, 0.015);
+        it['umb' + k] = [b.geometry(), new T.MeshStandardMaterial({ vertexColors: true, flatShading: true, side: T.DoubleSide, roughness: 0.6, transparent: k === 4, opacity: k === 4 ? 0.55 : 1 })];
+      });
       itemCache.set(T, it);
     }
     return it;
@@ -133,11 +144,11 @@
     const longTop = L.kind === 'kurta' || L.kind === 'dress';
     // bones: 0 body, 1 right hip, 2 right knee, 3 left hip, 4 left knee, 5 right shoulder, 6 left shoulder (the right side is at -x)
     const me = L.kind === 'me';                                                // Aditya himself: curls, round glasses, a plaid shirt and a camera
-    const bones = (me ? [0, 1, 2, 3, 4, 5, 6, 7] : [0, 1, 2, 3, 4, 5, 6]).map(() => new T.Bone());
+    const bones = [0, 1, 2, 3, 4, 5, 6, 7].map(() => new T.Bone());            // 7 is the head: it turns, nods and dozes off
     bones[1].position.set(-0.09, 0.85, 0); bones[2].position.y = -0.42; bones[3].position.set(0.09, 0.85, 0); bones[4].position.y = -0.42;
     bones[5].position.set(-0.245, 1.36, 0); bones[6].position.set(0.245, 1.36, 0);
     bones[0].add(bones[1], bones[3], bones[5], bones[6]); bones[1].add(bones[2]); bones[3].add(bones[4]);
-    if (me) { bones[7].position.set(0, 1.42, 0); bones[0].add(bones[7]); }
+    bones[7].position.set(0, 1.42, 0); bones[0].add(bones[7]);
     B.bone = 0;
     box(0.36, 0.5, 0.21, L.top, 0, 1.13, 0);
     box(0.4, 0.12, 0.22, L.top, 0, 1.33, 0);                                   // shoulders
@@ -146,7 +157,9 @@
     if (L.kind === 'jacket') { box(0.37, 0.5, 0.215, L.bottom, 0, 1.13, -0.002); box(0.12, 0.5, 0.01, L.top, 0, 1.13, 0.108); }
     if (longTop) B.add(new T.CylinderGeometry(0.19, L.kind === 'dress' ? 0.27 : 0.22, L.kind === 'dress' ? 0.42 : 0.3, 8), L.top, 0, L.kind === 'dress' ? 0.7 : 0.76, 0);
     box(0.33, 0.14, 0.2, L.bottom, 0, 0.86, 0);
+    if (L.scarf) { box(0.2, 0.09, 0.19, L.scarf, 0, 1.4, 0.0); box(0.08, 0.26, 0.035, L.scarf, 0.06, 1.26, 0.118, 0, 0, 0.1); }
     if (me) mePaint(B, box, L); else {
+    B.bone = 7;
     box(0.09, 0.08, 0.09, L.skin, 0, 1.42, 0);
     B.add(new T.IcosahedronGeometry(0.125, 1), L.skin, 0, 1.53, 0.005, 0, 0, 0, 1, 1.08, 1);
     B.add(new T.SphereGeometry(0.133, 10, 6, 0, TAU, 0, Math.PI * 0.5), L.hair, 0, 1.55, -0.008, -0.25, 0, 0, 1, 1, 1);
@@ -157,6 +170,9 @@
     if (L.hat === 'cap') { B.add(new T.SphereGeometry(0.138, 10, 6, 0, TAU, 0, Math.PI * 0.5), L.hatC, 0, 1.57, 0); box(0.18, 0.02, 0.12, L.hatC, 0, 1.585, 0.14); }
     if (L.hat === 'straw') { B.add(new T.CylinderGeometry(0.26, 0.26, 0.02, 12), '#e6cf8f', 0, 1.62, 0); B.add(new T.CylinderGeometry(0.12, 0.14, 0.1, 10), '#e6cf8f', 0, 1.67, 0); box(0.29, 0.025, 0.29, '#c8432c', 0, 1.64, 0, 0, Math.PI / 4); }
     if (L.hat === 'beanie') B.add(new T.SphereGeometry(0.14, 10, 6, 0, TAU, 0, Math.PI * 0.55), L.hatC, 0, 1.56, -0.005);
+    if (L.bun) B.add(new T.IcosahedronGeometry(0.06, 0), L.hair, 0, 1.66, -0.09);
+    if (L.phones) { B.add(new T.TorusGeometry(0.135, 0.012, 5, 14, Math.PI), '#c8432c', 0, 1.555, 0); for (const sx of [-1, 1]) box(0.03, 0.075, 0.07, '#c8432c', sx * 0.135, 1.54, 0); }
+    B.bone = 0;
     if (L.bag === 'back') box(0.28, 0.34, 0.14, L.bagC, 0, 1.15, -0.17);
     if (L.bag === 'shoulder') { box(0.06, 0.26, 0.2, L.bagC, 0.23, 0.92, 0.0); box(0.03, 0.5, 0.22, L.bagC, 0.05, 1.2, 0.0, 0, 0, 0.55); }
     for (const [k, sx] of [[0, -1], [1, 1]]) {
@@ -178,7 +194,15 @@
     const held = new T.Group(); held.position.set(0, -0.6, 0.04); bones[5].add(held);
     root.scale.set(L.w, L.h, L.w);
     const cam = me ? meCamera(T) : null; if (cam) bones[0].add(cam);
-    const P = { head: me ? bones[7] : null, cam, root, mesh, body: bones[0], legs: [{ hip: bones[1], knee: bones[2] }, { hip: bones[3], knee: bones[4] }], arms: [bones[5], bones[6]], look: L, holding: null, held };
+    const P = { head: bones[7], cam, root, mesh, body: bones[0], legs: [{ hip: bones[1], knee: bones[2] }, { hip: bones[3], knee: bones[4] }], arms: [bones[5], bones[6]], look: L, holding: null, held };
+    // an ekiben on the knees: a lacquer box, rice, salmon and a red plum
+    P.lunch = on => {
+      if (on && !P.box) {
+        const b = Batch(T); b.add(new T.BoxGeometry(0.24, 0.05, 0.17), '#7a1f1a', 0, 0, 0); b.add(new T.BoxGeometry(0.105, 0.012, 0.145), '#f7f3ea', -0.056, 0.026, 0); b.add(new T.BoxGeometry(0.09, 0.016, 0.06), '#e98a5a', 0.056, 0.027, 0.036); b.add(new T.BoxGeometry(0.04, 0.02, 0.05), '#f2cf52', 0.036, 0.028, -0.04); b.add(new T.BoxGeometry(0.045, 0.02, 0.05), '#6f9a4c', 0.086, 0.028, -0.04); b.add(new T.IcosahedronGeometry(0.015, 0), '#b3202a', -0.056, 0.038, 0);
+        P.box = new T.Mesh(b.geometry(), items(T).sticks[1]); P.box.position.set(0, 0.965, 0.3); bones[0].add(P.box);
+      }
+      if (P.box) P.box.visible = !!on;
+    };
     P.hold = what => {
       if (P.holding === (what || null)) return;
       if (P.item) { held.remove(P.item); P.item = null; }
@@ -187,6 +211,25 @@
       if (it) { P.item = new T.Mesh(it[0], it[1]); held.add(P.item); }
     };
     return P;
+  }
+  // a cat: one skinned mesh, with bones for its body, head, tail and legs
+  function makeCat(T, c1, c2) {
+    const cb = Batch(T), bones = [0, 1, 2, 3, 4, 5, 6, 7].map(() => new T.Bone());
+    bones[1].position.set(0, 0.15, 0); bones[2].position.set(0, 0.26, 0.19); bones[3].position.set(0, 0.2, -0.18);
+    const legXZ = [[-0.05, 0.13], [0.05, 0.13], [-0.05, -0.13], [0.05, -0.13]];
+    legXZ.forEach(([lx, lz], k) => bones[4 + k].position.set(lx, 0.1, lz));
+    bones.slice(1).forEach(b => bones[0].add(b));
+    cb.bone = 1; cb.add(new T.BoxGeometry(0.16, 0.14, 0.36), c1, 0, 0.15, 0); cb.add(new T.BoxGeometry(0.12, 0.1, 0.05), c2, 0, 0.14, 0.18);
+    cb.bone = 2; cb.add(new T.BoxGeometry(0.15, 0.12, 0.12), c1, 0, 0.26, 0.19);
+    for (const sx of [-1, 1]) cb.add(new T.ConeGeometry(0.035, 0.07, 4), c1, sx * 0.045, 0.34, 0.18);
+    cb.add(new T.BoxGeometry(0.07, 0.05, 0.03), c2, 0, 0.235, 0.255);
+    cb.add(new T.BoxGeometry(0.02, 0.02, 0.01), '#1c1a17', -0.035, 0.275, 0.251); cb.add(new T.BoxGeometry(0.02, 0.02, 0.01), '#1c1a17', 0.035, 0.275, 0.251);
+    cb.bone = 3; cb.add(new T.CylinderGeometry(0.018, 0.022, 0.3, 6), c1, 0, 0.34, -0.18);
+    legXZ.forEach(([lx, lz], k) => { cb.bone = 4 + k; cb.add(new T.BoxGeometry(0.04, 0.1, 0.04), c1, lx, 0.05, lz); });
+    const mesh = new T.SkinnedMesh(cb.geometry(), bodyMat(T));
+    mesh.add(bones[0]); mesh.updateMatrixWorld(true); mesh.bind(new T.Skeleton(bones)); mesh.castShadow = true;
+    const g = new T.Group(); g.add(mesh);
+    return { g, mesh, head: bones[2], tail: bones[3], body: bones[1], legs: bones.slice(4), colors: [c1, c2] };
   }
   // pose: walking, standing, sitting on a seat of a given height, kneeling seiza, with arms doing something
   function pose(P, o) {
@@ -225,6 +268,8 @@
     else if (arm === 'post') { rx = -1.6; rz = 0; }
     else if (arm === 'camera') { const u = o.raise || 0; rx = lx = -1.04 - u * 0.46 + Math.sin(t * 1.1) * 0.01; rz = lz = 0.53 - u * 0.03; }
     else if (arm === 'lap') { rx = -0.55; rz = 0.25; lx = -0.55; lz = 0.25; }
+    else if (arm === 'umbrella') { rx = -1.15; rz = 0.14; }
+    else if (arm === 'eat') { const u = o.bite || 0; rx = -0.95 - u * 1.15; rz = 0.3 + u * 0.24; lx = -0.8; lz = 0.3; }
     if (s && arm === 'none') { rx = -0.5; rz = 0.2; lx = -0.5; lz = 0.2; }
     // the first arm is the right one (at -x): a positive z turns it in; the left one turns in with a negative z
     aR.rotation.set(rx, 0, rz); aL.rotation.set(lx, 0, -lz);
@@ -253,7 +298,15 @@
     m.material.opacity = Math.max(0, a); m.castShadow = a > 0.5;
     if (P.item) P.item.visible = a > 0.6;
   }
-  window.AdityaPeople = { ME, make: makePerson, pose, blendPose, setOpacity, randomLook, Batch };
+  // the regulars: the same few people, every visit. habit is what they do in their seat
+  const REGULARS = [
+    { reg: 0, habit: 'eat', kind: 'dress', skin: '#e0b48c', hair: '#c9c4bd', bun: true, top: '#6b4a7a', bottom: '#5b5145', shoe: '#3a2a20', hat: null, hatC: '#c8432c', bag: 'shoulder', bagC: '#c9a56b', glasses: true, long: false, h: 0.91, w: 0.98, umb: 0, voice: 1 },
+    { reg: 1, habit: 'doze', kind: 'suit', skin: '#d39b70', hair: '#1b1612', top: '#2f3a44', bottom: '#2f3a44', shoe: '#1c1a17', hat: null, hatC: '#c8432c', bag: null, bagC: '#2a2d33', glasses: true, long: false, h: 1.03, w: 1.02, umb: 4, voice: 0.8 },
+    { reg: 2, habit: 'window', kind: 'uniform', skin: '#a56b45', hair: '#1d1a19', phones: true, top: '#22262e', bottom: '#22262e', shoe: '#f2ead8', hat: null, hatC: '#c8432c', bag: 'back', bagC: '#3f6a57', glasses: false, long: true, h: 0.97, w: 0.94, umb: 1, voice: 1.2 },
+    { reg: 3, habit: 'read', kind: 'jacket', skin: '#f1caa5', hair: '#3b2c20', top: '#c9a56b', bottom: '#4d7c8a', shoe: '#6b4a3a', hat: 'beanie', hatC: '#e9b23a', bag: 'back', bagC: '#5b4636', glasses: false, long: true, h: 1.0, w: 0.95, umb: 3, voice: 1.1 },
+    { reg: 4, habit: 'window', kid: true, kind: 'casual', skin: '#c48a5f', hair: '#1b1612', top: '#f2ead8', bottom: '#2b4f8e', shoe: '#f2ead8', hat: 'cap', hatC: '#f0c22c', bag: 'back', bagC: '#c8432c', glasses: false, long: false, h: 0.72, w: 0.8, umb: 2, voice: 1.5 }
+  ];
+  window.AdityaPeople = { ME, REGULARS, make: makePerson, makeCat, pose, blendPose, setOpacity, randomLook, Batch, season: '' };
 
   /* ---------- the lines people say: per station, in English, Japanese and Hindi ---------- */
   // each chat is a list of [speaker 0|1, language, words, English if the words aren't English]
@@ -639,27 +692,11 @@
         pg.position.set(px, H, pz); pg.rotation.y = rand() * TAU; g.add(pg);
         pigeons.push({ g: pg, down, up, home: new T.Vector3(px, H, pz), state: 'peck', t: rand() * 5, fly: 0, dir: rand() * TAU });
       }
-      // the cat: one skinned mesh, with bones for its body, head, tail and legs
       const cat = (() => {
-        const [c1, c2] = STYLE[i].cat, cb = Batch(T), bones = [0, 1, 2, 3, 4, 5, 6, 7].map(() => new T.Bone());
-        bones[1].position.set(0, 0.15, 0); bones[2].position.set(0, 0.26, 0.19); bones[3].position.set(0, 0.2, -0.18);
-        const legXZ = [[-0.05, 0.13], [0.05, 0.13], [-0.05, -0.13], [0.05, -0.13]];
-        legXZ.forEach(([lx, lz], k) => bones[4 + k].position.set(lx, 0.1, lz));
-        bones.slice(1).forEach(b => bones[0].add(b));
-        cb.bone = 1; cb.add(new T.BoxGeometry(0.16, 0.14, 0.36), c1, 0, 0.15, 0); cb.add(new T.BoxGeometry(0.12, 0.1, 0.05), c2, 0, 0.14, 0.18);
-        cb.bone = 2; cb.add(new T.BoxGeometry(0.15, 0.12, 0.12), c1, 0, 0.26, 0.19);
-        for (const sx of [-1, 1]) cb.add(new T.ConeGeometry(0.035, 0.07, 4), c1, sx * 0.045, 0.34, 0.18);
-        cb.add(new T.BoxGeometry(0.07, 0.05, 0.03), c2, 0, 0.235, 0.255);
-        cb.add(new T.BoxGeometry(0.02, 0.02, 0.01), '#1c1a17', -0.035, 0.275, 0.251); cb.add(new T.BoxGeometry(0.02, 0.02, 0.01), '#1c1a17', 0.035, 0.275, 0.251);
-        cb.bone = 3; cb.add(new T.CylinderGeometry(0.018, 0.022, 0.3, 6), c1, 0, 0.34, -0.18);
-        legXZ.forEach(([lx, lz], k) => { cb.bone = 4 + k; cb.add(new T.BoxGeometry(0.04, 0.1, 0.04), c1, lx, 0.05, lz); });
-        const mesh = new T.SkinnedMesh(cb.geometry(), bodyMat(T));
-        mesh.add(bones[0]); mesh.updateMatrixWorld(true); mesh.bind(new T.Skeleton(bones)); mesh.castShadow = true;
-        const cg = new T.Group(); cg.add(mesh);
-        cg.scale.setScalar(SC * 1.4);
+        const [c1, c2] = STYLE[i].cat, k = makeCat(T, c1, c2), cg = k.g; cg.scale.setScalar(SC * 1.4);
         const cx = (seats[0] ? seats[0].x + 1.1 : 0), cz = -7.3;
         cg.position.set(cx, H, cz); g.add(cg);
-        return { g: cg, head: bones[2], tail: bones[3], body: bones[1], legs: bones.slice(4), state: 'sit', t: 2 + rand() * 4, target: new T.Vector3(cx, H, cz), lie: 0 };
+        return Object.assign(k, { state: 'sit', t: 2 + rand() * 4, target: new T.Vector3(cx, H, cz), lie: 0, away: false });
       })();
 
       // the furniture in one mesh; textured things (vending fronts, signs, clock faces, lanterns) merged by material
@@ -709,6 +746,14 @@
       st.g.remove(man.P.root);
       man.P.mesh.geometry.dispose();
       st.people.splice(st.people.indexOf(man), 1);
+      if (man.look.reg !== undefined && !man.boarded) regOff.push({ look: man.look, at: st.i, t: 14 + rand() * 20 });     // gone home for a while, and back on another platform later
+    }
+    function regStep(dt, here) {
+      for (let k = regOff.length - 1; k >= 0; k--) {
+        const r = regOff[k]; if ((r.t -= dt) > 0) continue;
+        const st = ST[((here ? here.i : 0) + 1 + Math.floor(rand() * 3)) % N]; regOff.splice(k, 1);
+        const m = spawn(st, st.camD > 80, undefined, r.look); m.eager = true;
+      }
     }
     // off home: through the gate, down the steps, and away along the street, fading as they go
     function leave(man) {
@@ -752,14 +797,14 @@
       if (man.me) { meNext(man); return; }
       const st = man.st, r = rand();
       man.arm = 'none'; if (man.P.holding && man.P.holding !== 'can' && man.P.holding !== 'cup') man.P.hold(null);
-      if (st.people.length > (mobile ? 3 : 5) && r < 0.4) { leave(man); return; }
+      if (st.people.length > (mobile ? 3 : 5) && r < 0.4 && !man.eager) { leave(man); return; }
       if (r < 0.28 && goSit(man)) return;
       if (r < 0.48 && st.uses.length) {
         const u = st.uses[Math.floor(rand() * st.uses.length)];
         walkTo(man, u.x + (rand() - 0.5) * 0.15, u.z, () => { man.state = 'use'; man.use = u; man.faceT = u.face; man.t = 2.2; man.arm = u.arm; });
         return;
       }
-      if (r < 0.58 && st.cat.state !== 'walk') {
+      if (r < 0.58 && st.cat.state !== 'walk' && !st.cat.away && !raining) {
         walkTo(man, st.cat.g.position.x + 0.45, st.cat.g.position.z + 0.35, () => { man.state = 'cat'; man.t = 4 + rand() * 3; man.faceT = Math.atan2(st.cat.g.position.x - man.x, st.cat.g.position.z - man.z); if (rand() < 0.7) say(man, pickSolo('cat')); });
         return;
       }
@@ -787,8 +832,8 @@
       const st = man.st, asked = meAsk; meAsk = false;
       const aim = asked || rand() < 0.5 ? (rand() - 0.5) * 0.5 : rand() < 0.5 ? Math.PI + (rand() - 0.5) * 0.6 : (rand() < 0.5 ? 1 : -1) * (Math.PI / 2 + (rand() - 0.5) * 0.4);
       const go = () => { man.state = 'frame'; man.t = 2.1; man.faceT = aim; man.arm = 'camera'; if (asked || rand() < 0.35) say(man, LINES.frame[Math.floor(rand() * LINES.frame.length)]); };
-      if (asked && man.z < -5) { go(); return; }
-      walkTo(man, (rand() - 0.45) * st.len * 0.55, -6.0 - rand() * 1.7, go);
+      if (asked && (raining ? man.z > -4.5 : man.z < -5)) { go(); return; }
+      walkTo(man, (rand() - 0.45) * st.len * 0.55, raining ? -3.35 - rand() * 0.75 : -6.0 - rand() * 1.7, go);                 // under the canopy when it rains
     }
     function mePose(man, dt, t, walkAmt) {
       const P = man.P, k = Math.min(1, dt * 5);
@@ -809,7 +854,7 @@
       P.cam.position.set(0, 1.08 + man.cx * (0.08 + man.raise * 0.2), 0.17 + man.cx * (0.17 + man.raise * 0.09)); P.cam.rotation.x = -man.cx * (1 - man.raise) * 0.5 + (1 - man.cx) * 0.12;
       P.head.rotation.x = man.nod; P.head.rotation.y = man.state === 'idle' ? Math.sin(t * 0.45 + 1) * 0.5 : 0;
     }
-    let tNow = 0;
+    let tNow = 0, raining = false;
     function meStep(dt, t, s) {
       tNow = t; meWait -= dt;
       const want = meStation();
@@ -854,6 +899,7 @@
     }
     function addRider(look, from, door) {
       let dest = from; while (dest === from) dest = Math.floor(rand() * N);
+      if (look.reg !== undefined) dest = (Math.max(0, from) + 3 + Math.floor(rand() * 3)) % N;       // regulars ride a good way
       let seat = -1;
       if (door !== undefined && o.seatsFor) { const used = new Set(riders.map(r => r.seat)); seat = o.seatsFor(door).find(k => !used.has(k)); if (seat === undefined) seat = -1; }
       if (seat < 0) seat = freeSeat();
@@ -861,7 +907,10 @@
       riders.push(r);
       return r;
     }
-    for (let k = 0; k < 6; k++) addRider(randomLook(rand), -1);
+    // the regulars: four of the five are on board when you arrive; the fifth is waiting somewhere down the line
+    const REG = window.AdityaPeople.REGULARS, regOff = [];
+    for (let k = 0; k < 4; k++) addRider(REG[k], k % 2 ? 0 : -1);
+    for (let k = 0; k < 4; k++) addRider(randomLook(rand), -1);
     const ridersChanged = () => { if (o.onRiders) o.onRiders(riders.slice()); };
     ridersChanged();
 
@@ -926,6 +975,7 @@
 
     let cur = null, near = false;
     stations.forEach((info, i) => buildStation(info, i));
+    { const m = spawn(ST[1], true, undefined, REG[4]); m.eager = true; }
 
     /* ---------- each frame ---------- */
     let clockSec = -1, clockMin = -1;
@@ -952,7 +1002,7 @@
         else {
           man.target.x = w.x; man.target.z = w.z;
           if (Math.hypot(w.x - man.x, w.z - man.z) < 0.08) {
-            addRider(man.look, st.i, w.id); ridersChanged();
+            addRider(man.look, st.i, w.id); man.boarded = true; ridersChanged();
             man.state = 'gone'; man.P.root.visible = false; man.target = null;
           }
         }
@@ -1031,7 +1081,14 @@
         const talking = man.bubble && man.state === 'chat';
         pose(P, { walk: walkAmt, phase: man.phase, arm: talking ? 'talk' : walkAmt && man.arm !== 'phone' ? (man.P.holding === 'can' || man.P.holding === 'cup' ? 'hold' : 'none') : man.arm, t, crouch: man.state === 'cat' ? 0.55 : 0 });
         if (man.state === 'cat') P.arms[0].rotation.x = -0.9 + Math.sin(t * 3) * 0.12;
+        if (!man.me) { const h = P.head.rotation, k = Math.min(1, dt * 4), down = man.arm === 'phone' && !walkAmt ? 0.42 : man.arm === 'hold' && P.holding === 'book' ? 0.35 : man.state === 'cat' ? 0.4 : 0; h.x += (down - h.x) * k; h.y += ((down || walkAmt || man.state === 'chat' ? 0 : Math.sin(t * 0.5 + man.id * 1.9) * 0.55) - h.y) * k; }
         if (man.me) mePose(man, dt, t, walkAmt);
+      }
+      // rain: whoever stands out from under the canopy has an umbrella up
+      if (!man.me) {
+        const wet = s.rain > 0.3 && !man.train && man.z < -4.55 && man.state !== 'use' && man.state !== 'cat' && man.state !== 'gone', u = 'umb' + (man.look.umb || 0);
+        if (wet) { if (P.holding !== u) { man.kept = P.holding && P.holding.slice(0, 3) !== 'umb' ? P.holding : null; P.hold(u); } if (!man.trans) { P.arms[0].rotation.set(-1.15, 0, 0.14); P.head.rotation.x *= 0.5; } }
+        else if (P.holding && P.holding.slice(0, 3) === 'umb') { P.hold(man.kept || null); man.kept = null; }
       }
       P.root.position.set(man.x, H + Math.max(-1.4, Math.min(0, man.z - ZB)) * 0.63, man.z);
       P.root.rotation.y = man.face;
@@ -1052,7 +1109,7 @@
       if (st.mode && st.mode !== mode) {
         // the view changed (behind the doors' or the tunnel's cover): settle anyone between the platform's edge and the train
         st.people.forEach(m => {
-          if (m.state === 'toDoor' && m.z > EDGE + 0.02) { addRider(m.look, st.i); ridersChanged(); m.state = 'gone'; m.P.root.visible = false; }
+          if (m.state === 'toDoor' && m.z > EDGE + 0.02) { addRider(m.look, st.i); m.boarded = true; ridersChanged(); m.state = 'gone'; m.P.root.visible = false; }
           else if (m.train && m.state !== 'toDoor') { m.train = false; m.z = Math.min(m.z, EDGE - 0.35); if (m.target && m.target.z > EDGE) m.target.z = EDGE - 0.35; }
           else if (m.state === 'queue' || m.state === 'toDoor') { m.boarding = false; m.then = null; m.target = null; m.train = false; m.wdoor = undefined; m.kT = 1; m.state = 'idle'; m.t = 0.5 + rand(); }
         });
@@ -1099,10 +1156,10 @@
         const nd = wd ? wd.length : carDoors.length;
         const want = Math.min(nd * 2, 1 + Math.floor(rand() * 3));
         let n = 0;
-        for (const m of st.people) {
+        for (const m of st.people.slice().sort((a, b) => !!b.eager - !!a.eager)) {
           if (n >= want) break;
           if (m.me || m.partner || m.state === 'gone' || m.state === 'alight' || m.state === 'use' || m.state === 'sit' || m.state === 'rise' || m.trans || m.fadeOut || m.offPlat || m.train || m.state === 'walk' && !m.then) continue;
-          if (rand() < 0.55) {
+          if (m.eager || rand() < 0.55) {
             const side = (n >= nd ? 0.35 : -0.35) * 0.6;
             let dx;
             if (wd) { const w = wd[n % nd]; m.wdoor = w.id; dx = w.x + side; }
@@ -1150,12 +1207,12 @@
           } else if (cabMode) {
             // along the platform to just behind the cab, and on board out of sight
             q.train = false;
-            q.target = { x: cabX, z: EDGE - 0.35 }; q.then = () => { addRider(q.look, st.i); ridersChanged(); q.state = 'gone'; q.P.root.visible = false; };
+            q.target = { x: cabX, z: EDGE - 0.35 }; q.then = () => { addRider(q.look, st.i); q.boarded = true; ridersChanged(); q.state = 'gone'; q.P.root.visible = false; };
           } else {
             const x = q.door + st.d;
             q.target = { x, z: EDGE }; q.then = () => {
               q.state = 'toDoor'; q.target = { x, z: TRAINZ };
-              q.then = () => { addRider(q.look, st.i); ridersChanged(); q.state = 'gone'; q.P.root.visible = false; };
+              q.then = () => { addRider(q.look, st.i); q.boarded = true; ridersChanged(); q.state = 'gone'; q.P.root.visible = false; };
             };
           }
           st.boardAt = t + 0.6;
@@ -1165,7 +1222,7 @@
         st.opened = false;
         // the train left: anyone already through the door made it; anyone still queuing goes back to what they were doing
         st.people.forEach(m => {
-          if (m.state === 'toDoor' && m.z > EDGE + 0.15) { addRider(m.look, st.i); ridersChanged(); m.state = 'gone'; m.P.root.visible = false; }
+          if (m.state === 'toDoor' && m.z > EDGE + 0.15) { addRider(m.look, st.i); m.boarded = true; ridersChanged(); m.state = 'gone'; m.P.root.visible = false; }
           else if (m.state === 'queue' || m.state === 'toDoor' || m.boarding) giveUp(m);
           if (m.train && m.state === 'alight' && m.z > -1.65) m.z = -1.65;     // nobody is left standing off the platform's edge
         });
@@ -1275,7 +1332,7 @@
         c.head.rotation.x = c.state === 'sit' ? Math.sin(t * 0.5) * 0.15 : 0.2;
         c.head.rotation.y = Math.sin(t * 0.37) * 0.5;
         if (c.t < 0) {
-          if (st.pigeonAway || rand() < 0.5) { c.state = 'walk'; c.target.set(Math.max(-len / 2 + 0.6, Math.min(len / 2 - 0.6, c.g.position.x + (rand() - 0.5) * 3)), H, -5.4 - rand() * 2.4); }
+          if (st.pigeonAway || rand() < 0.5 || (raining && c.g.position.z < -4.6)) { c.state = 'walk'; c.target.set(Math.max(-len / 2 + 0.6, Math.min(len / 2 - 0.6, c.g.position.x + (rand() - 0.5) * 3)), H, raining ? -3.4 - rand() * 0.8 : -5.4 - rand() * 2.4); }
           else { c.state = c.state === 'sit' ? 'lie' : 'sit'; c.t = 5 + rand() * 8; }
         }
       }
@@ -1286,6 +1343,7 @@
 
     function update(dt, t, s) {
       if (reduce) dt = Math.min(dt, 0.05);
+      raining = s.rain > 0.3;
       // which station is near, and is it near enough to be seen
       let best = null, bd = 1e9;
       camV.copy(s.camera.position);
@@ -1301,7 +1359,7 @@
       let bt = null, bdd = 1e9;
       ST.forEach(st => { const ad = Math.abs(st.d + (s.vel > 0.5 ? 8 : s.vel < -0.5 ? -8 : 0)); if (ad < bdd) { bdd = ad; bt = st; } });
       cur = bdd < 70 ? bt : best; near = !!cur && cur.camD < 80 && !s.walking;
-      meStep(dt, t, s);
+      meStep(dt, t, s); regStep(dt, cur);
       // signals run near the train; people and animals only where someone can see them
       ST.forEach(st => {
         if (st === cur || st.camD < 75) stepStation(st, dt, t, s);
@@ -1355,6 +1413,8 @@
     return {
       update,
       shutter,
+      // the station's cat goes along for a ride (and comes home when the visitor gets off)
+      catAboard(on) { if (on) { const st = cur || ST[0]; st.cat.away = true; st.cat.g.visible = false; return st.cat.colors; } ST.forEach(st => { st.cat.away = false; st.cat.g.visible = true; }); return null; },
       me: () => me && { station: me.st.i, state: me.state, x: me.x, z: me.z, root: me.P.root },
       meStation, tapAt: meTap, meAt: mePoint,
       riders: () => riders.slice(),

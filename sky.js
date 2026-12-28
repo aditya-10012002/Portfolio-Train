@@ -8,6 +8,8 @@ window.AdityaFilm = function (T) {
   const S = T.ShaderLib.physical;
   if (S.adityaFilm) return;
   S.adityaFilm = true;
+  // nothing here reflects an environment picture, so no pixel needs to work out how much of one it would show
+  T.ShaderChunk.lights_fragment_end = T.ShaderChunk.lights_fragment_end.replace(/#if defined\( RE_IndirectSpecular \)[\s\S]*?#endif/, '');
   // colours are written as you see them (sRGB); the light is worked out in linear light and turned back at the end
   S.fragmentShader = S.fragmentShader
     .replace('void main() {', `
@@ -124,6 +126,7 @@ window.AdityaSky = function (T) {
     dir: new T.Vector3(0, 1, 0), sunV: new T.Vector3(0, 1, 0), moonV: new T.Vector3(0, 1, 0), spin: new T.Matrix3()
   };
   const _m4 = new T.Matrix4(), _ax = new T.Vector3(0, Math.sin(LAT * RAD), -Math.cos(LAT * RAD)).normalize(), _q = new T.Color();
+  const wx = { gloom: 0, white: 0 }, GREY = { top: C('#8795a6'), hor: C('#bcc7cf'), snow: C('#aebaca'), snowHor: C('#dde3ea') };     // set each frame from the weather (nature.js)
   let lastMs = 0;
   function sample(p) {
     const ms = clock.ms();
@@ -144,6 +147,15 @@ window.AdityaSky = function (T) {
     out.si *= 1 + (mix('dim') - 1) * out.day;
     out.lights = Math.max(out.lights, mix('lights')); out.stars = Math.max(out.stars, mix('stars'));
 
+    // under rain or snow clouds the colours go soft and grey, the sun hides, and the lamps come on early
+    const gl = wx.gloom;
+    if (gl > 0.001) {
+      const d = out.day, w = wx.white;
+      out.top.lerp(_q.copy(GREY.top).lerp(GREY.snow, w).multiplyScalar(0.16 + 0.84 * d), gl * 0.9); out.hor.lerp(_q.copy(GREY.hor).lerp(GREY.snowHor, w).multiplyScalar(0.3 + 0.7 * d), gl * 0.86);
+      out.glow.lerp(out.hor, gl); out.sun.lerp(_q.set('#e8eef5'), gl * 0.75); out.hs.lerp(_q.copy(GREY.hor), gl * 0.6 * d); out.hg.lerp(_q.set('#7f8486'), gl * 0.4 * d);
+      out.si *= 1 - gl * 0.74; out.hi *= 1 + gl * 0.42 * d; out.stars *= 1 - gl; out.lights = Math.max(out.lights, gl * 0.58);
+    }
+
     // the light comes from the sun by day and from the moon at night; between the two it is dim and soft
     const night = 1 - smooth(-7.2, -4.8, e), H = Math.max(-1.7, Math.min(1.7, sunP.H)), azs = mix('az');
     const up = Math.max(0, Math.sin(moonP.el));
@@ -160,7 +172,7 @@ window.AdityaSky = function (T) {
     // where they show in the sky: rising on the left, setting on the right, low enough to be seen from the line
     const show = (P, v, spread) => { const az = P.H / 1.571 * spread + 0.12; v.set(Math.sin(az) * Math.cos(P.el), Math.sin(P.el), -Math.cos(az) * Math.cos(P.el)); };
     show(sunP, out.sunV, 0.5); show(moonP, out.moonV, 0.55);
-    out.disc = smooth(-3, 0.5, e); out.moon = smooth(-0.02, 0.06, moonP.el) * smooth(8, -5, e); out.age = moonP.age;
+    out.disc = smooth(-3, 0.5, e) * (1 - gl); out.moon = smooth(-0.02, 0.06, moonP.el) * smooth(8, -5, e) * (1 - gl * 0.9); out.age = moonP.age;
     _m4.makeRotationAxis(_ax, -sidereal); out.spin.setFromMatrix4(_m4);
     return out;
   }
@@ -226,5 +238,5 @@ window.AdityaSky = function (T) {
     dome.material = skies[s.stars > 0.01 || s.moon > 0.01 ? 1 : 0];
     return s;
   }
-  return { clock, update, dome, skies, out, sunP, moonP, astronomy };
+  return { clock, update, dome, skies, out, sunP, moonP, astronomy, wx };
 };
