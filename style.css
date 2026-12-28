@@ -354,7 +354,7 @@ html:not(.walking) .dock.aside:not(.open):not(:has(:focus-visible)){opacity:0;vi
 .no-gl .dock{display:none}
 @media (max-width:640px){#seathint{border-radius:14px;bottom:auto;top:max(18px,env(safe-area-inset-top));font-size:14px}}
 @media (prefers-reduced-motion:reduce){.seatui{animation:none}}
-@media (max-width:374px){#seatbtn span{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}}
+@media (max-width:374px),(max-height:480px) and (max-width:780px){#seatbtn span{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}}
 @media (max-width:900px) and (max-height:480px){.whint{top:72px;left:14px;max-width:calc(100% - 330px);transform:translate(0,-6px)}.whint.on{transform:none}}
 @media (max-width:900px){.seated.stir #seathint{opacity:0}}
 
@@ -450,9 +450,11 @@ html:not(.walking) .dock.aside:not(.open):not(:has(:focus-visible)){opacity:0;vi
   .xp{padding-top:12px;align-items:flex-start}
   /* a phone on its side: the same three ways, on the first screen */
   .hero{align-items:flex-start;padding-top:70px}
-  .hero .sign{padding-top:8px}.hero .big{font-size:36px;line-height:1.15}.hero .kana{font-size:12px}.hero .band{padding-top:5px;padding-bottom:5px}
+  .hero .col{width:min(540px,100%,max(350px,calc(100vw - 392px)));gap:8px}      /* leaves room for the window seat and the clock beside it */
+  .hero .sign{padding-top:5px}.hero .big{font-size:32px;line-height:1.1}.hero .kana{font-size:11.5px}.hero .band{padding-top:5px;padding-bottom:5px}
   .hero-pic{width:88px;top:52px;right:-82px}
-  .hero .paper{padding:11px 16px 12px}.hero .lede{font-size:15.5px;line-height:1.4;margin-bottom:5px}
+  .hero .paper{padding:9px 16px 12px}.hero .lede{font-size:15.5px;line-height:1.4;margin-bottom:5px}
   .paper .pick{font-size:14.5px;margin-bottom:6px}.pick span{display:none}
-  .way{grid-template-columns:auto minmax(0,1fr);column-gap:9px;padding:7px 10px}.way svg{grid-row:1/3;align-self:center;margin:0}.way b{font-size:13.5px}.way span{font-size:12px}
+  .way{grid-template-columns:auto minmax(0,1fr);column-gap:9px;padding:7px 10px}.way{align-items:center}.way svg{margin:0}.way b{font-size:13.5px}.way span{display:none}
 }
+@media (max-height:480px) and (max-width:740px){.hero .way svg{display:none}.hero .way{padding:6px 9px}.hero .lede{font-size:14px;line-height:1.36}}
