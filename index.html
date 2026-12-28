@@ -4,9 +4,21 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Aditya Kumar Sharma</title>
-<meta name="claude:search" content="A personal portfolio website built with three.js, where a cream and red retro train runs through a small 3D world as the visitor scrolls: a town, a campus, a city, project billboards under a black hole, a lighthouse by the sea and Mount Fuji with sakura. Retro station signs, paper tickets with screenshots, a timetable, photos and station ink stamps tell the owner's work, projects, writing and hobbies. Visitors can also ride in the driver's cab, or walk through five themed coaches while the train runs on, reading posters about the owner's life, and step into the cab at the front. Similar to an interactive developer portfolio or personal homepage with a Showa retro look.">
+<meta name="claude:search" content="A personal portfolio site built with three.js, where a cream and red retro train runs through a small 3D world as the visitor scrolls: a town, a campus, a city, project billboards under a black hole, a lighthouse by the sea and Mount Fuji. The sky follows Hyderabad's sun and moon. Station signs, paper tickets and photos tell the owner's work, projects and hobbies. Visitors can take a window seat, ride in the driver's cab or walk through five themed coaches. An interactive developer portfolio with a Showa retro look.">
 <meta name="description" content="Aditya Kumar Sharma is a software engineer in Hyderabad who builds agentic AI, black hole simulators and tools for exam applicants, writes, photographs Japan and is learning Japanese.">
 <meta name="theme-color" content="#f2e8d5">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Aditya Line">
+<meta property="og:title" content="Aditya Kumar Sharma, by train">
+<meta property="og:description" content="A portfolio you ride: work, projects, writing and photographs, one station at a time.">
+<meta property="og:url" content="https://portfolio-train.adityakr1001.workers.dev/">
+<meta property="og:image" content="https://portfolio-train.adityakr1001.workers.dev/img/share.jpg">
+<meta property="og:image:type" content="image/jpeg">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="A cream and red low-poly train at a hill-town platform at dusk, beside a station sign that reads Aditya Kumar Sharma in Japanese and English">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="canonical" href="https://portfolio-train.adityakr1001.workers.dev/">
 <link rel="icon" href="favicon.ico" sizes="32x32">
 <link rel="icon" href="favicon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
@@ -29,6 +41,21 @@
   </nav>
 </div>
 <p class="toast" id="toast" role="status" hidden></p>
+<div class="veil" id="veil" aria-hidden="true"></div>
+<div class="seatui" id="seatui" hidden><p id="seathint">Sit back. Tap, or press any key, when you want to get up.</p><p id="seatline" role="status"></p></div>
+<button class="shot" id="shot" type="button" title="Put it away" hidden><span class="pic"><img alt=""></span><span class="cap"></span></button>
+<div class="dock" id="dock" hidden>
+  <button class="pill" id="seatbtn" type="button" title="Sit by the window and watch the world go by" hidden><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><rect x="3.5" y="4" width="17" height="14" rx="2.5" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M3.5 14.5 9 10l3.6 3 3-2.4 4.9 3.9M2 21h20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg><span>Window seat</span></button>
+  <div class="hour">
+    <div class="hourbox" id="hourbox" hidden>
+      <label for="hourr">The light here follows Hyderabad's sun and moon. Look at another hour:</label>
+      <input type="range" id="hourr" min="0" max="1439" step="5" value="720">
+      <div class="hours"><button type="button" data-m="385">Dawn</button><button type="button" data-m="750">Midday</button><button type="button" data-m="1055">Sunset</button><button type="button" data-m="1290">Night</button></div>
+      <button type="button" id="hournow" hidden>Back to now</button>
+    </div>
+    <button class="pill" id="hourbtn" type="button" aria-expanded="false" aria-controls="hourbox" title="See the line at another hour"><i aria-hidden="true"></i><span id="hourt">in Hyderabad</span></button>
+  </div>
+</div>
 
 <header class="cab">
   <div class="led" role="status" aria-live="polite">
@@ -61,7 +88,7 @@
       </div>
       <div class="paper">
         <p class="lede">I'm a software engineer in Hyderabad. I build agentic AI at Wells Fargo, black hole simulators at night, and my Japanese one kanji at a time.</p>
-        <p>Take a window seat. This train stops at everything I care about, and the view changes as you scroll.</p>
+        <p><a href="#top" data-seat>Take a window seat</a>. This train stops at everything I care about, and the view changes as you scroll.</p>
         <a class="btn" href="#about">Board the train</a>
       </div>
     </div>
@@ -395,25 +422,25 @@
       <p class="es">Every poster is a project, and most of them are running right now.</p>
       <div class="eb"><p>Look left and right as you walk. The card under each poster has the link.</p></div>
     </article>
-    <article class="ex" data-slot="L1" data-img="img/lightbend.jpg" data-alt="Lightbend's black hole page">
+    <article class="ex" data-slot="L1" data-live="blackhole" data-img="img/lightbend.jpg" data-alt="Lightbend's black hole page">
       <p class="ek">No. 0001 · 運行中 live</p>
       <h3>Lightbend</h3>
       <p class="es">A black hole and the deep sea, computed live from real physics in your browser.</p>
       <div class="eb"><p>Every pixel is a traced ray of light. Built with WebGL shaders and Python physics.</p><p><a class="btn" href="https://lightbend.adityakr1001.workers.dev/" target="_blank" rel="noopener">Open Lightbend</a></p></div>
     </article>
-    <article class="ex" data-slot="R1" data-img="img/hikari.jpg" data-alt="Hikari editing a photo of a train at a red signal">
+    <article class="ex" data-slot="R1" data-live="hikari" data-src="img/japan/t/red-signal.jpg" data-img="img/hikari.jpg" data-alt="Hikari editing a photo of a train at a red signal">
       <p class="ek">No. 0010 · 運行中 live</p>
       <h3>Hikari</h3>
       <p class="es">My own photo editor for my travel photos: RAW files, masks and presets you try on first.</p>
       <div class="eb"><p>Free for Windows and Android. The code is private, and the downloads repo has the latest builds.</p><p><a class="btn" href="https://github.com/aditya-10012002/hikari-downloads" target="_blank" rel="noopener">Download Hikari</a></p></div>
     </article>
-    <article class="ex" data-slot="L2" data-img="img/looseleaf.jpg" data-alt="Loose Leaf's desk of posts">
+    <article class="ex" data-slot="L2" data-live="leaf" data-src="img/looseleaf.jpg" data-img="img/looseleaf.jpg" data-alt="Loose Leaf's desk of posts">
       <p class="ek">No. 0003 · 運行中 live</p>
       <h3>Loose Leaf</h3>
       <p class="es">A scrapbook-style journal for my writing, now opening to other writers.</p>
       <div class="eb"><p>Built on Cloudflare Workers, with its own editor.</p><p><a class="btn" href="https://looseleaf.adityakr1001.workers.dev" target="_blank" rel="noopener">Open Loose Leaf</a></p></div>
     </article>
-    <article class="ex" data-slot="R2" data-img="img/crackjlpt.jpg" data-alt="Crack JLPT's icon and app screens">
+    <article class="ex" data-slot="R2" data-live="kanji" data-img="img/crackjlpt.jpg" data-alt="Crack JLPT's icon and app screens">
       <p class="ek">No. 0004 · 運行中 live</p>
       <h3>Crack JLPT</h3>
       <p class="es">Kanji by radicals, with mnemonics and spaced repetition. No ads.</p>
@@ -542,7 +569,7 @@
       <p class="es">Two trips so far, and learning the language for real.</p>
       <div class="eb"><p>Kanazawa is my favourite place so far. My app Crack JLPT teaches kanji by their radicals.</p></div>
     </article>
-    <article class="ex" data-slot="R1" data-draw="bh">
+    <article class="ex" data-slot="R1" data-live="space" data-draw="bh">
       <p class="ek">宇宙 · space and physics</p>
       <h3>Big questions, bent light</h3>
       <p class="es">The questions behind Lightbend.</p>
@@ -564,7 +591,10 @@
 </div>
 
 <script src="vendor/three.min.js"></script>
+<script src="sky.js"></script>
+<script src="glow.js"></script>
 <script src="life.js"></script>
+<script src="posters.js"></script>
 <script src="walk.js"></script>
 <script src="main.js"></script>
 </body>

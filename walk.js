@@ -139,6 +139,12 @@ window.AdityaWalk = function (T, opt) {
   }
 
   /* ---------- the coaches ---------- */
+  // the window seat of each coach: where you sit (metres, z from the window's middle) and which way you look.
+  // its window is one clear pane, without the bars the others have
+  const SEAT = {
+    study: { x: -0.66, y: 1.2, dz: 0.74, yaw: 1.06, pitch: -0.05 }, workshop: { x: -0.66, y: 1.2, dz: 0.74, yaw: 1.06, pitch: -0.05 }, commute: { x: 0.98, y: 1.18, dz: 0.5, yaw: 1.4, pitch: -0.02 },
+    gallery: { x: 0.6, y: 1.16, dz: 0.62, yaw: -1.08, pitch: -0.05 }, zashiki: { x: -0.52, y: 1.14, dz: 0.98, yaw: 0.99, pitch: -0.09 }
+  };
   const doors = [], sideDoors = [];
   const doorway = [-0.46, 0, 0.46, 1.96];
   function doorFrame(z, dz) {
@@ -210,7 +216,7 @@ window.AdityaWalk = function (T, opt) {
         const zc = r - d, x = s * (HW - 0.03);
         box('silver', 0.07, 0.05, WW + 0.1, x, W1 + 0.025, zc); box('silver', 0.07, 0.05, WW + 0.1, x, W0 - 0.025, zc);
         box('silver', 0.07, W1 - W0 + 0.1, 0.05, x, (W0 + W1) / 2, zc + WW / 2 + 0.025); box('silver', 0.07, W1 - W0 + 0.1, 0.05, x, (W0 + W1) / 2, zc - WW / 2 - 0.025);
-        box('silver', 0.05, 0.03, WW, x, 1.3, zc); box('silver', 0.05, W1 - W0, 0.03, x, (W0 + W1) / 2, zc);
+        if (!(d === WINS[1] && s === (th === 'gallery' ? 1 : -1))) { box('silver', 0.05, 0.03, WW, x, 1.3, zc); box('silver', 0.05, W1 - W0, 0.03, x, (W0 + W1) / 2, zc); }
         box('sill', 0.2, 0.035, WW + 0.16, s * (HW - 0.1), W0 - 0.017, zc);
         rodZ('blind', 0.04, WW - 0.04, s * (HW - 0.08), W1 + 0.06, zc); box('brass', 0.02, 0.05, 0.08, s * (HW - 0.12), W1 + 0.02, zc);
         plane('glass', WW, W1 - W0, s * (HW - 0.004), (W0 + W1) / 2, zc, 0, -s * Math.PI / 2);
@@ -252,6 +258,7 @@ window.AdityaWalk = function (T, opt) {
     else if (th === 'zashiki') { for (let z = r - 4.9; z > f + 1.2; z -= 3.3) lantern(0, z); }
     else for (let z = r - 1.6; z > f + 1; z -= 2.6) { put('lamp', new T.SphereGeometry(0.12, 14, 8, 0, TAU, 0, Math.PI / 2), 0, HT - 0.005, z, Math.PI); put('brass', new T.CylinderGeometry(0.14, 0.14, 0.015, 16), 0, HT - 0.006, z); }
   }
+  const keep = [];                                   // places kept free for a visitor who sits down
   const seatList = [];                               // where a rider can sit: x, seat height, z, which way they face, kneeling?
   function boxSeats(i) {
     const r = zR(i), key = 'seat' + i;
@@ -321,6 +328,14 @@ window.AdityaWalk = function (T, opt) {
         for (const b of [-1, 1]) { box('zabuton', 0.5, 0.07, 0.5, s * 0.98, 0.335, zc + b * 0.72); seatList.push({ x: s * 0.98, y: 0.37, z: zc + b * 0.72, ry: b > 0 ? Math.PI : 0, seiza: true, sp: [s * 0.42, zc + b * 0.72] }); }
       });
     }
+    // the table by the clear window is laid for a visitor: tea, a sweet, and a camera left by whoever sat here last
+    { const z = r - WINS[1], x = -0.98, y = 0.66, sy = W0 + 0.002;
+      const cup = (cx, cz) => { put('cream', new T.CylinderGeometry(0.042, 0.032, 0.075, 14), cx, y + 0.038, cz); put('cabWall', new T.CylinderGeometry(0.036, 0.036, 0.004, 14), cx, y + 0.074, cz); };
+      cup(x - 0.12, z + 0.1);
+      put('dash', new T.SphereGeometry(0.075, 14, 10), x - 0.02, y + 0.06, z - 0.16); put('dash', new T.CylinderGeometry(0.012, 0.018, 0.09, 8), x - 0.1, y + 0.075, z - 0.12, 0.5, 0, 0.8); put('black', new T.SphereGeometry(0.014, 8, 6), x - 0.02, y + 0.14, z - 0.16);
+      put('cabWall', new T.CylinderGeometry(0.075, 0.06, 0.012, 18), x + 0.06, y + 0.008, z + 0.06); put('cloth', new T.SphereGeometry(0.026, 10, 8), x + 0.045, y + 0.034, z + 0.045); put('zabuton', new T.BoxGeometry(0.03, 0.026, 0.05), x + 0.085, y + 0.028, z + 0.08);
+      const cz = z - 0.34, cxx = -(HW - 0.11);                                                      // the camera, on the sill
+      box('black', 0.048, 0.05, 0.12, cxx, sy + 0.026, cz, 0, 0.35); box('silver', 0.05, 0.02, 0.12, cxx, sy + 0.06, cz, 0, 0.35); box('silver', 0.045, 0.018, 0.045, cxx, sy + 0.078, cz, 0, 0.35); put('black', new T.CylinderGeometry(0.026, 0.029, 0.045, 14), cxx + 0.042, sy + 0.03, cz - 0.015, 0, 0.35, Math.PI / 2); }
     // a noren hangs in the doorway as you come in
     const nt = textTex(512, 200, g => {
       g.clearRect(0, 0, 512, 200);
@@ -455,14 +470,15 @@ window.AdityaWalk = function (T, opt) {
     let tx = 44 * u, tw = W - 88 * u, ty = band + 70 * u;
     const art = a.dataset.draw, hasImg = img && img.complete && (img.naturalWidth || img.width);
     if (hasImg || art) {
-      const ix = 36 * u, iy = band + 34 * u, iw = W * 0.47, ih = H - band - 76 * u;
+      const flip = !!a.dataset.live && (a.dataset.slot || '')[0] === 'R';       // on the right wall the reading card stands on the left, so the picture goes right
+      const iw = W * 0.47, ih = H - band - 76 * u, ix = flip ? W - 36 * u - iw : 36 * u, iy = band + 34 * u;
       g.fillStyle = '#fffdf7'; g.fillRect(ix - 8 * u, iy - 8 * u, iw + 16 * u, ih + 16 * u);
       if (hasImg) cover(g, img, ix, iy, iw, ih);
       else if (art === 'bh') blackHole(g, ix, iy, iw, ih);
       else { g.fillStyle = col; g.fillRect(ix, iy, iw, ih); g.fillStyle = 'rgba(255,255,255,.92)'; g.textAlign = 'center'; g.font = `900 ${Math.min(iw / (a.dataset.mark || '字').length * 0.8, ih * 0.62)}px ${JP}`; g.fillText(a.dataset.mark || '', ix + iw / 2, iy + ih / 2 + 6 * u); }
-      tx = ix + iw + 46 * u; tw = W - tx - 40 * u;
+      if (flip) { tx = 44 * u; tw = ix - tx - 40 * u; } else { tx = ix + iw + 46 * u; tw = W - tx - 40 * u; }
     } else if (a.dataset.mark) {
-      g.save(); g.globalAlpha = 0.09; g.fillStyle = col; g.textAlign = 'right'; g.font = `900 ${H * 0.62}px ${JP}`; g.fillText(a.dataset.mark, W - 24 * u, H * 0.58); g.restore();
+      g.save(); g.globalAlpha = 0.13; g.fillStyle = col; g.textAlign = 'right'; g.font = `900 ${H * 0.62}px ${JP}`; g.fillText(a.dataset.mark, W - 24 * u, H * 0.58); g.restore();
     }
     g.textAlign = 'left'; g.textBaseline = 'alphabetic'; g.fillStyle = '#1c1a17';
     let big = (hasImg || art ? 58 : hanging ? 74 : 70) * u;
@@ -493,6 +509,7 @@ window.AdityaWalk = function (T, opt) {
     g.fillStyle = 'rgba(28,26,23,.5)'; g.fillRect(36 * u, H - 34 * u, W - 72 * u, 2 * u);
     g.font = `700 ${18 * u}px ${JP}`; g.textBaseline = 'middle'; g.fillText('アディティヤ線 · ADITYA LINE', 36 * u, H - 17 * u);
   }
+  const living = window.AdityaPosters ? window.AdityaPosters(T, { reduce, mobile }) : null;   // the posters that move (posters.js)
   const posterMat = t => new T.MeshStandardMaterial({ map: t, emissive: '#ffffff', emissiveMap: t, emissiveIntensity: 0.1, roughness: 0.9 });
   function poster(a, car, w, h, hanging) {
     const q = mobile ? 0.7 : 1, W = Math.round((hanging ? 720 : 1000) * q), H = Math.round(W * h / w);
@@ -525,6 +542,10 @@ window.AdityaWalk = function (T, opt) {
         const fr = new T.Mesh(new T.BoxGeometry(0.04, h + 0.12, w + 0.12), M.frameWood); fr.position.set(s * (HW - 0.02), 1.4, z); scene.add(fr);
         const lampB = new T.Mesh(new T.BoxGeometry(0.1, 0.03, 0.5), M.brass); lampB.position.set(s * (HW - 0.08), 2.0, z); scene.add(lampB);
         m.userData.stop = stop; tappable.push(m);
+        if (living && a.dataset.live) {                  // laid over the picture drawPoster prints on the left of the poster
+          const u = w / 1000, Hu = h / u, iw = 470, ih = Hu - 146;
+          living.on(a.dataset.live, m, z, (s > 0 ? 1 : -1) * (464 - iw / 2) * u, (Hu / 2 - 104 - ih / 2) * u, iw * u, ih * u, a.dataset.src);
+        }
         Object.assign(stop, { z, side: s, x: -s * 0.3, standZ: z + 0.84, yaw: -s * 1.1, pitch: -0.1, mesh: m });
       }
       stops.push(stop);
@@ -621,8 +642,12 @@ window.AdityaWalk = function (T, opt) {
     ? 'Swipe up to walk forward, drag sideways to look around, or tap Next.'
     : 'Scroll or use ↑ ↓ to walk. Drag to look around. Next › goes stop by stop.';
 
+  /* ---------- the window seat: sit down, and the world goes by ---------- */
+  const seatOf = i => { const c = SEAT[cars[i].dataset.theme] || SEAT.study; return { i, x: c.x, y: c.y, z: zR(i) - WINS[1] + c.dz, yaw: c.yaw, pitch: c.pitch }; };
+  const kept = k => { const s = seatList[k], i = Math.max(0, Math.min(NC - 1, Math.floor(-s.z / PITCH))), v = seatOf(i); return Math.abs(s.z - v.z) < 0.75 && Math.sign(s.x) === Math.sign(v.x); };   // riders leave the visitor's own place free
+
   /* ---------- the walker ---------- */
-  const st = { active: false, z: ZMAX, x: 0, xT: 0, v: 0, yaw: 0, pitch: 0, yawT: 0, pitchT: 0, roll: 0, glide: null, aim: false, still: 0, lookT: -9, glanced: false, gz: 0, cur: -1, t: 0, step: 0, car: -1, focus: null };
+  const st = { active: false, z: ZMAX, x: 0, xT: 0, v: 0, yaw: 0, pitch: 0, yawT: 0, pitchT: 0, roll: 0, glide: null, aim: false, still: 0, lookT: -9, glanced: false, gz: 0, cur: -1, t: 0, step: 0, car: -1, focus: null, seat: null, seatK: 0, up: null, mx: 0, my: 0, sx: 0, sy: 0 };
   const keys = { f: 0, b: 0, l: 0, r: 0 };
   let swZ = 0, swZv = 0, swX = 0, swXv = 0;
   const angDiff = (a, b) => { let d = a - b; d = Math.atan2(Math.sin(d), Math.cos(d)); return d; };
@@ -670,6 +695,7 @@ window.AdityaWalk = function (T, opt) {
       hideHint();
     }
     if (!drag.moved) return;
+    if (st.seat) { st.sx = Math.max(-0.9, Math.min(0.9, st.sx + dx * 0.0032)); st.sy = Math.max(-0.35, Math.min(0.35, st.sy + dy * 0.0026)); st.lookT = st.t; return; }
     if (drag.axis === 'walk') {
       st.glide = null; drag.walk = true;
       const dz = dy * 0.013; st.z += dz; clampZ();
@@ -682,7 +708,7 @@ window.AdityaWalk = function (T, opt) {
   function endDrag(e) {
     if (!drag.on || e.pointerId !== drag.id) return;
     drag.on = false;
-    if (!drag.moved && e.type === 'pointerup') tap(e.clientX, e.clientY);
+    if (!drag.moved && e.type === 'pointerup') { if (st.seat) { if (opt.onStand) opt.onStand(); } else tap(e.clientX, e.clientY); }
     if (drag.walk) { st.v = Math.max(-3, Math.min(3, drag.vY)); drag.walk = false; }
   }
   canvas.addEventListener('pointerup', endDrag); canvas.addEventListener('pointercancel', endDrag);
@@ -698,12 +724,13 @@ window.AdityaWalk = function (T, opt) {
     if (!st.active) return;
     if (e.target.closest && e.target.closest('.wcard')) return;
     e.preventDefault();
+    if (st.seat || st.up) return;
     const d = e.deltaY * (e.deltaMode === 1 ? 33 : e.deltaMode === 2 ? 400 : 1);
     st.glide = null; st.v = Math.max(-3.2, Math.min(3.2, st.v + d * 0.024)); hideHint();
   }, { passive: false });
   const typing = e => e.target.closest && e.target.closest('input, textarea, select, [contenteditable]');
   addEventListener('keydown', e => {
-    if (!st.active || e.metaKey || e.ctrlKey || e.altKey || typing(e)) return;
+    if (!st.active || st.seat || st.up || e.metaKey || e.ctrlKey || e.altKey || typing(e)) return;
     const k = e.key.toLowerCase(), onBtn = e.target.closest && e.target.closest('button, a');
     let used = true;
     if (k === 'arrowup' || k === 'w') keys.f = 1;
@@ -721,6 +748,7 @@ window.AdityaWalk = function (T, opt) {
     if (k === 'arrowup' || k === 'w') keys.f = 0; else if (k === 'arrowdown' || k === 's') keys.b = 0;
     else if (k === 'arrowleft' || k === 'a') keys.l = 0; else if (k === 'arrowright' || k === 'd') keys.r = 0;
   });
+  addEventListener('pointermove', e => { if (st.seat && e.pointerType === 'mouse') { st.mx = e.clientX / innerWidth - 0.5; st.my = e.clientY / innerHeight - 0.5; } }, { passive: true });
   addEventListener('blur', () => { keys.f = keys.b = keys.l = keys.r = 0; });
 
   /* ---------- riders: the people who got on at the stations, in the seats (life.js chooses who and where) ---------- */
@@ -826,9 +854,35 @@ window.AdityaWalk = function (T, opt) {
   }
 
   /* ---------- each frame ---------- */
+  // sitting down, sitting, and getting up again: the eye travels between the aisle and the seat
+  const ease = k => k * k * (3 - 2 * k);
+  function seatStep(dt) {
+    const s = st.seat || st.up, dir = st.seat ? 1 : -1;
+    st.seatK = reduce ? (dir > 0 ? 1 : 0) : Math.max(0, Math.min(1, st.seatK + dir * dt / 1.5));
+    const e = ease(st.seatK), a = s.from;
+    if (!drag.on && st.t - st.lookT > 5) { const k = Math.exp(-dt * 0.7); st.sx *= k; st.sy *= k; }    // the gaze drifts back to the window
+    const lx = reduce ? 0 : -st.mx * 0.5 + Math.sin(st.t * 0.11) * 0.035, ly = reduce ? 0 : -st.my * 0.2 + Math.sin(st.t * 0.083 + 1) * 0.012;
+    st.gx += (lx - st.gx) * Math.min(1, dt * 1.8); st.gy += (ly - st.gy) * Math.min(1, dt * 1.8);
+    st.x = a.x + (s.x - a.x) * e; st.z = a.z + (s.z - a.z) * e; st.eye = EYE + (s.y - EYE) * ease(Math.min(1, st.seatK * 1.15));
+    st.yaw = a.yaw + angDiff(s.yaw, a.yaw) * e + (st.gx + st.sx) * e; st.pitch = a.pitch + (s.pitch - (innerHeight > innerWidth ? -0.09 : 0) - a.pitch) * e + (st.gy + st.sy) * e;
+    st.v = 0; st.glide = null;
+    if (!st.seat && st.seatK <= 0) { Object.assign(st, { up: null, x: a.x, xT: a.x, z: a.z, yaw: a.yaw, yawT: a.yaw, pitch: a.pitch, pitchT: a.pitch, glanced: true, gz: a.z, lookT: st.t }); }
+  }
+  // at once: arrive already seated (from outside). car: which coach (the one you're in, or the front one with the tatami)
+  function sit(at, car) {
+    const i = car === undefined ? Math.max(0, Math.min(NC - 1, Math.floor(-st.z / PITCH))) : car, v = seatOf(i);
+    v.from = at ? { x: 0, z: v.z, yaw: 0, pitch: 0 } : { x: 0, z: Math.abs(st.z - v.z) > 6 ? v.z : st.z, yaw: st.yaw, pitch: st.pitch };
+    if (at) v.from.yaw = v.yaw * 0.4;
+    keys.f = keys.b = keys.l = keys.r = 0; drag.walk = false;
+    Object.assign(st, { seat: v, up: null, seatK: at ? 1 : 0, sx: 0, sy: 0, gx: 0, gy: 0, mx: 0, my: 0, eye: at ? v.y : EYE, focus: null, lookT: -9 });
+    showCard(null); hideHint();
+  }
+  function stand() { if (!st.seat) return; st.up = st.seat; st.seat = null; st.lookT = -9; }
+
   const sv = new T.Vector3();
   function update(dt, env) {
     st.t += dt;
+    if (st.seat || st.up) seatStep(dt); else {
     const dir = keys.f - keys.b;
     if (dir) { st.glide = null; st.v += (dir * 2.1 - st.v) * Math.min(1, dt * 6); }
     else if (st.glide) {
@@ -865,6 +919,7 @@ window.AdityaWalk = function (T, opt) {
       if (sc < best) { best = sc; f = s; }
     }
     if (f !== st.focus) { st.focus = f; showCard(f); }
+    }
     // which coach you're in
     const ci = Math.max(0, Math.min(NC, st.z < CAB ? NC : Math.floor(-st.z / PITCH)));
     if (ci !== st.car) {
@@ -899,9 +954,11 @@ window.AdityaWalk = function (T, opt) {
     doorSt.open = reduce ? doorSt.want : Math.max(0, Math.min(1, doorSt.open + Math.sign(doorSt.want - doorSt.open) * dt * 1.6));
     placeLeaves();
     poseRiders(st.t);
+    if (living) living.update(dt, st.t, st.z, Math.min(1, 0.72 + env.lights * 0.2 + env.sunI * 0.1));
     let bob = 0;
     if (!reduce && Math.abs(st.v) > 0.2) { st.step += Math.abs(st.v) * dt * 0.9; bob = Math.sin(st.step * TAU) * 0.014 * Math.min(1, Math.abs(st.v) / 1.4); }
-    cam.position.set(st.x, EYE + bob + (reduce ? 0 : env.jolt * 0.004), st.z);
+    const eyeY = st.seat || st.up ? st.eye : EYE;
+    cam.position.set(st.x, eyeY + bob + (reduce ? 0 : env.jolt * 0.004), st.z);
     cam.rotation.set(st.pitch, st.yaw, st.roll);
     // light from the world outside
     cTmp.copy(env.hor).lerp(white, 0.45);
@@ -911,7 +968,8 @@ window.AdityaWalk = function (T, opt) {
     sunL.position.copy(sv).normalize(); sunL.color.copy(env.sunC); sunL.intensity = env.sunI * 0.32;
     lamp.position.set(0, 2.1, st.z - 0.6); lamp.intensity = 0.15 + env.lights * 0.75;
     lampMats.forEach(m => { m.emissiveIntensity = 0.25 + env.lights * 1.3; });
-    return { s: 2.5 - (st.z - ZMIN) * 0.06, yaw: st.yaw, pitch: st.pitch, roll: st.roll, bob };
+    M.glass.opacity = 0.05 + env.lights * 0.05;
+    return { s: 2.5 - (st.z - ZMIN) * 0.06, yaw: st.yaw, pitch: st.pitch, roll: st.roll, bob: bob + (st.seat || st.up ? (eyeY - EYE) * 0.6 : 0) };
   }
 
   return {
@@ -919,7 +977,7 @@ window.AdityaWalk = function (T, opt) {
     offset: () => 2.5 - (st.z - ZMIN) * 0.06,
     update,
     setRiders,
-    seatCount: () => seatList.length,
+    seatCount: () => seatList.length, seatKept: k => kept(k),
     setDoors(open) { doorSt.want = open ? 1 : 0; },
     setSigns,
     _signs: () => signBoards.map(b => ({ vis: b.g.visible, z: b.g.position.z, x: b.g.position.x })),
@@ -931,12 +989,12 @@ window.AdityaWalk = function (T, opt) {
     doorPoints: () => sideDoors.filter(d => d.s < 0).map(d => ({ id: d.id, x: OUTX, z: d.z })),
     pos: () => ({ x: st.x, z: st.z }),
     setUsable(ids) { usable = ids; },
-    seatsFor(id) { const d = sideDoors[id]; if (!d) return []; return seatList.map((s2, k) => [k, s2]).filter(([, s2]) => seatCoach(s2) === d.ci).sort((a, b) => Math.abs(a[1].sp[1] - d.z) - Math.abs(b[1].sp[1] - d.z)).map(([k]) => k); },
+    seatsFor(id) { const d = sideDoors[id]; if (!d) return []; return seatList.map((s2, k) => [k, s2]).filter(([k, s2]) => seatCoach(s2) === d.ci && !kept(k)).sort((a, b) => Math.abs(a[1].sp[1] - d.z) - Math.abs(b[1].sp[1] - d.z)).map(([k]) => k); },
     setProjection(pm, pmi) { cam.projectionMatrix.copy(pm); cam.projectionMatrixInverse.copy(pmi); },
     setLed(k, t) { if (k === led[0] && t === led[1]) return; led = [k, t]; ledTex.redraw(); },
     notice(text) { notice = text || ''; setHint('', 0); },
     enter() {
-      st.active = true; Object.assign(st, { z: ZMAX, x: 0, xT: 0, v: 0, yaw: 0, pitch: 0, yawT: 0, pitchT: 0, roll: 0, glide: null, aim: false, still: 0, lookT: -9, glanced: true, gz: ZMAX, cur: -1, car: -1, focus: null });
+      st.active = true; Object.assign(st, { z: ZMAX, x: 0, xT: 0, v: 0, yaw: 0, pitch: 0, yawT: 0, pitchT: 0, roll: 0, glide: null, aim: false, still: 0, lookT: -9, glanced: true, gz: ZMAX, cur: -1, car: -1, focus: null, seat: null, up: null, seatK: 0 });
       doors.forEach(d => { d.open = d.want = 0; d.g.position.x = 0; });
       notice = ''; shown = null; card.classList.remove('on'); card.innerHTML = '';
       ui.hidden = false; setHint(startHint, 9000); loadPrints();
@@ -946,6 +1004,7 @@ window.AdityaWalk = function (T, opt) {
       st.active = false; keys.f = keys.b = keys.l = keys.r = 0; drag.on = false; notice = ''; ui.hidden = true; showCard(null);
       riderMeshes.forEach((P, id) => { if (P.leaving) dropRider(id, P); else if (P.path || P.trans) { P.path = null; P.trans = null; P.root.position.set(P.seat.x, 0, P.seat.z); P.root.rotation.y = P.seat.ry; } });
     },
+    sit, stand, get seated() { return !!st.seat; }, frontCar: NC - 1,
     get active() { return st.active; },
     debug: () => ({ riders: riderMeshes.size, moving: [...riderMeshes.values()].filter(P => P.path || P.trans).length, mz: [...riderMeshes.values()].filter(P => P.path || P.trans).map(P => [+P.root.position.x.toFixed(2), +P.root.position.z.toFixed(1), P.leaving ? 'out' : 'in']), door: +doorSt.open.toFixed(2), z: +st.z.toFixed(2), x: +st.x.toFixed(2), yaw: +st.yaw.toFixed(2), pitch: +st.pitch.toFixed(2), cur: st.cur, curName: st.cur >= 0 && stops[st.cur].el ? stops[st.cur].el.querySelector('h3').textContent : '', glide: !!st.glide, focus: st.focus ? (st.focus.cab ? 'cab' : st.focus.el.querySelector('h3').textContent) : null })
   };
