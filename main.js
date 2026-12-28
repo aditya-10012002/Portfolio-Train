@@ -1118,16 +1118,13 @@ if (!renderer) {
     const dock = document.getElementById('dock'); dock.hidden = false;
     const show = on => { hourBox.hidden = !on; dock.classList.toggle('open', on); hourBtn.setAttribute('aria-expanded', on); };
     // the dock steps aside while there are words under it
-    let io = null, ioT = 0; const under = new Set();
-    const watchDock = () => {
-      if (io) io.disconnect(); under.clear(); dock.classList.remove('aside');
-      const r = [hourBtn, document.getElementById('seatbtn')].map(b => b.getBoundingClientRect()), px = v => `${-Math.max(0, Math.round(v))}px`;
-      if (!window.IntersectionObserver || !r[0].width) return;
-      io = new IntersectionObserver(es => { es.forEach(e => under[e.isIntersecting ? 'add' : 'delete'](e.target)); dock.classList.toggle('aside', under.size > 0); },
-        { rootMargin: [px(Math.min(r[0].top, r[1].top || 1e4)), px(innerWidth - r[0].right), px(innerHeight - Math.max(r[0].bottom, r[1].bottom)), px(Math.min(r[0].left, r[1].left || 1e4))].join(' ') });
-      document.querySelectorAll('.stop .col > *').forEach(el => io.observe(el));
-    };
-    setTimeout(watchDock, 1200); addEventListener('resize', () => { clearTimeout(ioT); ioT = setTimeout(watchDock, 300); });
+    const words = [...document.querySelectorAll('.stop .col > :not(.hero-pic)')], pills = [hourBtn, document.getElementById('seatbtn')]; let asideT = 0;
+    const aside = () => {
+      asideT = 0; const r = pills.map(b => b.getBoundingClientRect()).filter(b => b.width);
+      dock.classList.toggle('aside', words.some(w => { const b = w.getBoundingClientRect(); return r.some(p => b.left < p.right && b.right > p.left && b.top < p.bottom + 4 && b.bottom > p.top - 4); }));
+    }, soon = () => { if (!asideT) asideT = setTimeout(aside, 120); };
+    addEventListener('scroll', soon, { passive: true }); addEventListener('resize', soon); addEventListener('load', soon); soon();
+    if (window.ResizeObserver) new ResizeObserver(soon).observe(document.body);     // fonts and pictures arriving move the words
     hourBtn.addEventListener('click', () => show(hourBox.hidden));
     hourR.addEventListener('input', () => { sky.clock.set(+hourR.value); hourUi(); });
     hourBox.addEventListener('click', e => { const b = e.target.closest('[data-m]'); if (b) sky.clock.set(+b.dataset.m, !reduce); });
