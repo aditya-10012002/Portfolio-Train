@@ -834,7 +834,7 @@
       if (!me || me.away || me.st !== cur || !me.P.root.visible) return null;
       hp.set(0, 1.1, 0); me.P.root.localToWorld(hp); const d = hp.distanceTo(camera.position); hp.project(camera);
       if (hp.z > 1 || Math.abs(hp.x) > 1 || Math.abs(hp.y) > 1) return null;
-      return { x: (hp.x + 1) / 2 * innerWidth, y: (1 - hp.y) / 2 * innerHeight, r: Math.max(26, innerHeight * 1.1 / d) };
+      const h = canvasEl.clientHeight; return { x: (hp.x + 1) / 2 * innerWidth, y: (1 - hp.y) / 2 * h, r: Math.max(26, h * 1.1 / d) };
     }
     function shutter(k = 1) {
       const audio = o.getAudio && o.getAudio(); if (!audio || !o.soundOn()) return;
@@ -1328,7 +1328,7 @@
     }
     const hp = new T.Vector3();
     function positionBubbles(s) {
-      const W = innerWidth, Hh = innerHeight, show = !s.walking;
+      const W = innerWidth, Hh = canvasEl.clientHeight, show = !s.walking;
       layer.classList.toggle('off', !show);
       if (!show) return;
       s.camera.updateMatrixWorld();

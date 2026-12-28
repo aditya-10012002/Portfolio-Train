@@ -130,11 +130,20 @@ async function startAudio() {
     return true;
   } catch (e) { sndBtn.textContent = 'No sound here'; sndBtn.disabled = true; return false; }
 }
-const unlock = () => {
-  ['pointerdown', 'keydown', 'touchend'].forEach(t => removeEventListener(t, unlock, true));
-  if (soundOn()) startAudio();
-};
-['pointerdown', 'keydown', 'touchend'].forEach(t => addEventListener(t, unlock, true));
+// browsers let sound start only from a touch or a key, and phones count a tap only once the finger lifts: so keep trying until it runs
+const GESTURES = ['pointerdown', 'pointerup', 'touchend', 'click', 'keydown'];
+const listen = on => GESTURES.forEach(t => (on ? addEventListener : removeEventListener)(t, unlock, true));
+function unlock() {
+  if (!soundOn()) return;
+  startAudio().then(() => { if (audio && audio.ctx.state === 'running') listen(false); });
+}
+listen(true);
+// no sound from a tab nobody is looking at; it comes back with the visitor
+document.addEventListener('visibilitychange', () => {
+  if (!audio) return;
+  if (document.hidden) { audio.ctx.suspend().catch(() => {}); return; }
+  if (soundOn()) { listen(true); audio.ctx.resume().catch(() => {}); }
+});
 sndBtn.addEventListener('click', async () => {
   const on = !soundOn();
   setSnd(on);
@@ -948,7 +957,10 @@ if (!renderer) {
     layoutCab();
   }
   function resize() {
-    W = innerWidth; H = innerHeight; portrait = W / H < 0.9;
+    // on phones the canvas is as tall as the screen with the address bar away, so the bar sliding in and out doesn't make the view jump
+    const w = innerWidth, h = canvas.clientHeight || innerHeight;
+    if (w === W && h === H) { measure(); return; }
+    W = w; H = h; portrait = W / H < 0.9;
     renderer.setSize(W, H, false);
     camera.aspect = W / H; computeVp(); applyProj();
     measure();
