@@ -54,7 +54,7 @@ window.AdityaTrain = function (T, o) {
     if (kind === 'loco') { mark(2.6); P.add(new T.SphereGeometry(0.18, 10, 8), '#fff4cf', H2 + 1.45, 1.75, 0); }
     if (kind === 'tail') { mark(2.2); for (let s = -1; s <= 1; s += 2) P.add(new T.SphereGeometry(0.13, 8, 6), '#ff3b2a', -H2 - 0.05, 1.2, s * 0.6); }
     g.userData.doors = pl.doors;
-    const gm = G.mesh(glass, false); gm.renderOrder = 2; g.add(withLit(P, marks), gm); scene.add(g); return g;
+    const gm = G.mesh(glass, false); gm.renderOrder = 2; const body = withLit(P, marks); body.renderOrder = -1; g.add(body, gm); scene.add(g); return g;
   }
   const cars = [car('loco', 0), car('coach', 1), car('tail', 2)];
 

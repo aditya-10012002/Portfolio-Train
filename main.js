@@ -394,7 +394,7 @@ if (!renderer) {
         gl_FragColor = vec4(c, 1.0);
       }`
   }));
-  water.rotation.x = -Math.PI / 2; water.position.set(seaX, -0.55, -105); water.renderOrder = -1;     // drawn first, so the sea bed under it costs nothing
+  water.rotation.x = -Math.PI / 2; water.position.set(seaX, -0.55, -105); water.renderOrder = 2.5;     // drawn just before the ground, so the sea bed under it costs nothing
   scene.add(water);
 
   /* --- the line: ballast, sleepers, rails, telegraph poles --- */

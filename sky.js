@@ -32,7 +32,7 @@ window.AdityaFilm = function (T) {
     // matte surfaces (grass, paint, plaster) skip the highlight they would hardly show: that pays for the film look
     .replace('#include <lights_physical_pars_fragment>', T.ShaderChunk.lights_physical_pars_fragment.replace(/(#ifdef USE_SHEEN[\s\S]*?#else)(\s*)(reflectedLight\.directSpecular[\s\S]*?;)(\s*)(#endif)/, '$1$2if (material.specularRoughness < 0.78) $3$4$5'))
     // and a lamp that doesn't reach a pixel costs it nothing
-    .replace('#include <lights_fragment_begin>', T.ShaderChunk.lights_fragment_begin.replace(/RE_Direct\( directLight, geometry, material, reflectedLight \);/g, 'if (directLight.visible) RE_Direct( directLight, geometry, material, reflectedLight );')
+    .replace('#include <lights_fragment_begin>', T.ShaderChunk.lights_fragment_begin.replace('irradiance += getLightProbeIrradiance( lightProbe, geometry );', '').replace(/RE_Direct\( directLight, geometry, material, reflectedLight \);/g, 'if (directLight.visible) RE_Direct( directLight, geometry, material, reflectedLight );')
       .replace(/all\( bvec2\( directLight\.visible, receiveShadow \) \)/g, '( directLight.visible && receiveShadow && dot( geometry.normal, directLight.direction ) > 0.0 )'))     // nor does the shadow on a side the sun can't reach
     // a soft shadow edge takes sixteen looks at the shadow map; most pixels are wholly lit or wholly shaded, and five looks settle those
     .replace('#include <shadowmap_pars_fragment>', T.ShaderChunk.shadowmap_pars_fragment.replace(/shadow = \([\s\S]*?1\.0 \/ 9\.0 \);/, `

@@ -21,15 +21,18 @@ window.AdityaNature = function (T, o) {
       if (before) before(sh, r);
       for (const k in U) sh.uniforms[k] = U[k];
       if (!/uniform float uWT/.test(sh.vertexShader)) sh.vertexShader = 'uniform float uWT;\n' + GUST + sh.vertexShader;
-      sh.vertexShader = 'varying vec3 vWx;\n' + sh.vertexShader.replace('#include <project_vertex>', `
+      sh.vertexShader = 'varying vec3 vWx; uniform float uSnow;\n' + sh.vertexShader.replace('#include <project_vertex>', `
         { vec4 w0 = vec4(transformed, 1.0);
           #ifdef USE_INSTANCING
           w0 = instanceMatrix * w0;
           #endif
           vec3 w1 = (modelMatrix * w0).xyz;
-          float n = sin(w1.x * 0.61 + sin(w1.z * 0.43 + w1.x * 0.17) * 1.6) * sin(w1.z * 0.67 + sin(w1.x * 0.37) * 1.9) * 0.5 + 0.5;
-          float lies = max(smoothstep(26.0, 60.0, distance(w1, cameraPosition)), smoothstep(4.0, 9.0, w1.y));           // far off and high up it lies evenly
-          vWx = vec3(mix(n * 0.7 + 0.06, 0.66, lies * 0.85) + 0.22, ${x.ripple ? '(gust(w1.xz) - 0.42) * smoothstep(120.0, 30.0, distance(w1, cameraPosition))' : '0.0'}, w1.y); }
+          vWx = vec3(0.0, 0.0, w1.y); float dw = distance(w1, cameraPosition);
+          if (uSnow > 0.001) {
+            float n = sin(w1.x * 0.61 + sin(w1.z * 0.43 + w1.x * 0.17) * 1.6) * sin(w1.z * 0.67 + sin(w1.x * 0.37) * 1.9) * 0.5 + 0.5;
+            float lies = max(smoothstep(26.0, 60.0, dw), smoothstep(4.0, 9.0, w1.y));           // far off and high up it lies evenly
+            vWx.x = mix(n * 0.7 + 0.06, 0.66, lies * 0.85) + 0.22;
+          }${x.ripple ? '\n          if (dw < 120.0) vWx.y = (gust(w1.xz) - 0.42) * smoothstep(120.0, 30.0, dw);' : ''} }
         #include <project_vertex>`);
       sh.fragmentShader = 'uniform float uSnow, uWet; uniform vec3 uWetC; varying vec3 vWx;\n' + sh.fragmentShader.replace('#include <lights_physical_fragment>', `
         ${x.ripple ? 'diffuseColor.rgb *= 1.0 + vWx.y * 0.34 * step(diffuseColor.r, diffuseColor.g * 1.1);' : ''}
@@ -328,6 +331,7 @@ window.AdityaNature = function (T, o) {
     if (!s.mesh) {
       s.mesh = new T.Mesh(geo || new T.BufferGeometry(), s.band === 'g' ? grassMat : treeMat); s.mesh.position.set(s.x, 0, s.z);
       if (s.band !== 'g') { s.mesh.castShadow = s.band === 'f'; s.mesh.receiveShadow = s.band === 'f'; s.mesh.customDepthMaterial = treeDepth; } else s.mesh.receiveShadow = true;
+      s.mesh.renderOrder = { f: 1, g: 1.4, m: 1.2, b: 1.3 }[s.band];      // nearer things first, so what they hide costs nothing
       s.mesh.updateMatrixWorld(); s.mesh.matrixAutoUpdate = false; scene.add(s.mesh);
     } else { s.mesh.geometry.dispose(); s.mesh.geometry = geo || new T.BufferGeometry(); }
     s.mesh.visible = !!geo;

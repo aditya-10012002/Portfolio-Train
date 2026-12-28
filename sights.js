@@ -68,7 +68,7 @@ window.AdityaSights = function (T, o) {
           gl_FragColor = vec4(mix(c, uHor, smoothstep(110.0, 340.0, far)), 1.0);
         }`
     }));
-    m.renderOrder = -1; scene.add(m);
+    m.renderOrder = 2.5; scene.add(m);
     // stones along the banks and in the fall
     let s = 9; const r = () => (s = (s * 16807) % 2147483647) / 2147483647;
     for (let k = 0; k < 46; k++) { const fallK = k < 12, z = fallK ? -50 - r() * 13 : -46 + r() * 122, side = r() < 0.5 ? -1 : 1, x = plan.riverX(z) + side * (fallK ? r() * 6 : 4.8 + r() * 2.2), rr = 0.35 + r() * (fallK ? 1.3 : 0.75); if (Math.abs(z - 2.3) < 9 || Math.abs(z - 61) < 9) continue; B.add(new T.DodecahedronGeometry(rr, 0), k % 3 ? '#8d867b' : '#77716a', x, (fallK ? -1.2 + 5.4 * smooth(-51, -62, z) : -1.5) + rr * 0.15, z, r() * 3, r() * 3, 0, 1.2, 0.75, 1); }
