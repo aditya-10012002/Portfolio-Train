@@ -48,18 +48,19 @@ const xp = document.getElementById('express');
 if (xp) {
   const card = xp.querySelector('.xpc'), under = [...document.body.children].filter(e => e !== xp && e.tagName !== 'SCRIPT');
   let from = null;
+  const setHash = u => { try { if (location.hash !== u) history.replaceState(null, '', u); } catch (e) {} };      // so the short version has an address of its own to share
   const open = () => {
     if (!xp.hidden) return;
     from = document.activeElement && document.activeElement !== document.body ? document.activeElement : null;
     xp.hidden = false; xp.scrollTop = 0; under.forEach(e => { e.inert = true; }); document.documentElement.classList.add('xp-on');
     card.focus({ preventScroll: true });
-    if (location.hash !== '#express') history.replaceState(null, '', '#express');
+    setHash('#express');
     dispatchEvent(new CustomEvent('aditya-express'));                       // and the real one comes by on the second track
   };
   const close = () => {
     if (xp.hidden) return;
     xp.hidden = true; under.forEach(e => { e.inert = false; }); document.documentElement.classList.remove('xp-on');
-    if (location.hash === '#express') history.replaceState(null, '', location.pathname + location.search);
+    if (location.hash === '#express') setHash(location.pathname + location.search);
     if (from && from.isConnected) from.focus({ preventScroll: true });
   };
   document.addEventListener('click', e => {
