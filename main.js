@@ -688,30 +688,24 @@ if (!renderer) {
   scene.add(bh);
 
   /* --- clouds, hot air balloons, birds --- */
-  // the clouds are one mesh, and the graphics card moves them: big, flat-bottomed heaps far off over the hills
-  const cloudU = { value: 0 };
+  // big, flat-bottomed heaps far off over the hills, each its own mesh, so only those in the sky you see are drawn
   const clouds = (() => {
-    const CB = Batch(), cx = [], R = X1 - X0 + 260;
+    const R = X1 - X0 + 260, all = [];
+    const mat = new T.MeshStandardMaterial({ color: '#ffffff', roughness: 1, flatShading: true });
+    // a cloud lets light through: its shaded side stays bright
+    mat.onBeforeCompile = sh => { sh.fragmentShader = sh.fragmentShader.replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\n  reflectedLight.directDiffuse *= 0.8; reflectedLight.indirectDiffuse *= 1.9;'); };
+    mat.customProgramCacheKey = () => 'cloud';
     for (let i = 0; i < 18; i++) {
       const x = X0 - 130 + (i + rand()) / 18 * R, far = i % 3 ? 1 : 0, z = far ? -150 - rand() * 95 : -95 - rand() * 40, y = (far ? 46 : 38) + rand() * 24, big = (far ? 1.5 : 0.95) * (0.75 + rand() * 0.6), v = 0.35 + rand() * 0.5, n = 6 + Math.floor(rand() * 4);
-      const from = CB.count();
+      const CB = Batch();
       for (let k = 0; k < n; k++) {
         const u = n > 1 ? k / (n - 1) * 2 - 1 : 0, r = (3.3 - 1.7 * u * u + rand() * 1.1) * big;
-        CB.add(new T.IcosahedronGeometry(1, 1), '#ffffff', x + u * 9.5 * big + rand() * 1.5, y + r * 0.42 + rand() * 0.8, z + (rand() - 0.5) * 5 * big, rand() * 3, rand() * 3, 0, r * 1.15, r * 0.82, r);
+        CB.add(new T.IcosahedronGeometry(1, 1), '#ffffff', u * 9.5 * big + rand() * 1.5, y + r * 0.42 + rand() * 0.8, z + (rand() - 0.5) * 5 * big, rand() * 3, rand() * 3, 0, r * 1.15, r * 0.82, r);
       }
-      for (let k = from; k < CB.count(); k++) cx.push(x, v);
+      const m = CB.mesh(mat, false); m.renderOrder = 4; m.userData = { x: x - (X0 - 130), v }; all.push(m); scene.add(m);
     }
-    const mat = new T.MeshStandardMaterial({ color: '#ffffff', roughness: 1, flatShading: true });
-    mat.onBeforeCompile = sh => {
-      sh.uniforms.uDrift = cloudU;
-      sh.vertexShader = 'attribute vec2 aC; uniform float uDrift; varying float vLow;\n' + sh.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>\n  transformed.x += mod(aC.x + uDrift * aC.y - (${(X0 - 130).toFixed(1)}), ${R.toFixed(1)}) + (${(X0 - 130).toFixed(1)}) - aC.x;`);
-      // a cloud lets light through: its shaded side stays bright
-      sh.fragmentShader = sh.fragmentShader.replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\n  reflectedLight.directDiffuse *= 0.8; reflectedLight.indirectDiffuse = reflectedLight.indirectDiffuse * 1.9 + reflectedLight.directDiffuse * 0.0;');
-    };
-    const m = CB.mesh(mat, false); m.geometry.setAttribute('aC', new T.Float32BufferAttribute(cx, 2)); m.frustumCulled = false;
-    return m;
+    return { material: mat, drift(t) { all.forEach(m => { m.position.x = (m.userData.x + t * m.userData.v) % R + X0 - 130; }); } };
   })();
-  scene.add(clouds);
   const balloons = [[70, 22, -40, '#cf3f28'], [205, 26, -50, '#2b4f8e'], [330, 20, -30, '#e9b23a']].map(([x, y, z, c]) => {
     const g = new T.Group(), BB = Batch();
     BB.add(new T.SphereGeometry(2.6, 12, 10), c, 0, 0, 0, 0, 0, 0, 1, 1.15, 1);
@@ -1498,7 +1492,7 @@ if (!renderer) {
     petU.uTime.value = t; petU.uA.value = weight(cp, 5, 0.8) * 0.9; petals.visible = petU.uA.value > 0.01;
 
     // living details
-    cloudU.value = t;
+    clouds.drift(t);
     balloons.forEach((b, i) => { b.position.y = b.userData.y + Math.sin(t * 0.4 + i * 2) * 1.2; b.position.x = b.userData.x + Math.sin(t * 0.05 + i) * 12; b.rotation.y = t * 0.1 + i; });
     boats.forEach((b, i) => { b.position.y = -0.25 + Math.sin(t * 1.4 + i) * 0.12; b.rotation.z = Math.sin(t * 1.1 + i) * 0.08; b.rotation.y = i; });
     planes.forEach(pl => { const k = pl.userData.k, a = t * 0.35 + k * 2.1, r = 9 + k * 2.5;
