@@ -362,7 +362,7 @@ window.AdityaNature = function (T, o) {
     S.season = se; S.sky = sk;
     aim.rain = wet && !w ? 1 : 0; aim.snow = wet && w ? 1 : 0;
     aim.leaves = se === 'autumn' ? (wet ? 0.35 : 1) : 0; aim.petals = se === 'spring' ? (wet ? 0.2 : 0.75) : 0;
-    aim.gloom = wet ? (w ? 0.62 : 0.92) : sk === 'cloud' ? 0.5 : 0;
+    aim.gloom = wet ? (w ? 0.8 : 0.92) : sk === 'cloud' ? 0.5 : 0;
     aim.wind = wet ? (w ? 0.8 : 1.7) : sk === 'cloud' ? 1.25 : se === 'autumn' ? 1.2 : 0.95;
     aim.wet = wet && !w ? 1 : 0; aim.cover = w ? (wet ? 0.94 : 0.66) : 0;
   }
@@ -387,7 +387,7 @@ window.AdityaNature = function (T, o) {
 
   /* ---------- snow, falling leaves and drifting petals share one draw ---------- */
   const FU = { uC: { value: box }, uS: { value: SIZE }, uFall: { value: 0 }, uWT: U.uWT, uDrift: { value: 0 }, uPx: { value: 1 }, uSize: { value: 0.1 }, uKind: { value: 0 }, uA: { value: 0 }, uLit: { value: new T.Color('#ffffff') }, uNear: { value: 1.4 } };
-  const flakeN = mobile ? 620 : 1300;
+  const flakeN = mobile ? 1100 : 2300;
   const flakes = (() => {
     const r = rng(17), p = new Float32Array(flakeN * 3); for (let i = 0; i < p.length; i++) p[i] = r();
     const g = new T.BufferGeometry(); g.setAttribute('position', new T.BufferAttribute(p, 3));
@@ -436,9 +436,9 @@ window.AdityaNature = function (T, o) {
     flakes.visible = amt > 0.02 && !(e.dark > 0.5);
     if (flakes.visible) {
       if (FU.uKind.value !== kind) FU.uKind.value = kind;
-      FU.uSize.value = [0.13, 0.2, 0.13][kind]; if (!reduce) FU.uFall.value = (FU.uFall.value + dt * [3.2, 1.5, 1.2][kind]) % 3600; FU.uDrift.value = drift * [0.9, 1.5, 1.1][kind];
+      FU.uSize.value = [0.23, 0.2, 0.13][kind]; if (!reduce) FU.uFall.value = (FU.uFall.value + dt * [3.2, 1.5, 1.2][kind]) % 3600; FU.uDrift.value = drift * [0.9, 1.5, 1.1][kind];
       FU.uNear.value = e.high ? 7 : 1.4; FU.uPx.value = e.H * camera.projectionMatrix.elements[5] * 0.5; FU.uA.value = Math.min(1, amt * 1.4) * [0.95, 1, 0.9][kind];
-      flakes.geometry.setDrawRange(0, Math.round(flakeN * [1, 0.1, 0.12][kind] * Math.max(0.2, amt)));
+      flakes.geometry.setDrawRange(0, Math.round(flakeN * [1, 0.06, 0.07][kind] * Math.max(0.2, amt)));
       FU.uLit.value.copy(e.hor).lerp(c1.set('#ffffff'), 0.7).multiplyScalar(1 - e.night * (kind ? 0.55 : 0.3));
     }
   }
