@@ -294,6 +294,20 @@ if (!renderer) {
     return Math.sqrt(d2);
   }
 
+  // how far something stands from the middle of the nearer track, all the way round the loop: whatever is built beside the line asks here first
+  function trackGap(x, z) {
+    let bd = 1e9, bi = -1;
+    const k = Math.floor(x / 10); for (let j = k - 2; j <= k + 2; j++) { const b = buckets.get(j); if (b) for (const p of b) { const q = (p.x - x) ** 2 + (p.z - z) ** 2; if (q < bd) { bd = q; bi = pts.indexOf(p); } } }
+    if (bi < 0) return 1e9;
+    const n = pts.length - 1, a = pts[(bi - 1 + n) % n], b = pts[(bi + 1) % n], tx = b.x - a.x, tz = b.z - a.z, v = ((x - a.x) * -tz + (z - a.z) * tx) / Math.hypot(tx, tz);
+    return bd > 400 ? Math.sqrt(bd) : Math.min(Math.abs(v), Math.abs(v - plan.OFF));
+  }
+  // a spot beside the rails: ds along the line from station i, v out from the middle of the track (minus: the driver's left)
+  function beside(i, ds, v) {
+    const u = (((S[i] + ds) / L) % 1 + 1) % 1, p = curve.getPointAt(u), t = curve.getTangentAt(u), l = Math.hypot(t.x, t.z), x = p.x - t.z / l * v, z = p.z + t.x / l * v;
+    return { x, z, y: Math.max(-0.4, Math.min(0, height(x, z))), yaw: -Math.atan2(t.z, t.x) };
+  }
+
   /* --- the sky, the sun and the moon as they stand over Hyderabad now, leaned toward each station's mood (sky.js) --- */
   const sky = window.AdityaSky(T);
   scene.add(sky.dome);
@@ -539,6 +553,7 @@ if (!renderer) {
     if (z > zf(x) + 20 && z < RZ + 55 && Math.abs(z - RZ) > 5) continue;      // keep the camera's view clear
     if (Math.abs(x - (SP - 1)) < 19 && Math.abs(z - (zf(SP + 6) - 19)) < 8) continue;      // not inside the campus
     const y = height(x, z); if (y > 13) continue;
+    if (trackGap(x, z) < 5) { rand(); rand(); continue; }      // nor so near the second track that a branch would brush a train
     (Math.abs(x - fujiX) < 45 && z < 30 && rand() < 0.6 ? sakuraSpots : treeSpots).push([x, y, z, 0.7 + rand() * 0.8]);
   }
   // what the train passes between stations: the second track's express, a level crossing, a bridge, a tunnel (sights.js)
@@ -548,7 +563,7 @@ if (!renderer) {
   const places = window.AdityaSound({ audio: () => audio, on: soundOn });      // the sound of each place (sound.js)
   // the seasons, the weather, the woods and the grass (nature.js)
   const nature = window.AdityaNature(T, {
-    hill: plan.moundTop, hillX: (plan.TUN[0] + plan.TUN[1]) / 2, scene, mobile, reduce, zf, height, lineDist, RZ, SP, seaW, trees: treeSpots, sakura: sakuraSpots, free: plan.free, onSeason: paintLand,
+    hill: plan.moundTop, hillX: (plan.TUN[0] + plan.TUN[1]) / 2, scene, mobile, reduce, zf, height, lineDist, trackGap, RZ, SP, seaW, trees: treeSpots, sakura: sakuraSpots, free: plan.free, onSeason: paintLand,
     onPlatform: (x, z) => { const i = Math.round(x / SP), d = z - zf(x); return i >= 0 && i < N && Math.abs(x - i * SP) < (i === N - 1 ? 12 : 10) && d > -13 && d < 0; }
   });
   nature.weathered(groundMat, { ripple: true, shine: 0.3 }); nature.weathered(batchMat, { minY: 1.5 }); nature.weathered(bed.material, { amount: 0.6 }); nature.weathered(sleeperMat, { amount: 0.5 });
@@ -1045,7 +1060,7 @@ if (!renderer) {
       onAlight: (look, px, pz) => { if (life && svcK >= 0) { const q = coachToLocal(svcK, px, pz); life.alightAt(svcK, look, q.x, q.z); } } }); }
     catch (e) { walk = null; console.warn('coach walk unavailable', e); }
     if (dbg && walk) window.__walk = walk;
-    if (dbg) { window.__sky = sky; window.__nature = nature; window.__sights = sights; window.__cars = cars; const w = /[?&]wx=(\w+):(\w+)/.exec(location.search); if (w) nature.choose(w[1], w[2]); }
+    if (dbg) { window.__curve = curve; window.__sky = sky; window.__nature = nature; window.__sights = sights; window.__cars = cars; const w = /[?&]wx=(\w+):(\w+)/.exec(location.search); if (w) nature.choose(w[1], w[2]); }
   }
   /* --- the small Aditya's photos: each one he takes slides in as a print and develops --- */
   const SHOTS = [['japan/lookout', 'japan/mountain-evening', 'japan/valley-sunset'], ['japan/temple-2024', 'japan/stone', 'japan/utsunomiya'], ['japan/city-sea', 'japan/arcade-night', 'japan/express-seats'], ['japan/arcade-night', 'japan/red-signal', 'japan/mountain-evening'],
@@ -1131,7 +1146,7 @@ if (!renderer) {
   if (window.AdityaLife) {
     try {
       life = window.AdityaLife(T, {
-        scene, stations: stInfo, N, reduce, mobile, glow, clock: sky.clock, onShot: takeShot, getAudio: () => audio, soundOn,
+        scene, stations: stInfo, N, reduce, mobile, glow, beside, clock: sky.clock, onShot: takeShot, getAudio: () => audio, soundOn,
         seatCount: () => (walk && walk.seatCount ? walk.seatCount() : 0),
         seatKept: k => !!(walk && walk.seatKept && walk.seatKept(k)),
         seatsFor: id => (walk && walk.seatsFor ? walk.seatsFor(id) : []),

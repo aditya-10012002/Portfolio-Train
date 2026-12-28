@@ -5,7 +5,7 @@
    Trees and grass are merged into one mesh per stretch of line, so many kinds of tree cost no more to draw than one,
    and the graphics card bends them in the wind. */
 window.AdityaNature = function (T, o) {
-  const { scene, mobile, reduce, zf, height, lineDist, RZ } = o, TAU = Math.PI * 2;
+  const { scene, mobile, reduce, zf, height, lineDist, trackGap, RZ } = o, TAU = Math.PI * 2;
   const smooth = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
   const rng = s => () => (s = (s * 16807) % 2147483647) / 2147483647;
   const c1 = new T.Color(), c2 = new T.Color();
@@ -248,7 +248,7 @@ window.AdityaNature = function (T, o) {
       if (Math.abs(z - zf(x)) < 2.5) continue;
       const q = r(), h = r(), y = height(x, z);
       if (y < 0.02 && z < zf(x) - 6 && o.seaW(x, z) > 0.02) continue;
-      if (!free(x, z, 0.4) || o.onPlatform(x, z)) continue;
+      if (!free(x, z, 0.4) || o.onPlatform(x, z) || trackGap(x, z) < 2.3) continue;
       gSpots.push([x, y - 0.03, z, q, h]);
     }
   }

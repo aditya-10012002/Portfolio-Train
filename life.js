@@ -370,7 +370,7 @@
   
   /* ---------- the stations ---------- */
   window.AdityaLife = function (T, o) {
-    const { scene, stations, N, reduce, mobile } = o;
+    const { scene, stations, N, reduce, mobile, beside } = o;
     const rand = (() => { let s = 4242; return () => (s = (s * 16807) % 2147483647) / 2147483647; })();
     const std = (c, x = {}) => new T.MeshStandardMaterial(Object.assign({ color: c, roughness: 0.85, flatShading: true }, x));
     const propMat = new T.MeshStandardMaterial({ vertexColors: true, flatShading: true, roughness: 0.85 });
@@ -648,10 +648,12 @@
 
       /* signals: a home signal before the platform, a starter past the train's nose, and a white starter indicator on the platform */
       const _m = new T.Matrix4(), _q = new T.Quaternion(), _e = new T.Euler(), _p = new T.Vector3(), _s = new T.Vector3();
-      const sig = (lx, lamps) => {
+      // it stands beside the rails, on the driver's left, clear of the train, wherever the line has bent to by then
+      const sig = (ds, lamps) => {
+        const w = beside(i, ds, -2.5), dx = w.x - info.x, dz = w.z - info.z, ca = Math.cos(info.a), sa = Math.sin(info.a), lx = dx * ca - dz * sa, lz = dx * sa + dz * ca, y0 = w.y;
         // the mast, head and hoods go in the station's batch; only the lit lamp is its own mesh, moved to whichever lamp is lit
-        B.add(new T.CylinderGeometry(0.07, 0.09, 4.8, 8), '#9aa3a8', lx, 2.4, -2.4);
-        const head = new T.Group(); head.position.set(lx, 4.2, -2.4); head.rotation.y = -Math.PI / 2 + 0.5; head.updateMatrix(); g.add(head);   // facing the train, turned a little toward the viewer
+        B.add(new T.CylinderGeometry(0.07, 0.09, 4.8, 8), '#9aa3a8', lx, 2.4 + y0, lz); B.add(new T.BoxGeometry(0.5, 0.36, 0.5), '#8d8a84', lx, y0 + 0.02, lz);
+        const head = new T.Group(); head.position.set(lx, 4.2 + y0, lz); head.rotation.y = -Math.PI / 2 + 0.5 + w.yaw - info.a; head.updateMatrix(); g.add(head);   // facing the train, turned a little toward the viewer
         const part = (geo, col, x, y, z, rx = 0, sx = 1, sy = 1, sz = 1) => { _m.compose(_p.set(x, y, z), _q.setFromEuler(_e.set(rx, 0, 0)), _s.set(sx, sy, sz)); B.addM(geo, col, _m.premultiply(head.matrix)); };
         const hgt = lamps.length * 0.36 + 0.14, ys = lamps.map((c, k) => hgt / 2 - 0.25 - k * 0.36);
         part(new T.BoxGeometry(0.5, hgt, 0.08), '#1c1a17', 0, 0, 0);
@@ -661,7 +663,8 @@
         const lit = new T.Mesh(new T.CylinderGeometry(0.125, 0.125, 0.07, 14), litM); lit.rotation.x = Math.PI / 2; lit.userData.keep = true; head.add(lit);
         return { lit, ys, aspect: '', col: lamps };
       };
-      const home = sig(-26, ['#ffb020', '#2cff8a', '#ffb020', '#ff2a1a']);    // top to bottom: yellow, green, yellow, red
+      const homeX = [-26, -26, -21, -21, -26, -26, -26][i] || -26;             // nearer in where the bridge and the tunnel end
+      const home = sig(homeX, ['#ffb020', '#2cff8a', '#ffb020', '#ff2a1a']);    // top to bottom: yellow, green, yellow, red
       const start = sig(len / 2 + 1.8, ['#2cff8a', '#ffb020', '#ff2a1a']);    // green, yellow, red
       // the starter indicator: a white light on the platform end that comes on when the starter clears
       const indM = new T.MeshBasicMaterial({ color: '#ffffff' });
@@ -704,7 +707,7 @@
       mergeByMaterial(g);
 
       const st = {
-        i, info, g, len, seats, uses, doors, home, start, ind, pigeons, cat, gateX, people: [], d: 1e9, startGreen: 0, dwell: 0, opened: false, boarded: false, bell: false,
+        i, info, g, len, seats, uses, doors, home, homeX, start, ind, pigeons, cat, gateX, people: [], d: 1e9, startGreen: 0, dwell: 0, opened: false, boarded: false, bell: false,
         homeAspect: '', startAspect: '', pigeonAway: 0, lastArrive: -9, chat: null, chatCool: 3 + rand() * 4, soloCool: 6, nextSpawn: 0
       };
       ST.push(st);
@@ -1118,7 +1121,7 @@
       st.mode = mode;
       const cabMode = mode === 'cab', carDoors = cabMode ? [Math.max(-len / 2 + 0.35, (s.cabEye || -8.5) - 0.4)] : st.doors;   // door spots where the train will stand
       /* signals */
-      const homeX = -26, startX = len / 2 + 1.8;
+      const homeX = st.homeX, startX = len / 2 + 1.8;
       // home: caution (yellow) as a train comes in to stop; clear if it runs through; red once the train is past it, and when no train is near
       if (vel > 0.5 && nose < homeX && nose > homeX - 80) setAspect(st.home, passing ? [1] : [2]);
       else if (nose >= homeX && tail < homeX + 2) setAspect(st.home, [3]);
@@ -1380,7 +1383,7 @@
     function lightOnly(st, s) {
       // a station the train is approaching but which isn't the nearest: keep the signals right
       const d = st.d, nose = d + 4.1;
-      setAspect(st.home, s.vel > 0.5 && nose < -26 && nose > -106 ? (s.walking ? [1] : [2]) : [3]);
+      setAspect(st.home, s.vel > 0.5 && nose < st.homeX && nose > st.homeX - 80 ? (s.walking ? [1] : [2]) : [3]);
       if (st.startGreen && (d - 13.8 >= st.len / 2 + 1.8 || d < -1 || d > 30)) st.startGreen = 0;
       if (!st.startGreen) { setAspect(st.start, [2]); st.ind.visible = false; }
     }
