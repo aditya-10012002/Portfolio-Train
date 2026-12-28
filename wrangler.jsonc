@@ -1,5 +1,7 @@
 {
   "name": "portfolio-train",
+  "main": "live.js",
   "compatibility_date": "2026-12-01",
-  "assets": { "directory": "./" }
+  "compatibility_flags": ["global_fetch_strictly_public"],
+  "assets": { "directory": "./", "binding": "ASSETS" }
 }

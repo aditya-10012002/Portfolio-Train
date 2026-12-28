@@ -463,6 +463,21 @@
     // the emissive on signs follows a separate map: give each its own map as emissiveMap
     const finishSign = m => { m.emissiveMap = m.map; glowMats.push([m, 0.1, 0.55]); return m; };
 
+    // the news board on Departure, redrawn only when the words change
+    const newsC = document.createElement('canvas'); newsC.width = 1024; newsC.height = 219;
+    const newsTex = new T.CanvasTexture(newsC); newsTex.anisotropy = 4;
+    const newsMat = new T.MeshStandardMaterial({ map: newsTex, emissiveMap: newsTex, emissive: '#ffffff', emissiveIntensity: 0.5, roughness: 0.7 }); glowMats.push([newsMat, 0.55, 0.95]);
+    let news = [];
+    function drawNews() {
+      const g = newsC.getContext('2d'), F = '"DotGothic16", monospace';
+      g.fillStyle = '#100d0b'; g.fillRect(0, 0, 1024, 219); g.textBaseline = 'middle';
+      const put = (txt, x, y, size, col, max, right) => { g.font = `400 ${size}px ${F}`; g.fillStyle = col; let s = txt; while (s.length > 3 && g.measureText(s).width > max) s = s.slice(0, -2).trimEnd() + '…'; g.textAlign = right ? 'right' : 'left'; g.fillText(s, x, y); };
+      put('発車標  Latest departures', 26, 34, 34, '#7fe37a', 900);
+      news.slice(0, 2).forEach((r, k) => { put(r.text, 26, 96 + k * 72, 54, '#ff9b30', 972); });
+      newsTex.needsUpdate = true;
+    }
+    drawNews(); if (document.fonts) document.fonts.ready.then(drawNews);
+
     /* ---------- a station's furniture ---------- */
     const ST = [];
     let lamp = null;                         // puts a pool of light on the platform of the station being built
@@ -600,6 +615,9 @@
         uses.push(vending(B, g, P(1.2), -8.25, 0), vending(B, g, P(2.0), -8.25, 1));
         bins(B, P(3.2), -8.3); plant(B, P(4.6), -8.25); plant(B, P(-3.6), -8.25); plant(B, P(5.4), -8.25);
         addClock(B, g, P(-0.4), 3.3, -3.2, 0.36, 0.42);
+        // under the canopy hangs a board with what's new: the newest post and the latest project (board.js sends the words)
+        const nb = new T.Mesh(new T.PlaneGeometry(2.9, 0.62), newsMat); nb.position.set(P(-2.4), 3.38, -3.25); g.add(nb);
+        B.add(new T.BoxGeometry(3, 0.72, 0.1), '#1c1a17', P(-2.4), 3.38, -3.31);
       } else if (i === 1) {   // a campus town in India: a chai stall, steel benches, a big clock on a post, a water tap
         uses.push(stall(B, g, P(1.6), -8.1, 'chai'));
         seats.push(...bench(B, P(-1.8), -8.0, 2.0, 'steel'), ...bench(B, P(4.4), -8.0, 1.6, 'steel'));
@@ -1431,6 +1449,7 @@
       // whether the train's doors stand open at the station it is at: open once it has stood a moment, shut when told or moving
       doorsOpen: s => !!(cur && cur.opened && cur.stoppedNow && !(s && s.shut)),
       _people: () => ST.map(st => st.people.map(m => ({ id: m.id, st: st.i, x: m.x, z: m.z, w: m.P.root.getWorldPosition(new T.Vector3()).toArray(), state: m.state, train: !!m.train, offPlat: !!m.offPlat, fade: !!m.fadeOut, appear: m.appear, k: m.k, vis: m.P.root.visible }))),
+      setNews(rows) { news = rows || []; drawNews(); },
       debug: () => ({ riders: riders.length, stations: ST.map(st => ({ i: st.i, people: st.people.length, d: +st.d.toFixed(1), home: st.home.aspect, start: st.start.aspect, dwell: +st.dwell.toFixed(1), chat: !!st.chat })), cur: cur && cur.i, near, ppl: cur ? cur.people.map(m => [m.state[0] + (m.train ? 'T' : '') + (m.offPlat ? 'O' : '') + (m.fadeOut ? 'F' : ''), +m.x.toFixed(2), +m.z.toFixed(2), +m.appear.toFixed(2), +m.k.toFixed(2), m.P.root.visible ? 1 : 0]) : [] })
     };
   };
