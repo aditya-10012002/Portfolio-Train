@@ -1117,11 +1117,18 @@ if (!renderer) {
   if (shotEl) { shotEl.addEventListener('click', putAway); addEventListener('scroll', () => { if (shotEl.classList.contains('on') && overWords()) putAway(); }, { passive: true }); }
   // tap him (in the scene, not on the words) and he takes one for you
   const onScene = e => e.target === canvas || (e.target.closest && e.target.closest('main') && !e.target.closest('.col'));
-  addEventListener('click', e => { if (life && !walking && onScene(e)) life.tapAt(e.clientX, e.clientY, { camera }); });
+  const ndc = e => [e.clientX / W * 2 - 1, 1 - e.clientY / H * 2];
+  // (iPhones send no click for a tap on the open scene, so a finger's tap is read from the touch itself)
+  let downAt = null, fingerT = -1e4;
+  const tapped = e => { if (life && !walking && onScene(e) && !life.tapAt(e.clientX, e.clientY, { camera })) life.pointer(...ndc(e), true); };
+  addEventListener('click', e => { if (performance.now() - fingerT > 700) tapped(e); });
+  addEventListener('pointerdown', e => { downAt = e.pointerType === 'touch' && e.isPrimary ? [e.clientX, e.clientY, e.timeStamp] : null; }, { passive: true });
+  addEventListener('pointerup', e => { if (downAt && Math.hypot(e.clientX - downAt[0], e.clientY - downAt[1]) < 12 && e.timeStamp - downAt[2] < 500) { fingerT = performance.now(); tapped(e); } downAt = null; }, { passive: true });
   let hovT = 0;
   addEventListener('pointermove', e => {
     if (!life || walking || e.pointerType === 'touch' || e.timeStamp - hovT < 80) return; hovT = e.timeStamp;
-    const q = onScene(e) && life.meAt(camera); root.classList.toggle('on-me', !!q && Math.hypot(q.x - e.clientX, q.y - e.clientY) < q.r);
+    const open = onScene(e); if (open) life.pointer(...ndc(e), false);
+    const q = open && life.meAt(camera); root.classList.toggle('on-me', !!q && Math.hypot(q.x - e.clientX, q.y - e.clientY) < q.r);
   }, { passive: true });
 
   /* --- the hour: the line runs on Hyderabad time, and visitors can look at another part of the day --- */

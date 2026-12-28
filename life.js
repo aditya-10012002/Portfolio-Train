@@ -889,6 +889,34 @@
       P.head.rotation.x = man.nod; P.head.rotation.y = man.state === 'idle' ? Math.sin(t * 0.45 + 1) * 0.5 : 0;
     }
     let tNow = 0, raining = false;
+
+    /* ---------- small reactions: the pointer (or a tap) is a passer-by they notice ---------- */
+    const ptr = { x: 0, y: 0, t: -9, tap: false, on: false }, pRay = new T.Raycaster(), pO = new T.Vector3(), pD = new T.Vector3(), pV = new T.Vector3(), pM = new T.Matrix4(), pXY = new T.Vector2();
+    // how far to turn the head to look at whoever is watching
+    function seeYaw(st, man) { const a = Math.atan2(pO.x - man.x, pO.z - man.z) - man.face; return Math.max(-1.15, Math.min(1.15, Math.atan2(Math.sin(a), Math.cos(a)))); }
+    function react(st, dt, t, s) {
+      if (!st || s.walking || (!ptr.tap && t - ptr.t > 1.2) || st.camD > 75) return;
+      const tap = ptr.tap; ptr.tap = false; ptr.t = Math.max(ptr.t, tap ? t : -9);
+      s.camera.updateMatrixWorld(); pRay.setFromCamera(pXY.set(ptr.x, ptr.y), s.camera);
+      pM.copy(st.g.matrixWorld).invert(); pO.copy(pRay.ray.origin).applyMatrix4(pM); pD.copy(pRay.ray.direction).transformDirection(pM);
+      const off = (x, y, z) => { pV.set(x - pO.x, y - pO.y, z - pO.z); const k = pV.dot(pD); return Math.sqrt(Math.max(0, pV.lengthSq() - k * k)); };       // how close the pointer comes to a spot
+      let who = null, wd = tap ? 0.9 : 0.8;
+      st.people.forEach(m => { if (m.me || m.train || m.offPlat || m.trans || m.state === 'gone') return; const q = off(m.x, H + 0.95, m.z); if (q < wd) { wd = q; who = m; } });
+      if (who) { who.see = Math.max(who.see || 0, 1.5); if (tap && !who.partner && (who.state === 'idle' || who.state === 'sit') && who.arm === 'none') { who.see = 2.2; who.wave = 1.7; } }
+      // the cat has a stretch
+      const c = st.cat; if (!c.away && c.g.visible && c.state !== 'stretch' && c.state !== 'walk' && !(c.calm > t) && off(c.g.position.x, H + 0.2, c.g.position.z) < (tap ? 0.7 : 0.42)) { c.state = 'stretch'; c.t = 2.6; c.calm = t + 9; }
+      // the pigeons hop out of the way, or fly up and settle further off
+      if (st.pigeonAway || pD.y > -0.02) return;
+      const k = (H + 0.1 - pO.y) / pD.y, px = pO.x + pD.x * k, pz = pO.z + pD.z * k; let heard = false;
+      st.pigeons.forEach(p => {
+        if (p.state !== 'peck' || p.hop > 0) return;
+        const dx = p.g.position.x - px, dz = p.g.position.z - pz, q = Math.hypot(dx, dz) || 0.01; if (q > (tap ? 1.7 : 1)) return;
+        const far = tap || q < 0.3, go = far ? 2.4 + rand() * 1.8 : 0.45 + rand() * 0.3, a = Math.atan2(dx, dz) + (rand() - 0.5) * 0.9, L = st.len / 2 - 0.5;
+        let nx = p.g.position.x + Math.sin(a) * go, nz = p.g.position.z + Math.cos(a) * go * 0.8; if (Math.abs(nx) > L) nx = p.g.position.x - Math.sin(a) * go; if (nz > -2.3 || nz < -8.1) nz = p.g.position.z - Math.cos(a) * go * 0.8;
+        p.from = [p.g.position.x, p.g.position.z]; p.home.set(Math.max(-L, Math.min(L, nx)), H, Math.max(-8.1, Math.min(-2.3, nz))); p.hopD = p.hop = far ? 0.9 + rand() * 0.3 : 0.26; p.up2 = far ? 1.3 + rand() * 0.5 : 0.14; p.g.rotation.y = Math.atan2(p.home.x - p.from[0], p.home.z - p.from[1]);
+        if (tap && !heard) { heard = true; flutter(); }
+      });
+    }
     function meStep(dt, t, s) {
       tNow = t; meWait -= dt;
       const want = meStation();
@@ -1115,7 +1143,9 @@
         const talking = man.bubble && man.state === 'chat';
         pose(P, { walk: walkAmt, phase: man.phase, arm: talking ? 'talk' : walkAmt && man.arm !== 'phone' ? (man.P.holding === 'can' || man.P.holding === 'cup' ? 'hold' : 'none') : man.arm, t, crouch: man.state === 'cat' ? 0.55 : 0 });
         if (man.state === 'cat') P.arms[0].rotation.x = -0.9 + Math.sin(t * 3) * 0.12;
-        if (!man.me) { const h = P.head.rotation, k = Math.min(1, dt * 4), down = man.arm === 'phone' && !walkAmt ? 0.42 : man.arm === 'hold' && P.holding === 'book' ? 0.35 : man.state === 'cat' ? 0.4 : 0; h.x += (down - h.x) * k; h.y += ((down || walkAmt || man.state === 'chat' ? 0 : Math.sin(t * 0.5 + man.id * 1.9) * 0.55) - h.y) * k; }
+        if (!man.me) { const h = P.head.rotation, k = Math.min(1, dt * 4), down = man.arm === 'phone' && !walkAmt ? 0.42 : man.arm === 'hold' && P.holding === 'book' ? 0.35 : man.state === 'cat' ? 0.4 : 0; const see = man.see > 0; if (see) man.see -= dt;
+          h.x += ((see ? -0.24 : down) - h.x) * k; h.y += ((see ? seeYaw(st, man) : down || walkAmt || man.state === 'chat' ? 0 : Math.sin(t * 0.5 + man.id * 1.9) * 0.55) - h.y) * k * (see ? 1.6 : 1);
+          if (man.wave > 0) { man.wave -= dt; const u = Math.min(1, man.wave * 3, (1.7 - man.wave) * 4); P.arms[1].rotation.x += -2.5 * u; P.arms[1].rotation.z += (0.3 + Math.sin(t * 9) * 0.3) * u; } }
         if (man.me) mePose(man, dt, t, walkAmt);
       }
       // rain: whoever stands out from under the canopy has an umbrella up
@@ -1334,6 +1364,10 @@
             const up = u > 0.15 && Math.sin(t * 34 + k) > 0; p.up.visible = up; p.down.visible = !up;
             if (u <= 0) { p.state = 'peck'; p.t = 1; p.g.rotation.x = 0; p.up.visible = false; p.down.visible = true; }
           } else {
+            if (p.hop > 0) {                                  // out of the pointer's way: a hop, or a short flight
+              p.hop = Math.max(0, p.hop - dt); const u = 1 - p.hop / p.hopD, fly = p.up2 > 1, up = fly && p.hop > 0.08 && Math.sin(t * 38 + k) > 0;
+              p.g.position.set(p.from[0] + (p.home.x - p.from[0]) * u, H + 4 * u * (1 - u) * p.up2, p.from[1] + (p.home.z - p.from[1]) * u); p.g.rotation.x = fly ? -0.2 : 0; p.up.visible = up; p.down.visible = !up; p.t = Math.max(p.t, 0.6); return;
+            }
             // peck, look around, hop
             const pk = Math.max(0, Math.sin(t * 6 + k * 2)) ;
             p.g.rotation.x = pk * 0.45;
@@ -1359,6 +1393,10 @@
         if (dd < 0.05) { c.state = rand() < 0.5 ? 'lie' : 'sit'; c.t = 6 + rand() * 10; }
         else { const v = Math.min(dd, 0.35 * dt); c.g.position.x += dx / dd * v; c.g.position.z += dz / dd * v; c.g.rotation.y = Math.atan2(dx, dz); c.legs.forEach((l, k) => { l.rotation.x = Math.sin(t * 10 + (k % 2 ? 0 : Math.PI) + (k > 1 ? Math.PI : 0)) * 0.6; }); }
         c.lie += (0 - c.lie) * Math.min(1, dt * 4);
+      } else if (c.state === 'stretch') {                     // paws out, chest down, tail up; then a sit and a look round
+        const u = Math.min(1, (2.6 - c.t) * 2.2, c.t * 2.6), e = u * u * (3 - 2 * u); c.lie += (0 - c.lie) * Math.min(1, dt * 6); c.str = e;
+        c.legs[0].rotation.x = c.legs[1].rotation.x = -1.05 * e; c.legs[2].rotation.x = c.legs[3].rotation.x = 0.28 * e; c.head.rotation.x = -0.5 * e; c.head.rotation.y = 0; c.tail.rotation.x = -0.1; c.tail.rotation.z = Math.sin(t * 5) * 0.16;
+        if (c.t < 0) { c.state = 'sit'; c.t = 5 + rand() * 5; c.str = 0; }
       } else {
         c.legs.forEach(l => { l.rotation.x = 0; });
         const want = c.state === 'lie' ? 1 : 0;
@@ -1370,9 +1408,10 @@
           else { c.state = c.state === 'sit' ? 'lie' : 'sit'; c.t = 5 + rand() * 8; }
         }
       }
-      c.body.rotation.x = c.state === 'sit' ? -0.35 * (1 - c.lie) : 0;
+      const sr = c.state === 'stretch' ? c.str || 0 : 0;
+      c.body.rotation.x = c.state === 'sit' ? -0.35 * (1 - c.lie) : 0.36 * sr;
       c.body.position.y = 0.15 - c.lie * 0.06;
-      c.head.position.y = 0.26 - c.lie * 0.12;
+      c.head.position.y = 0.26 - c.lie * 0.12 - sr * 0.1; c.head.position.z = 0.19 + sr * 0.05;
     }
 
     function update(dt, t, s) {
@@ -1393,7 +1432,7 @@
       let bt = null, bdd = 1e9;
       ST.forEach(st => { const ad = Math.abs(st.d + (s.vel > 0.5 ? 8 : s.vel < -0.5 ? -8 : 0)); if (ad < bdd) { bdd = ad; bt = st; } });
       cur = bdd < 70 ? bt : best; near = !!cur && cur.camD < 80 && !s.walking;
-      meStep(dt, t, s); regStep(dt, cur);
+      meStep(dt, t, s); regStep(dt, cur); if (ptr.on) react(cur, dt, t, s);
       // signals run near the train; people and animals only where someone can see them
       ST.forEach(st => {
         if (st === cur || st.camD < 75) stepStation(st, dt, t, s);
@@ -1450,6 +1489,11 @@
       // the station's cat goes along for a ride (and comes home when the visitor gets off)
       catAboard(on) { if (on) { const st = cur || ST[0]; st.cat.away = true; st.cat.g.visible = false; return st.cat.colors; } ST.forEach(st => { st.cat.away = false; st.cat.g.visible = true; }); return null; },
       me: () => me && { station: me.st.i, state: me.state, x: me.x, z: me.z, root: me.P.root },
+      // where the pointer is, in the view (-1 … 1); tap: a click or a finger
+      pointer(x, y, tap) { ptr.x = x; ptr.y = y; ptr.t = tNow; ptr.on = true; if (tap) ptr.tap = true; },
+      _react: () => ({ see: cur && cur.people.filter(m => m.see > 0).length, wave: cur && cur.people.filter(m => m.wave > 0).length, cat: cur && cur.cat.state, hop: cur && cur.pigeons.filter(p => p.hop > 0).length }),
+      _where(kind) { const st = cur, m = kind === 'cat' ? st.cat.g : kind === 'pigeon' ? st.pigeons[0].g : (st.people.find(q => !q.me && q.state === 'idle' && q.arm === 'none' && !q.partner) || st.people.find(q => !q.me)).P.root, q = m.getWorldPosition(new T.Vector3()); return [q.x, q.y, q.z]; },
+      _spot(kind, camera) { const q = new T.Vector3(...this._where(kind)); q.y += kind === 'person' ? 0.8 : 0.15; q.project(camera); return [(q.x + 1) / 2 * innerWidth, (1 - q.y) / 2 * canvasEl.clientHeight]; },      // tests only
       meStation, tapAt: meTap, meAt: mePoint,
       riders: () => riders.slice(),
       // a rider who walked out of a coach door you were watching: they carry on, on the platform outside it
