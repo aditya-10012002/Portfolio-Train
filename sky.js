@@ -53,8 +53,8 @@ window.AdityaFilm = function (T) {
 window.AdityaSky = function (T) {
   const RAD = Math.PI / 180, DAY = 1440, HOME = window.AdityaPlace.HOME;
   let where = window.AdityaPlace.now, LAT = where.lat, LON = where.lon, side = LAT < 0 ? -1 : 1;     // side: south of the equator the sun crosses the sky the other way
-  let zone = 0, zoneAt = -1e9;                          // minutes ahead of UTC there, asked again now and then for the sake of summer time
-  const OFFSET = () => { const n = Date.now(); if (n - zoneAt > 6e4) { zone = window.AdityaPlace.offset(where.tz, n); zoneAt = n; } return zone; };
+  let zone = 0, homeZone = 330, zoneAt = -1e9;          // minutes ahead of UTC there and in Hyderabad, asked again as each minute starts for the sake of summer time
+  const OFFSET = () => { const n = Math.floor(Date.now() / 6e4); if (n !== zoneAt) { zone = window.AdityaPlace.offset(where.tz, n * 6e4); homeZone = window.AdityaPlace.offset(HOME.tz, n * 6e4); zoneAt = n; } return zone; };
   const mod = (a, n) => ((a % n) + n) % n;
   const smooth = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
   const C = h => new T.Color(h);
@@ -65,7 +65,7 @@ window.AdityaSky = function (T) {
   const clock = {
     // the time shown on the line, as minutes since midnight where the visitor is, and as a date for the sky
     minutes: () => mod(real() + shift, DAY),
-    home: () => mod(Date.now() / 60000 + window.AdityaPlace.offset(HOME.tz) + shift, DAY),      // the same moment in Hyderabad, for the small Aditya
+    home: () => mod(real() - zone + homeZone + shift, DAY),      // the same moment in Hyderabad, for the small Aditya
     where: () => window.AdityaPlace.now.city,
     ms: () => Date.now() + shift * 60000,
     live: () => shift === 0 && want === null,

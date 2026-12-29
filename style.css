@@ -303,7 +303,7 @@ main,.foot{transition:opacity .5s,visibility .5s}
 .hourbox p{margin:4px 0 0;font-size:14.5px;line-height:1.45}
 .hourbox #placel{margin:0;font-weight:600}
 .hourbox small{font-size:12.5px;line-height:1.45;color:rgba(28,26,23,.74)}
-.hourbox small a{color:inherit}
+.hourbox small a{color:inherit;padding:7px 0}
 .hourbox button[aria-pressed=true]{background:#e3efe6;border-color:var(--line);color:#14573a}
 #hourbtn.wet i,#hourbtn.snowy i{background:linear-gradient(#a9b8c6,#dbe4ea);box-shadow:0 0 0 1.5px rgba(43,79,142,.55)}
 #hourbtn.wet i::after,#hourbtn.snowy i::after{content:"";position:absolute;inset:0;transform:none;border-radius:0;background:repeating-linear-gradient(105deg,transparent 0 3px,#2b4f8e 3px 4.4px)}

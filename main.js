@@ -1136,13 +1136,13 @@ if (!renderer) {
   /* --- the hour: the line runs on the visitor's own time (place.js), and they can look at another part of the day --- */
   const hourBtn = document.getElementById('hourbtn'), hourBox = document.getElementById('hourbox'), hourT = document.getElementById('hourt'), hourR = document.getElementById('hourr'), hourNow = document.getElementById('hournow'), placeL = document.getElementById('placel'), placeF = document.getElementById('placef'), placeC = document.getElementById('placec');
   const fmt = m => { m = Math.floor(m) % 1440; const h = Math.floor(m / 60); return `${h % 12 || 12}:${String(m % 60).padStart(2, '0')} ${h < 12 ? 'am' : 'pm'}`; };
-  let hourShown = '', meShown = -1, skyShown = '', moonShown = false;
+  let hourShown = '', meShown = -1, skyShown = '', moonShown = false, placeSaid = null;
   const skyBtns = [...document.querySelectorAll('#hourbox [data-se], #hourbox [data-sk]')], wetBtn = document.getElementById('wetbtn');
   function hourUi() {
     const m = sky.clock.minutes(), own = nature.chosen, live = sky.clock.live() && !own, P = place.now, text = sky.clock.live() ? `${fmt(m)}${P.city ? ' in ' + P.city : ', your time'}` : `Showing ${fmt(m)}`;
-    const [pSe, pSk] = nature.picked, words = P.wx ? place.sky(P.wx).words : '', now = [nature.S.season, nature.S.sky, nature.S.icy, own, pSe, pSk, place.state, P.city, words, place.degrees(P)].join();
-    if (now !== skyShown) {
-      skyShown = now; wetBtn.textContent = nature.S.icy || (pSe || (P.wx && P.wx.t < 2.5 && nature.S.season)) === 'winter' ? 'Snow' : 'Rain'; hourShown = '';
+    const [pSe, pSk] = nature.picked, now = nature.S.season + nature.S.sky + nature.S.icy + pSe + pSk + place.state;
+    if (now !== skyShown || P !== placeSaid) {
+      skyShown = now; placeSaid = P; const words = P.wx ? place.sky(P.wx).words : ''; wetBtn.textContent = nature.S.icy || (pSe || (P.wx && P.wx.t < 2.5 && nature.S.season)) === 'winter' ? 'Snow' : 'Rain'; hourShown = '';
       // what they picked, or what it is there; a tree in full leaf at Christmas in Hyderabad is no "summer"
       const seNow = pSe || (nature.S.season === place.calendar(P) ? nature.S.season : '');
       skyBtns.forEach(b => b.setAttribute('aria-pressed', (b.dataset.se || b.dataset.sk) === (b.dataset.se ? seNow : nature.S.sky)));
