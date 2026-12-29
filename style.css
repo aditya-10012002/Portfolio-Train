@@ -554,6 +554,7 @@ html:not(.walking) .dock.aside:not(.open):not(:has(:focus-visible)){opacity:0;vi
 .board .hero .big{font-size:18px;order:2}.board .hero .rom{font-size:20px}
 .board .fold{grid-area:fold;align-self:center}
 .tucked .gist{display:block;grid-area:gist;margin:3px 0 9px;font-size:15px;line-height:1.35;text-align:left;color:#3e3a33;cursor:pointer}
+.gist a{color:inherit;font-weight:600;white-space:nowrap;text-decoration-color:var(--red);text-decoration-thickness:2px;text-underline-offset:3px;padding:8px 0}
 .board .band{grid-area:band;margin:0 -16px 0 -18px;padding:2px 12px}
 .board .band a{padding:9px 4px}
 .board .words{grid-area:words;gap:0;margin:0 -16px 0 -18px;padding:0 16px 0 18px}
