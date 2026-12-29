@@ -128,9 +128,11 @@ window.AdityaSights = function (T, o) {
     lg.setAttribute('uv', new T.Float32BufferAttribute(lu, 2));
     const bk = document.createElement('canvas'); bk.width = 128; bk.height = 64; { const g = bk.getContext('2d'); let s = 3; const r = () => (s = (s * 16807) % 2147483647) / 2147483647; g.fillStyle = '#5c5652'; g.fillRect(0, 0, 128, 64); for (let y = 0; y < 4; y++) for (let x = -1; x < 4; x++) { const l = 150 + r() * 80; g.fillStyle = `rgb(${l},${l * 0.94},${l * 0.9})`; g.fillRect(x * 32 + (y % 2) * 16 + 1, y * 16 + 1, 30, 14); } }
     const bt = new T.CanvasTexture(bk); bt.wrapS = bt.wrapT = T.RepeatWrapping; bt.anisotropy = 4;
-    scene.add(new T.Mesh(lg, new T.MeshBasicMaterial({ vertexColors: true, map: bt, side: T.DoubleSide, fog: false })));
+    // no haze in the dark itself, but from far off the tunnel's mouth fades with the hill round it
+    const inside = m => { m.onBeforeCompile = sh => { sh.vertexShader = sh.vertexShader.replace('#include <fog_vertex>', '#include <fog_vertex>\n#ifdef USE_FOG\n fogDepth *= smoothstep(40.0, 110.0, fogDepth);\n#endif'); }; m.customProgramCacheKey = () => 'tunnel'; return m; };
+    scene.add(new T.Mesh(lg, inside(new T.MeshBasicMaterial({ vertexColors: true, map: bt, side: T.DoubleSide }))));
     const fg = new T.BufferGeometry(); fg.setAttribute('position', new T.Float32BufferAttribute(fp, 3)); fg.setAttribute('color', new T.Float32BufferAttribute(fc, 4)); fg.setIndex(fi);
-    const shade = new T.Mesh(fg, new T.MeshBasicMaterial({ vertexColors: true, transparent: true, depthWrite: false, side: T.DoubleSide, fog: false })); shade.renderOrder = 1; scene.add(shade);
+    const shade = new T.Mesh(fg, inside(new T.MeshBasicMaterial({ vertexColors: true, transparent: true, depthWrite: false, side: T.DoubleSide }))); shade.renderOrder = 1; scene.add(shade);
   }
   // how far into the dark a spot on the line is: 0 outside, 1 inside
   const dark = s => { s = ((s % L) + L) % L; return smooth(sA - 0.5, sA + 2.5, s) * smooth(sB + 0.5, sB - 2.5, s); };

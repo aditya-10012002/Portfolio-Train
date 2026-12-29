@@ -16,7 +16,7 @@
   --body:"IBM Plex Sans",system-ui,sans-serif;
 }
 *{box-sizing:border-box;min-width:0}
-html{scroll-behavior:smooth;scroll-padding-top:70px}
+html{scroll-behavior:smooth;scroll-padding-top:70px;touch-action:pan-y pinch-zoom}      /* a sideways swipe turns the view (main.js); up and down is the page's */
 body{margin:0;background:#e9dcc3;color:var(--ink);font:16.5px/1.6 var(--body);overflow-x:clip}
 a{color:inherit}
 :focus-visible{outline:3px solid var(--led);outline-offset:3px}
@@ -71,7 +71,7 @@ h1,h2{margin:0}
 .band{display:flex;justify-content:space-between;align-items:center;gap:8px;margin:0 -18px;padding:6px 12px;background:var(--line);color:#fff;border-radius:0 0 6px 6px;font:700 13.5px var(--jp)}
 .band a{text-decoration:none;padding:6px 4px;border-radius:4px}
 .band a:hover{background:rgba(255,255,255,.18)}
-.band span{font-weight:500;opacity:.85;text-align:center}
+.band span{font-weight:500;opacity:.95;text-align:center}
 
 /* paper card */
 .paper{background:var(--paper);border-radius:4px;padding:20px 22px;box-shadow:0 10px 30px rgba(0,0,0,.4);position:relative;
@@ -180,8 +180,9 @@ blockquote{margin:0 0 14px;padding:0 0 0 14px;border-left:4px solid var(--red);f
 .polaroid{margin:0;background:#fffdf7;padding:8px 8px 6px;box-shadow:0 10px 24px rgba(40,30,20,.28);border-radius:2px}
 .polaroid img{display:block;width:100%;height:auto;aspect-ratio:1;object-fit:cover}
 .polaroid figcaption{font:22px/1.2 "Caveat",cursive;color:#2b4f8e;text-align:center;padding-top:4px}
-.hero-pic{position:absolute;z-index:3;width:150px;right:-56px;top:-46px;transform:rotate(7deg)}
+.hero-pic{position:absolute;z-index:3;width:130px;right:-54px;top:-50px;transform:rotate(7deg)}
 .hero-pic img{aspect-ratio:3/4}
+.hero-pic figcaption{font-size:19px;white-space:nowrap}
 .hero-pic::before{content:"";position:absolute;left:50%;top:-10px;width:70px;height:22px;margin-left:-35px;background:rgba(214,190,120,.75);transform:rotate(-4deg)}
 .prints{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin:6px 0 10px}
 .prints .polaroid:nth-child(1){transform:rotate(-3deg)}
@@ -311,7 +312,23 @@ main,.foot{transition:opacity .5s,visibility .5s}
 .hourbox button:hover{border-color:var(--line);color:var(--line)}
 .hourbox #hournow{background:var(--line);border-color:var(--line);color:#fff}
 .hourbox #hournow[hidden]{display:none}
-.on-me,.on-me main{cursor:pointer}
+.on-me,.on-me main{cursor:pointer!important}
+/* looking round: the open scene can be taken hold of */
+html:not(.walking):not(.in-cab):not(.no-gl) main{cursor:grab}
+html:not(.walking):not(.in-cab):not(.no-gl) .col,html:not(.walking):not(.in-cab):not(.no-gl) .foot{cursor:auto}
+.looking,.looking *{cursor:grabbing!important;-webkit-user-select:none;user-select:none}
+.lookhint{position:fixed;left:var(--open,62%);bottom:88px;z-index:3;margin:0;display:flex;align-items:center;gap:12px;padding:9px 20px 9px 16px;border-radius:6px;background:var(--sign);color:var(--ink);font:600 14.5px/1.3 var(--body);box-shadow:0 0 0 1.5px #2f3a37,0 3px 0 1.5px #2f3a37,0 14px 26px -8px rgba(20,16,30,.5);opacity:0;transform:translate(-50%,14px);transition:opacity .6s,transform .6s cubic-bezier(.2,.8,.3,1);pointer-events:none;white-space:nowrap}
+.lookhint[hidden]{display:none}
+.lookhint.on{opacity:1;transform:translate(-50%,0)}
+.lookhint svg{flex:none;color:var(--line);animation:lookround 2.6s ease-in-out infinite}
+.lookhint span span{display:block}.lookhint .t{display:none}
+.lookhint b{display:block;font:700 12px/1.2 var(--sans,"Zen Kaku Gothic New"),sans-serif;letter-spacing:.22em;color:var(--line)}
+.walking .lookhint,.in-cab .lookhint,.xp-on .lookhint{display:none}
+@keyframes lookround{0%,100%{transform:translateX(-4px)}50%{transform:translateX(4px)}}
+@media (hover:none){.lookhint .m{display:none}.lookhint .t{display:block}}
+@media (max-width:900px){.lookhint{bottom:calc(16px + env(safe-area-inset-bottom));left:50%;padding:7px 14px 7px 12px;font-size:13px}.lookhint b{display:none}}
+@media (max-width:900px) and (max-height:520px){.lookhint{left:auto;right:14px;transform:translateY(14px)}.lookhint.on{transform:none}}
+@media (prefers-reduced-motion:reduce){.lookhint svg{animation:none}.lookhint{transition:none}}
 /* a print from the small photographer: it flies in from where he stands, and develops */
 .shot{position:fixed;right:clamp(14px,3vw,44px);top:92px;z-index:8;width:190px;padding:9px 9px 8px;border:0;border-radius:2px;background:#fffdf7;box-shadow:0 14px 34px rgba(20,14,30,.42);cursor:pointer;transform:rotate(4deg);transition:transform .8s cubic-bezier(.2,.8,.25,1),opacity .5s;opacity:0}
 .shot[hidden]{display:none}
@@ -331,6 +348,11 @@ main,.foot{transition:opacity .5s,visibility .5s}
   .hourbox{bottom:auto;top:48px}
   .shot{width:128px;top:128px;right:12px}
   .shot .cap{font-size:17px}
+}
+/* on a phone held upright the platform runs off to the right, so his photo lands on the left */
+@media (max-width:900px) and (orientation:portrait){
+  .shot{right:auto;left:12px;transform:rotate(-4deg)}
+  .shot:not(.on){transform:translate(calc(var(--fx,80vw) - 76px),calc(var(--fy,60vh) - 210px)) scale(.12) rotate(14deg)}
 }
 @media (prefers-reduced-motion:reduce){.shot.dev img{animation:none}.shot:not(.on){transform:rotate(4deg)}}
 
@@ -391,7 +413,7 @@ html:not(.walking) .dock.aside:not(.open):not(:has(:focus-visible)){opacity:0;vi
 .way span{color:var(--mute)}
 .way:hover{transform:translateY(-2px);border-color:var(--line)}
 .way.go{background:var(--red);border-color:var(--red);color:#fff}
-.way.go span{color:#ffe9e0}
+.way.go span{color:#fff}
 .paper .also{font-size:15px;line-height:1.5}
 .paper .also a{color:inherit;font-weight:600;text-decoration-color:var(--red);text-decoration-thickness:2px;text-underline-offset:3px}
 
@@ -464,3 +486,127 @@ html:not(.walking) .dock.aside:not(.open):not(:has(:focus-visible)){opacity:0;vi
   .way{grid-template-columns:auto minmax(0,1fr);column-gap:9px;padding:7px 10px}.way{align-items:center}.way svg{margin:0}.way b{font-size:13.5px}.way span{display:none}
 }
 @media (max-height:480px) and (max-width:740px){.hero .way svg{display:none}.hero .way{padding:6px 9px}.hero .lede{font-size:14px;line-height:1.36}}
+
+/* ---------- depth on the page itself (depth.js turns the column a little with the pointer) ----------
+   the cards stand in the same space as the train: boards with an edge you can see, at different distances from you */
+@media (min-width:901px){
+  .stop{perspective:1500px;perspective-origin:62% 46%}
+  .col{transform-style:preserve-3d;transform-origin:38% 50%}
+  .sign{transform:translateZ(26px)}
+  .hero-pic{transform:translate3d(12px,0,64px) rotate(7deg)}
+  .news{transform:translateZ(-22px)}
+  .note{transform:translateZ(10px)}
+}
+.sign{box-shadow:0 1px 0 #1a6640,0 2px 0 #185f3b,0 3px 0 #155536,0 4px 0 #124a2f,0 5px 0 #0f3f28,0 9px 10px rgba(24,20,40,.25),0 26px 44px -8px rgba(24,20,40,.5),inset 0 1px 0 #fff}
+.paper{box-shadow:0 1px 0 #ded3ba,0 2px 0 #d3c7ab,0 3px 0 #c6b99b,0 4px 0 #b7a98a,0 9px 10px rgba(24,20,40,.2),0 24px 42px -8px rgba(24,20,40,.46),inset 0 1px 0 rgba(255,255,255,.6)}
+.news{box-shadow:0 1px 0 #26261f,0 2px 0 #20201b,0 3px 0 #1a1a16,0 4px 0 #121210,0 22px 38px -8px rgba(24,20,40,.5),inset 0 0 14px #000}
+.hero-pic{box-shadow:0 2px 0 #e8e4d8,0 10px 12px rgba(24,20,40,.22),0 26px 38px -6px rgba(24,20,40,.5)}
+@media (prefers-reduced-motion:no-preference){
+  @supports (animation-timeline:view()){
+    /* a board swings up into place as it is scrolled to, like the leaves of a departure board */
+    .stop:not(.hero) .col{perspective:1300px}
+    .stop:not(.hero) .sign{animation:swing linear both;animation-timeline:view();animation-range:entry 0% entry 90%;transform-origin:50% 100%}
+  }
+}
+@keyframes swing{from{transform:translateZ(-90px) rotateX(-38deg)}}
+
+/* ---------- the words make room for the view (cards.js) ----------
+   beside the train they are paper the world shows through; folded, they are the station's name board with a short form of what hangs from it */
+.gist{display:none}
+.words{display:grid;gap:14px}
+.fold{display:inline-flex;align-items:center;gap:6px;min-height:36px;padding:0 12px 0 14px;border-radius:999px;border:1.5px solid rgba(28,26,23,.3);background:rgba(255,253,247,.7);color:var(--ink);font:600 13px var(--body);cursor:pointer;transition:border-color .2s,color .2s}
+.fold[hidden]{display:none}
+.fold:hover{border-color:var(--line);color:var(--line)}
+.fold svg{transition:transform .3s}
+.folded .fold svg{transform:rotate(180deg)}
+.tucked [data-tuck]:not([hidden=until-found]),[data-tuck][hidden]:not([hidden=until-found]){display:none!important}
+[data-tuck][hidden=until-found]{position:absolute!important;width:0!important;height:0!important;min-height:0!important;margin:0!important;padding:0!important;border:0!important;overflow:hidden!important}      /* nothing to see, but the browser's own search still finds it */
+.cards:not(.board) .fold{position:absolute;right:14px;top:24px}
+.cards:not(.board) .hero .fold{right:auto;left:24px;top:9px;min-height:30px;padding:0 9px 0 11px;font-size:12.5px}      /* his photo is pinned over the other corner */
+@media (min-width:901px){.words{transform-style:preserve-3d}}
+
+/* tracing paper: what passes behind can be made out, and the words stay easy to read. Thicker over a dark world, and nearly plain paper for whoever
+   asks their computer for less of this. (No blur behind it: that has to be worked out again for every frame of a moving world) */
+.cards:not(.board){--pa:.78;--mute:#464138}
+.cards.dusk:not(.board){--pa:.85}
+.cards:not(.board) .paper{background-color:rgba(242,234,216,var(--pa))}
+.cards:not(.board) .sign{background:rgba(251,248,240,calc(var(--pa) + .05))}
+.cards:not(.board) .ticket{background-color:rgba(233,223,200,calc(var(--pa) + .06))}
+.cards:not(.board) .news{background:rgba(14,13,12,calc(var(--pa) + .08))}
+.cards:not(.board) .pub,.cards:not(.board) .social a,.cards:not(.board) .chips li{background:rgba(251,248,240,.72)}
+.cards:not(.board) .social a:hover{background:#fff}
+.cards:not(.board) .timetable tr.now td:first-child,.cards:not(.board) .pub-k{color:#7f1d0d}
+.cards:not(.board) .reads span{color:#11492f}
+.cards:not(.board) .stamp{opacity:1;background:rgba(246,239,224,.94)}.cards:not(.board) .stamp.run{color:#b5331e}
+@media (prefers-reduced-transparency:reduce){.cards:not(.board),.cards.dusk:not(.board){--pa:.92}}
+/* at the end of the line the footer pushes the last card up: on a low screen it stays clear of the bar at the top */
+@media (min-width:901px) and (max-height:920px){
+  .cards:not(.board) .stop:last-child{align-items:flex-start;padding-bottom:8px}
+  .cards:not(.board) .stop:last-child .col{position:sticky;top:70px}
+}
+
+/* the board: a strip along the bottom of a phone, a small sign in the corner of a computer */
+.board .stop{display:block;min-height:150svh;max-width:none;padding:0;perspective:none}
+.board .col,.board .col.wide{position:fixed;z-index:1;left:clamp(20px,5vw,72px);bottom:28px;width:min(440px,calc(100vw - 40px));grid-template:"name fold" auto "gist gist" auto "words words" minmax(0,1fr) "band band" auto/minmax(0,1fr) auto;gap:0 10px;padding:12px 16px 0 18px;border-radius:7px;background:var(--sign);
+  box-shadow:0 1px 0 #1a6640,0 2px 0 #185f3b,0 3px 0 #155536,0 4px 0 #124a2f,0 16px 34px -6px rgba(24,20,40,.5),inset 0 1px 0 #fff;transform-style:flat;perspective:none;opacity:0;pointer-events:none;transition:opacity .28s}
+.board .here .col{opacity:1;pointer-events:auto}
+.board .sign{display:contents;animation:none;cursor:pointer}
+.board .sign::before,.board .sign::after,.board .kana{display:none}
+.board .sign h1,.board .sign h2{grid-area:name;align-self:center;display:flex;flex-wrap:wrap;align-items:baseline;gap:0 10px;max-height:34px;overflow:hidden;cursor:pointer}
+.board .big,.board .hero .big{font-size:27px;line-height:34px;letter-spacing:.02em}
+.board .rom{margin:0;font-size:17px;line-height:34px;white-space:nowrap}
+.board .hero .big{font-size:18px;order:2}.board .hero .rom{font-size:20px}
+.board .fold{grid-area:fold;align-self:center}
+.tucked .gist{display:block;grid-area:gist;margin:3px 0 9px;font-size:15px;line-height:1.35;text-align:left;color:#3e3a33;cursor:pointer}
+.gist a{color:inherit;font-weight:600;white-space:nowrap;text-decoration-color:var(--red);text-decoration-thickness:2px;text-underline-offset:3px;padding:8px 0}
+.board .band{grid-area:band;margin:0 -16px 0 -18px;padding:2px 12px}
+.board .band a{padding:9px 4px}
+.board .words{grid-area:words;gap:0;margin:0 -16px 0 -18px;padding:0 16px 0 18px}
+.board .paper{background:none;box-shadow:none;padding:0;border-radius:0}
+.board .paper,.board .news,.board .note,.board .hero-pic{transform:none}
+/* folded: the three ways to ride, and the newest departure */
+.tucked .ways{margin:0 0 10px}
+.tucked .way{grid-template-columns:auto auto;place-content:center;align-items:center;gap:0 7px;min-height:44px;padding:0 6px}
+.tucked .way svg{width:20px;height:20px;margin:0}.tucked .way b{font-size:13px;line-height:1.15}.tucked .way span{display:none}
+.tucked .news{margin:0 0 11px;padding:0 10px;border-radius:4px;border-width:1px;box-shadow:inset 0 0 10px #000}
+.tucked .news li+li{display:none}
+.tucked .news a{display:flex;gap:9px;align-items:center;min-height:34px;padding:0;font-size:13.5px}
+.tucked .news .nk{flex:none}.tucked .news time{display:none}
+.tucked .news b{display:block;flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+/* the tickets as stubs, the photographs as small prints, the links as they are */
+.tucked .tickets{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:7px;margin:0 0 12px}
+.tucked .ticket{display:block;padding:0;background:none;box-shadow:none;-webkit-mask:none;mask:none;cursor:pointer}
+.tucked .snap{margin:0;padding:3px 3px 6px}.tucked .snap::before{display:none}
+.tucked .prints{grid-template-columns:repeat(3,72px);justify-content:start;gap:12px;margin:2px 0 14px;cursor:pointer}
+.tucked .prints .polaroid{padding:4px 4px 9px;box-shadow:0 5px 12px rgba(40,30,20,.3)}.tucked .prints figcaption{display:none}
+.tucked .prints .polaroid:nth-child(2){transform:rotate(2deg)}
+.tucked .social{grid-template-columns:repeat(3,minmax(0,1fr));gap:7px;margin:0 0 12px}
+.tucked .social a{min-height:44px;padding:4px 3px;justify-content:center;text-align:center}.tucked .social b{font-size:13.5px;line-height:1.2}.tucked .social span{font-size:11px;line-height:1.2;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.board .hero-pic{width:74px;left:auto;right:18px;top:-113px;transform:rotate(5deg);padding:5px 5px 3px}.board .hero-pic::before{width:40px;height:14px;margin-left:-20px;top:-7px}.board .hero-pic figcaption{font-size:11.5px;line-height:1.1;padding-top:2px;white-space:nowrap}
+
+/* on a phone it lies along the bottom, and opens upwards */
+.sheet .col,.sheet .col.wide{left:0;right:0;bottom:0;width:auto;max-width:680px;margin:0 auto;max-height:57svh;max-height:min(57svh,calc(100svh - 170px));padding:7px 12px 0 16px;border-radius:14px 14px 0 0;box-shadow:0 -1px 0 rgba(28,26,23,.16),0 -12px 30px -8px rgba(24,20,40,.42),inset 0 1px 0 #fff}
+.sheet .big{font-size:21px;line-height:30px}.sheet .rom{font-size:16px;line-height:30px}.sheet .hero .big{font-size:15px}.sheet .hero .rom{font-size:18px}
+.sheet .sign h1,.sheet .sign h2{max-height:30px}
+.sheet .fold{min-height:40px;margin:0 0 2px}
+.sheet .gist{margin:0 0 7px;font-size:14.5px}
+.sheet .band{margin:0 -12px 0 -16px;padding:0 12px env(safe-area-inset-bottom);border-radius:0;font-size:13px}
+.sheet .words{margin:0 -12px 0 -16px;padding:0 12px 0 16px;overflow:hidden auto}
+.sheet:not(.tucked) .words{border-top:1px solid rgba(28,26,23,.14);background:var(--paper);padding-top:14px;padding-bottom:16px;gap:14px}
+.sheet .note{border-radius:12px;font-size:14px;line-height:1.4}
+.sheet .foot{padding:18px 16px calc(18px + env(safe-area-inset-bottom));border-radius:0}
+.sheet.side .col,.sheet.side .col.wide{left:max(10px,env(safe-area-inset-left));right:auto;width:min(420px,52vw);margin:0;max-height:calc(100svh - 72px)}
+.sheet .lookhint{bottom:calc(var(--foot,120px) + 14px);left:14px;transform:translateY(14px)}.sheet .lookhint.on{transform:none}
+.sheet.side .lookhint{left:auto;right:14px;bottom:14px}
+.sheet.side:not(.tucked) .hero-pic{display:none}.sheet.side .tickets,.sheet.side .stamps{grid-template-columns:minmax(0,1fr)}.tucked.sheet.side .tickets{grid-template-columns:repeat(5,minmax(0,1fr))}
+@media (max-width:359px){.tucked .way svg{display:none}}
+/* at the end of the line the board rides up on the footer, as the last thing on the page */
+.board main{z-index:3}
+.board .stop:last-child{display:flex;align-items:flex-end}
+.board .stop:last-child .col{position:sticky;left:auto;right:auto;margin:0 0 0 clamp(20px,5vw,72px)}
+.sheet .stop:last-child .col{width:100%;margin:0 auto}
+.sheet.side .stop:last-child .col{width:min(420px,52vw);margin:0 0 0 max(10px,env(safe-area-inset-left))}
+/* a phone on its side has little height to give: the short forms get shorter still */
+.tucked.side .hero .news{display:none}.tucked.side .hero .ways{margin-bottom:12px}
+.tucked.sheet.side .tickets{grid-template-columns:repeat(10,minmax(0,1fr));gap:5px}.tucked.side .snap{padding:2px 2px 4px}
+.tucked.side .prints{grid-template-columns:repeat(3,52px);margin-bottom:12px}

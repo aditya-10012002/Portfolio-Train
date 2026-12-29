@@ -228,7 +228,7 @@ window.AdityaSky = function (T) {
         vec3 c = mix(uHor, uTop, 1.0 - exp(-y * 3.6));
         float s = max(dot(d, uSun), 0.0);
         // the glow gathers along the horizon under the sun
-        c = mix(c, uGlow, clamp(pow(s, 6.0) * exp(-y * 5.0) * 0.75 + pow(s, 90.0) * 0.55, 0.0, 1.0) * uDisc);
+        if (uDisc > 0.002) c = mix(c, uGlow, clamp(pow(s, 6.0) * exp(-y * 5.0) * 0.75 + pow(s, 90.0) * 0.55, 0.0, 1.0) * uDisc);
         #ifdef NIGHT
         if (uStars > 0.01) {
           vec3 q = uSpin * d;
@@ -242,18 +242,20 @@ window.AdityaSky = function (T) {
           }
         }
         #endif
-        c += (uSunC * 0.35 + 0.65) * smoothstep(0.99955, 0.99972, s) * uDisc;
+        if (s > 0.999) c += (uSunC * 0.35 + 0.65) * smoothstep(0.99955, 0.99972, s) * uDisc;
         #ifdef NIGHT
         float m = dot(d, uMoon);
-        if (uMoonA > 0.01 && m > 0.0) {
+        if (uMoonA > 0.01 && m > 0.88) {
           float lit = 0.5 - 0.5 * cos(uAge);
           c += vec3(0.62, 0.72, 1.0) * (pow(m, 420.0) * 0.4 + pow(m, 50.0) * 0.13) * lit * uMoonA;
+          if (m > 0.999) {
           vec3 rt = normalize(cross(vec3(0.0, 1.0, 0.0), uMoon)), up = cross(uMoon, rt);
           vec2 q = vec2(-dot(d, rt), dot(d, up)) / 0.026; float l2 = dot(q, q);
           if (l2 < 1.0) {
             vec3 n = vec3(q, sqrt(1.0 - l2)), L = vec3(sin(uAge), 0.0, -cos(uAge));
-            float sh = smoothstep(-0.05, 0.3, dot(n, L)), tex = 0.8 + 0.2 * smoothstep(0.3, 0.65, vn(n * 2.6 + 4.0)) ;
+            float sh = smoothstep(-0.05, 0.3, dot(n, L)), tex = 0.8 + 0.2 * smoothstep(-0.6, 0.0, sin(n.x * 5.2 + sin(n.y * 4.1 + 0.6) * 1.4) * sin(n.y * 4.6 - n.x * 2.2 + 1.1));
             c = mix(c, vec3(1.0, 0.975, 0.9) * tex, sh * uMoonA * smoothstep(1.0, 0.93, l2) * mix(1.0, 0.55, uDay));
+          }
           }
         }
         #endif

@@ -4,13 +4,13 @@ A personal portfolio as a little 3D railway. Scroll and the train runs from stat
 
 **Live:** https://portfolio-train.adityakr1001.workers.dev
 
-![The page opens on mist; it lifts over the hill-town station and the train pulls in to the platform](docs/screenshots/opening.gif)
+![The page opens low in the grass, in mist; it lifts over the hill-town station, the train pulls in and the camera rises over the platform](docs/screenshots/opening.gif)
 
 ![Scrolling from Departure to Origins: the cream and red train pulls out of the hill-town station and runs to the next platform](docs/screenshots/ride.gif)
 
 <table>
   <tr>
-    <td width="50%"><img src="docs/screenshots/hero.jpg" alt="Departure station in the snow: station sign with the name in katakana, a polaroid portrait, three tickets for the ways to ride, the departure board, and the train at the platform"><br><sub><b>Departure.</b> Three ways to ride, and a board with the newest article and project.</sub></td>
+    <td width="50%"><img src="docs/screenshots/hero.jpg" alt="Departure station in spring: a blossom branch close to the lens, the train at the platform, hills fading back into haze, and in front of it all the station sign with the name in katakana, a polaroid portrait and three tickets for the ways to ride"><br><sub><b>Departure.</b> Three ways to ride, and a board with the newest article and project.</sub></td>
     <td width="50%"><img src="docs/screenshots/st-projects.jpg" alt="Workshop station: projects as paper tickets with screenshots and ink stamps, under a black hole"><br><sub><b>Workshop.</b> Each project is a ticket, stamped if it's still running.</sub></td>
   </tr>
   <tr>
@@ -19,7 +19,7 @@ A personal portfolio as a little 3D railway. Scroll and the train runs from stat
   </tr>
   <tr>
     <td><img src="docs/screenshots/st-detours.jpg" alt="Detours station with a red torii and sakura on the hills, photos from Japan and station ink stamps"><br><sub><b>Detours.</b> Photos, Japan and hobbies among the sakura.</sub></td>
-    <td align="center"><img src="docs/screenshots/phone-hero.jpg" width="230" alt="The Departure station on a phone screen"><br><sub><b>On a phone.</b></sub></td>
+    <td align="center"><img src="docs/screenshots/phone-hero.jpg" width="230" alt="The Departure station on a phone: the scene fills the screen, and a strip along the bottom has the name, the three ways to ride and the newest article"><br><sub><b>On a phone.</b></sub></td>
   </tr>
 </table>
 
@@ -34,6 +34,25 @@ On a first visit the mist lifts and the train comes in to Departure. The first s
   </tr>
   <tr>
     <td colspan="2" align="center"><img src="docs/screenshots/wave.jpg" width="60%" alt="On the platform someone waves back at the visitor, with the ginger cat by the bench and vending machines behind"><br><sub><b>They notice you.</b> People glance up at the pointer and wave back at a tap, pigeons hop out of the way, and the cat stretches.</sub></td>
+  </tr>
+</table>
+
+### A world with depth
+
+From outside, the train, the whole platform and the country behind it are in view, and every station is framed on its own. A tree leans into the corner of the picture close to the lens, and the hills fade back in layers of haze. The view leans with the pointer, and a drag turns it all the way round: the backs of the houses, the rice fields across the line, the city seen from behind its towers. On a phone a sideways swipe does it, and on a keyboard the left and right arrow keys. Scroll on and the view comes home as the train moves off. The signs and cards of the page are boards with an edge and a shadow, and they turn a degree or two with the world. Ideas came from reading open three.js scenes such as [folio-2025](https://github.com/brunosimon/folio-2025) and [sakura-crossing](https://github.com/Kenton-GMI/sakura-crossing); the code and the models here are all its own.
+
+![The view turns all the way round the Detours station: Mount Fuji and the sea, the line running off to the Terminus, the rice fields, the backs of the photographs, the lighthouse and the city in the haze, and home again](docs/screenshots/around.gif)
+
+### Words that make room
+
+The words hang from each station's name board. Beside the train they are printed on tracing paper, so what passes behind them still shows through. **Fold** leaves only the board, in the corner, with a short form of what hangs from it: the three ways to ride, the tickets as stubs, the photographs, the links.
+
+On a phone they start folded, as a strip along the bottom, and open into a sheet that stays in the lower part of the screen. The page itself still drives the train, and an open sheet ducks down between stations. Whatever a visitor picks stays that way down the line.
+
+<table>
+  <tr>
+    <td width="66%"><img src="docs/screenshots/folded.jpg" alt="Detours in autumn with the words folded: only a small name board with three prints on it stands in the corner, and the whole train, the torii, the photographs and the sea are in view"><br><sub><b>Folded</b> to the name board.</sub></td>
+    <td><img src="docs/screenshots/phones.jpg" alt="Two phone screens at Origins: folded to a strip along the bottom, and open as a sheet with the train above it"><br><sub><b>On a phone,</b> folded and open.</sub></td>
   </tr>
 </table>
 
@@ -77,7 +96,7 @@ The weather is based on data from [MET Norway](https://www.met.no/en) ([CC BY 4.
   </tr>
   <tr>
     <td><img src="docs/screenshots/tunnel.jpg" alt="The driver's view of a stone tunnel mouth with its name plate, just past the Day job platform"><br><sub><b>Sunset Tunnel.</b> The coach lamps are all the light there is inside.</sub></td>
-    <td><img src="docs/screenshots/dusk.jpg" alt="The train at Origins on a winter evening, its windows lit and the riders visible inside"><br><sub><b>Lit windows.</b> The riders you see from outside are the ones sitting in the coaches.</sub></td>
+    <td><img src="docs/screenshots/dusk.jpg" alt="The train at Origins at dusk under the campus clock tower, its windows lit and the riders visible inside"><br><sub><b>Lit windows.</b> The riders you see from outside are the ones sitting in the coaches.</sub></td>
   </tr>
   <tr>
     <td><img src="docs/screenshots/regulars.jpg" alt="A grandmother in a purple cardigan with a boxed lunch on her knees in the blue commuter coach"><br><sub><b>The regulars.</b> A few riders come back again and again: one has lunch, one dozes, one is lost in music.</sub></td>
@@ -97,7 +116,7 @@ Every station has its own furniture and its own crowd: vending machines and a sl
 
 <table>
   <tr>
-    <td width="50%"><img src="docs/screenshots/life-writing.jpg" alt="The seaside station under the lighthouse, with people on the platform, a clock, a vending machine and the starter signal past the train's nose"><br><sub><b>By the sea.</b> The camera leans in on the platform while the train waits.</sub></td>
+    <td width="50%"><img src="docs/screenshots/life-writing.jpg" alt="The seaside station under the lighthouse, with people on the platform, a clock, a vending machine and the starter signal past the train's nose"><br><sub><b>By the sea.</b> The lighthouse beam sweeps over the platform after dark.</sub></td>
     <td width="50%"><img src="docs/screenshots/life-cab.jpg" alt="From the driver's cab: the Detours platform with an ekiben stand, a vending machine, a hanging clock and people talking in speech bubbles"><br><sub><b>From the cab.</b> At Detours while the platform talks.</sub></td>
   </tr>
 </table>
@@ -109,6 +128,8 @@ Plain HTML, CSS and JavaScript with three.js r128 (vendored in `vendor/`, MIT li
 - `index.html`: all the content
 - `style.css`: the paper and ticket look
 - `main.js`: the 3D world, the station board, the driver's view and the sound of the train itself
+- `depth.js`: the outside view: the camera, the near trees, the haze, the far hills and the shade where things meet the ground
+- `cards.js`: the words beside the train: how they fold to the station's name board, on a computer and on a phone
 - `train.js`: the train, with its lit windows and the riders inside
 - `nature.js`: the seasons, the weather, the trees and the grass
 - `sights.js`: the bridge and the river, the tunnel, the level crossing and the express
