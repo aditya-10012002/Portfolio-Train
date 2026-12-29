@@ -278,7 +278,7 @@ window.AdityaSights = function (T, o) {
         st.on = true; st.met = false; st.s = e.trainS + 155; st.v = 56 + Math.random() * 8; show(true);
       }
       st.s -= st.v * e.dt;
-      const d = st.s - e.trainS;
+      let d = st.s - e.trainS; if (Math.abs(d) > L / 2) { const k = d > 0 ? -L : L; st.s += k; d += k; }      // our train's place is counted afresh each lap; the express keeps its distance
       if (d < -150 || d > 260) { st.on = false; st.next = 55 + Math.random() * 50; show(false); return; }
       heads.forEach(m => { m.setMatrixAt(0, place(st.s, true)); m.setMatrixAt(1, place(st.s + GAP * (N - 1), false)); m.instanceMatrix.needsUpdate = true; });
       mids.forEach(m => { for (let k = 0; k < N - 2; k++) m.setMatrixAt(k, place(st.s + GAP * (k + 1), k % 2)); m.instanceMatrix.needsUpdate = true; });

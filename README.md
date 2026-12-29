@@ -14,7 +14,7 @@ A personal portfolio as a little 3D railway. Scroll and the train runs from stat
     <td width="50%"><img src="docs/screenshots/st-projects.jpg" alt="Workshop station: projects as paper tickets with screenshots and ink stamps, under a black hole"><br><sub><b>Workshop.</b> Each project is a ticket, stamped if it's still running.</sub></td>
   </tr>
   <tr>
-    <td><img src="docs/screenshots/cab-detours.jpg" alt="Driver's view: the cab windscreen with gauges, a hanging charm and the line curving ahead at a seaside platform"><br><sub><b>Driver's view (V).</b> Ride in the cab, with a speedometer and a clock on your own time.</sub></td>
+    <td><img src="docs/screenshots/cab-detours.jpg" alt="Driver's view: the cab windscreen with gauges, a hanging charm and the line curving ahead at a seaside platform"><br><sub><b>Driver's view (V).</b> Ride in the cab, with a speedometer and a clock.</sub></td>
     <td><img src="docs/screenshots/walk-1.jpg" alt="Inside a green-seated coach with posters on the walls and a reading card about where it all started"><br><sub><b>Walk the coaches.</b> Five coaches, each a part of the story, from the back of the train to the cab.</sub></td>
   </tr>
   <tr>
@@ -39,14 +39,20 @@ On a first visit the mist lifts and the train comes in to Departure. The first s
 
 ### Light, sky and a window seat
 
-The line runs on Hyderabad time. The sun and the moon stand where they stand over the city at this minute, with the moon's real phase, so a visitor in the morning and one at midnight see two different railways. Lamps come on at dusk, windows light up, and the lighthouse turns. The clock in the corner shows any other hour of the day.
+The line runs on the visitor's own time. Someone opening it in Tokyo gets Tokyo's sun and moon, where they stand at this minute and with the moon's real phase, and Tokyo's name on the station clocks; a summer evening in Sydney and a winter morning in London are two different railways. South of the equator the sun crosses the sky the other way round. Lamps come on at dusk, windows light up, and the lighthouse turns. The clock in the corner shows any other hour of the day, with dawn and sunset at that city's own hours.
+
+The city is a rough guess from the connection (Cloudflare reads it on the server, so there is no permission pop-up), and nothing about a visitor is stored. Until it is known, or if it never is, the browser's time zone sets the clock and the sky.
+
+![The same moment in four cities: sunset in Tokyo, a rainy dawn in London, a snowy night in New York and a green summer evening in Sydney](docs/screenshots/cities.jpg)
+
+<sub>One moment in late December, seen by four visitors (sample weather).</sub>
 
 ![A day passes outside the window seat: dawn over Mount Fuji and the lighthouse, noon, sunset, then night with the lamps lit](docs/screenshots/day.gif)
 
 <table>
   <tr>
     <td width="50%"><img src="docs/screenshots/seat.jpg" alt="Window seat in the tatami coach: a teapot, a cup and a camera by a wide window, with Mount Fuji, a red torii and people on the platform outside"><br><sub><b>Window seat.</b> The words fade and the world goes by. Any key or tap brings you back.</sub></td>
-    <td width="50%"><img src="docs/screenshots/photo.jpg" alt="The seaside platform at dusk with a small Aditya and his camera on it, and a polaroid of one of his real photographs that has just developed"><br><sub><b>Someone with a camera.</b> A small Aditya photographs the line. Each picture he takes develops into one of the real ones.</sub></td>
+    <td width="50%"><img src="docs/screenshots/photo.jpg" alt="The seaside platform at dusk with a small Aditya and his camera on it, and a polaroid of one of his real photographs that has just developed"><br><sub><b>Someone with a camera.</b> A small Aditya photographs the line, on Hyderabad time wherever you are. Each picture he takes develops into one of the real ones.</sub></td>
   </tr>
   <tr>
     <td><img src="docs/screenshots/night-city.jpg" alt="The Day job station at night with the city's windows lit"><br><sub><b>Night in the city.</b></sub></td>
@@ -58,7 +64,9 @@ The page watches its own frame times. If a device struggles, the picture steps d
 
 ### Seasons, weather and the country in between
 
-The line keeps the calendar: cherry blossom in spring, deep green and cicadas in summer, red maples and yellow ginkgo in autumn, snow in winter. It also makes its own weather, the same for everyone at the same hour. Rain runs down the windscreen and the coach windows, umbrellas go up on the platforms, and snow settles on the roofs. The panel under the clock lets you look at any season or sky.
+The season is the visitor's too: cherry blossom in spring, deep green and cicadas in summer, red maples and yellow ginkgo in autumn, bare branches in winter, turned round south of the equator, and green all year where it never gets cold. So is the weather. If it is raining outside their window, it rains on the line: drops run down the windscreen and the coach windows, and umbrellas go up on the platforms. Snow falls and lies only where it really does, and fog hides the hills. The panel under the clock says what the weather is there, and lets you look at any other season or sky.
+
+The weather is based on data from [MET Norway](https://www.met.no/en) ([CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)). The server asks for it by a square of the map about 25 km wide and keeps the answer for the next visitor from around there, so the weather service never sees who is visiting. If it can't be reached, the line makes up its own weather for a while.
 
 ![The same view of Departure station through winter, spring, summer and autumn, then a snowy evening with the lamps lit](docs/screenshots/seasons.gif)
 
@@ -81,7 +89,7 @@ Between stations there is a level crossing with someone waiting at the bars and,
 
 ### Life at the stations
 
-Every station has its own furniture and its own crowd: vending machines and a sleepy cat in the hill town, a chai stall and a big clock at Origins, a kiosk and single seats in the city, a standing soba counter at the Workshop, a post box and a book shelf by the sea, an ekiben stand and a station stamp under the sakura. A few low-poly people wander, sit, buy drinks, pet the cat and chat in speech bubbles, in English, Japanese and Hindi. When the train comes in, some of them walk to the doors and get on, riders whose stop it is get off, and the riders on board sit in the coaches you can walk through. While you walk the coaches the train keeps a timetable: it stops at every station and the sliding doors open on the platform side. Riders whose stop it is get up, walk to a door that opens onto the platform and step off, then carry on along the platform; new riders walk up to the door, step in and walk down the aisle to sit down. Once everyone is through, the chime sounds, the doors close and the train runs on. Every person walks one unbroken way: up the steps from the street, along the platform, through a door, to a seat, and back out again, so nobody pops in or out in view. From the driver's seat the cars are behind you, so people get on and off just behind the cab, and never cross the tracks in front of you. Each station's name board stands at the front of the train, beside the driver's coach, in every view, so it never blocks a door, and people walk round it. People never leave the platform, and the crowd stays small so the site stays quick. Japanese-style signals guard each platform: the home signal shows caution as a train comes in to stop, the starter turns green a few seconds into the stop with a short departure melody, and pigeons take off as the train arrives. The clocks keep Indian time.
+Every station has its own furniture and its own crowd: vending machines and a sleepy cat in the hill town, a chai stall and a big clock at Origins, a kiosk and single seats in the city, a standing soba counter at the Workshop, a post box and a book shelf by the sea, an ekiben stand and a station stamp under the sakura. A few low-poly people wander, sit, buy drinks, pet the cat and chat in speech bubbles, in English, Japanese and Hindi. When the train comes in, some of them walk to the doors and get on, riders whose stop it is get off, and the riders on board sit in the coaches you can walk through. While you walk the coaches the train keeps a timetable: it stops at every station and the sliding doors open on the platform side. Riders whose stop it is get up, walk to a door that opens onto the platform and step off, then carry on along the platform; new riders walk up to the door, step in and walk down the aisle to sit down. Once everyone is through, the chime sounds, the doors close and the train runs on. Every person walks one unbroken way: up the steps from the street, along the platform, through a door, to a seat, and back out again, so nobody pops in or out in view. From the driver's seat the cars are behind you, so people get on and off just behind the cab, and never cross the tracks in front of you. Each station's name board stands at the front of the train, beside the driver's coach, in every view, so it never blocks a door, and people walk round it. People never leave the platform, and the crowd stays small so the site stays quick. Japanese-style signals guard each platform: the home signal shows caution as a train comes in to stop, the starter turns green a few seconds into the stop with a short departure melody, and pigeons take off as the train arrives. The clocks keep the visitor's time and carry the name of their city.
 
 ![The train pulls into Origins: people wait and walk along the platform, and two of them talk in Hindi](docs/screenshots/stations.gif)
 
@@ -105,14 +113,15 @@ Plain HTML, CSS and JavaScript with three.js r128 (vendored in `vendor/`, MIT li
 - `nature.js`: the seasons, the weather, the trees and the grass
 - `sights.js`: the bridge and the river, the tunnel, the level crossing and the express
 - `sound.js`: the sound of each place and of the weather, all made in code as it plays
-- `sky.js`: the film-like light, the sky, and the sun and moon worked out for Hyderabad
+- `place.js`: whose sky it is: the visitor's city, its season and its weather, and a first guess from the time zone
+- `sky.js`: the film-like light, the sky, and the sun and moon worked out for that city
 - `glow.js`: lamplight, lit windows, the lighthouse beam and the steam
 - `posters.js`: the posters that move
 - `life.js`: life at the stations: each station's furniture, the signals, the clocks, pigeons, a cat and the people (their looks, what they do, what they say and the riders on the train)
 - `board.js`: the departure board on the first screen and the express card
-- `live.js`: a small Cloudflare Worker that answers `/live.json` with the newest Loose Leaf articles (from the blog's feed, so never a draft) and project updates for the board; the page has its own copy to fall back on
+- `live.js`: a small Cloudflare Worker. `/live.json` has the newest Loose Leaf articles (from the blog's feed, so never a draft) and project updates for the board; the page has its own copy to fall back on. `/here.json` has the visitor's rough place and the weather there
 - `crew.js`: the conductor
 - `walk.js`: the walk through the coaches ("Walk the coaches"): five coaches and the cab, built at human scale and drawn over the world from inside the moving train. Each coach's posters and cards are in `index.html`, inside `#coaches`
 - `img/`: project screenshots, illustrated covers and photos
 
-Deployed as the Cloudflare Worker `portfolio-train` (static files, plus `live.js` for the board); every push to `main` redeploys it.
+Deployed as the Cloudflare Worker `portfolio-train` (static files, plus `live.js` for the board and the weather); every push to `main` redeploys it.

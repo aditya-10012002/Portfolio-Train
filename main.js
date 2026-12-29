@@ -309,7 +309,8 @@ if (!renderer) {
     return { x, z, y: Math.max(-0.4, Math.min(0, height(x, z))), yaw: -Math.atan2(t.z, t.x) };
   }
 
-  /* --- the sky, the sun and the moon as they stand over Hyderabad now, leaned toward each station's mood (sky.js) --- */
+  /* --- the sky, the sun and the moon as they stand over the visitor's city now (place.js), leaned toward each station's mood (sky.js) --- */
+  const place = window.AdityaPlace; let placeWas = place.now;
   const sky = window.AdityaSky(T);
   scene.add(sky.dome);
   scene.fog = new T.Fog(0xffffff, 90, 340);
@@ -987,11 +988,15 @@ if (!renderer) {
     mist.classList.add(opening.on ? 'up' : 'quick'); setTimeout(() => mist.remove(), opening.on ? 4200 : 700);
   }
   document.addEventListener('click', e => {
+    // a station picked by name. From the far end, Departure is reached by riding on round the loop; every other trip goes the shorter way
     const a = e.target.closest && e.target.closest('a[href^="#"]');
-    if (!a) return;
+    if (!a || walking || a.matches('[data-seat], [data-express-close]')) return;
     const idx = stops.findIndex(s => '#' + s.id === a.getAttribute('href'));
-    if (idx >= 0 && idx <= 1 && sToP(trainS) > N - 1.6) { loopMode = true; pStill = 0; }
+    if (idx === 0 && !atDeparture() && sToP(trainS) > N - 1.6) { loopMode = true; pStill = 0; }
+    else if (idx > 0 && !opening.on) loopMode = false;
   });
+  // standing at Departure counts as the start of the loop and, by a hair, as the end of it
+  const atDeparture = () => { const on = (((trainS - S[0]) % L) + L) % L; return on < 0.5 || on > L - 0.5; };
 
   /* --- switching between the outside view and the driver's view, through a short tunnel --- */
   const viewBtn = document.getElementById('viewbtn'), tunnel = document.getElementById('tunnel');
@@ -1132,30 +1137,42 @@ if (!renderer) {
     const q = open && life.meAt(camera); root.classList.toggle('on-me', !!q && Math.hypot(q.x - e.clientX, q.y - e.clientY) < q.r);
   }, { passive: true });
 
-  /* --- the hour: the line runs on Hyderabad time, and visitors can look at another part of the day --- */
-  const hourBtn = document.getElementById('hourbtn'), hourBox = document.getElementById('hourbox'), hourT = document.getElementById('hourt'), hourR = document.getElementById('hourr'), hourNow = document.getElementById('hournow');
+  /* --- the hour: the line runs on the visitor's own time (place.js), and they can look at another part of the day --- */
+  const hourBtn = document.getElementById('hourbtn'), hourBox = document.getElementById('hourbox'), hourT = document.getElementById('hourt'), hourR = document.getElementById('hourr'), hourNow = document.getElementById('hournow'), placeL = document.getElementById('placel'), placeF = document.getElementById('placef'), placeC = document.getElementById('placec');
   const fmt = m => { m = Math.floor(m) % 1440; const h = Math.floor(m / 60); return `${h % 12 || 12}:${String(m % 60).padStart(2, '0')} ${h < 12 ? 'am' : 'pm'}`; };
-  let hourShown = '', meShown = -1, skyShown = '';
+  let hourShown = '', meShown = -1, skyShown = '', moonShown = false, placeSaid = null;
   const skyBtns = [...document.querySelectorAll('#hourbox [data-se], #hourbox [data-sk]')], wetBtn = document.getElementById('wetbtn');
   function hourUi() {
-    const m = sky.clock.minutes(), own = nature.chosen, live = sky.clock.live() && !own, text = sky.clock.live() ? `${fmt(m)} in Hyderabad` : `Showing ${fmt(m)}`;
-    const now = nature.S.season + nature.S.sky + own;
-    if (now !== skyShown) {
-      skyShown = now; wetBtn.textContent = nature.S.season === 'winter' ? 'Snow' : 'Rain'; hourShown = '';
-      skyBtns.forEach(b => b.setAttribute('aria-pressed', (b.dataset.se || b.dataset.sk) === (b.dataset.se ? nature.S.season : nature.S.sky)));
-      hourBtn.classList.toggle('wet', nature.S.sky === 'wet' && nature.S.season !== 'winter'); hourBtn.classList.toggle('snowy', nature.S.sky === 'wet' && nature.S.season === 'winter');
+    const m = sky.clock.minutes(), own = nature.chosen, live = sky.clock.live() && !own, P = place.now, text = sky.clock.live() ? `${fmt(m)}${P.city ? ' in ' + P.city : ', your time'}` : `Showing ${fmt(m)}`;
+    const [pSe, pSk] = nature.picked, now = nature.S.season + nature.S.sky + nature.S.icy + pSe + pSk + place.state;
+    if (now !== skyShown || P !== placeSaid) {
+      skyShown = now; placeSaid = P; const words = P.wx ? place.sky(P.wx).words : ''; wetBtn.textContent = nature.S.icy || (pSe || (P.wx && P.wx.t < 2.5 && nature.S.season)) === 'winter' ? 'Snow' : 'Rain'; hourShown = '';
+      // what they picked, or what it is there; a tree in full leaf at Christmas in Hyderabad is no "summer"
+      const seNow = pSe || (nature.S.season === place.calendar(P) ? nature.S.season : '');
+      skyBtns.forEach(b => b.setAttribute('aria-pressed', (b.dataset.se || b.dataset.sk) === (b.dataset.se ? seNow : nature.S.sky)));
+      hourBtn.classList.toggle('wet', nature.S.sky === 'wet' && !nature.S.icy); hourBtn.classList.toggle('snowy', nature.S.sky === 'wet' && nature.S.icy);
+      placeL.textContent = P.wx ? `${P.city ? `Now in ${P.city}` : 'Now where you are'}: ${place.degrees(P)}, ${words}.` : place.state === 'known' ? `${P.city ? `The sun and the season are those of ${P.city}` : 'The sun and the season are your own'}. The weather there can't be read just now, so the line makes up its own.` : 'The clock and the sun follow your time zone, and the line makes up its own weather.';
+      placeC.hidden = !P.wx; placeF.hidden = place.state !== 'known';
+      if (window.AdityaPeople) window.AdityaPeople.season = nature.S.season;           // scarves in winter, straw hats in summer
     }
     if (text !== hourShown) {
-      hourShown = text; hourT.textContent = text; hourBtn.classList.toggle('moon', sky.out.el < -2); hourBtn.classList.toggle('away', !live); hourNow.hidden = live;
+      hourShown = text; hourT.textContent = text; hourBtn.classList.toggle('away', !live); hourNow.hidden = live;
       if (document.activeElement !== hourR || live) hourR.value = m; hourR.setAttribute('aria-valuetext', fmt(m));
     }
+    const moon = sky.out.el < -2; if (moon !== moonShown) hourBtn.classList.toggle('moon', moonShown = moon);
     // a little camera on the route map, over the station where the small Aditya is
     const k = life ? life.meStation() : -1;
     if (k !== meShown) { meShown = k; routeLinks.forEach((a, i) => { a.classList.toggle('me', i === k); if (i === k) a.title = 'The small photographer is at this station'; else a.removeAttribute('title'); }); }
   }
   if (hourBtn) {
     const dock = document.getElementById('dock'); dock.hidden = false;
-    const show = on => { hourBox.hidden = !on; dock.classList.toggle('open', on); hourBtn.setAttribute('aria-expanded', on); };
+    // the slider wears the colours of that place's day, from its midnight to its midnight
+    const DAYC = [[-14, '#16275c'], [-7, '#23386f'], [-2.5, '#d9928f'], [3, '#ffc98f'], [9, '#cfe0ea'], [18, '#8cc4ee'], [45, '#6fb4ea']], ca = new T.Color(), cb = new T.Color(); let dayKey = '';
+    const paintDay = () => {
+      const E = sky.parts().heights, key = E[0] + ' ' + E[144]; if (key === dayKey) return; dayKey = key;
+      hourR.style.setProperty('--day', E.filter((_, i) => i % 6 === 0).concat(E[0]).map((e, i) => { let k = 0; while (k < DAYC.length - 2 && e > DAYC[k + 1][0]) k++; const [a, u] = DAYC[k], [b, v] = DAYC[k + 1]; return '#' + ca.set(u).lerp(cb.set(v), Math.min(1, Math.max(0, (e - a) / (b - a)))).getHexString() + ' ' + (i / 48 * 100).toFixed(1) + '%'; }).join());
+    };
+    const show = on => { if (on) paintDay(); hourBox.hidden = !on; dock.classList.toggle('open', on); hourBtn.setAttribute('aria-expanded', on); };
     // the dock steps aside while there are words under it
     const words = [...document.querySelectorAll('.stop .col > :not(.hero-pic)')], pills = [hourBtn, document.getElementById('seatbtn')]; let asideT = 0;
     const aside = () => {
@@ -1168,7 +1185,7 @@ if (!renderer) {
     hourR.addEventListener('input', () => { sky.clock.set(+hourR.value); hourUi(); });
     hourBox.addEventListener('click', e => {
       const b = e.target.closest('[data-m], [data-se], [data-sk]'); if (!b) return;
-      if (b.dataset.m) sky.clock.set(+b.dataset.m, !reduce); else if (b.dataset.se) nature.choose(b.dataset.se); else nature.choose(undefined, b.dataset.sk);
+      if (b.dataset.m) sky.clock.set(sky.parts()[b.dataset.m], !reduce); else if (b.dataset.se) nature.choose(b.dataset.se); else nature.choose(undefined, b.dataset.sk);
     });
     hourNow.addEventListener('click', () => { sky.clock.set(null, !reduce); nature.choose(null, null); });
     addEventListener('pointerdown', e => { if (!hourBox.hidden && !e.target.closest('.hour')) show(false); });
@@ -1176,7 +1193,7 @@ if (!renderer) {
   }
   /* --- life at the stations: furniture, signals, people, pigeons and a cat (life.js) --- */
   let life = null;
-  if (window.AdityaPeople) window.AdityaPeople.season = nature.S.season;      // scarves in winter, straw hats in summer
+  if (window.AdityaPeople) window.AdityaPeople.season = nature.S.season;
   if (window.AdityaLife) {
     try {
       life = window.AdityaLife(T, {
@@ -1194,6 +1211,12 @@ if (!renderer) {
   }
   glow.build();
   nature.begin(0);
+  // the visitor's city, or its weather, is known: before the mist has lifted it is simply so, after that the light and the weather ease over to it
+  addEventListener('aditya-place', () => {
+    const unseen = drawn < 3, p = place.now, w = placeWas; placeWas = p;
+    if (p.lat !== w.lat || p.lon !== w.lon || p.tz !== w.tz) sky.settle(p, !unseen && !reduce);
+    nature.moved(unseen);
+  });
   function setWalkBtn(on, label) {
     walkBtn.setAttribute('aria-pressed', on);
     walkBtn.querySelector('span').textContent = label || (on ? 'Step off' : 'Walk the coaches');
@@ -1379,8 +1402,8 @@ if (!renderer) {
       if (stopTarget === null && trainS >= L) { trainS -= L; lastS -= L; if (svcTarget !== null) svcTarget -= L; if (prevSvc) prevSvc.target -= L; }
     } else {
     let target = loopMode ? S[0] + L : Sx(p);
-    if (!loopMode && trainS > L) trainS -= L;
     if (opening.on && p > 0.12) { endOpening(); target = Sx(p); }
+    if (!loopMode) { const far = trainS - target > L / 2 ? -L : target - trainS > L / 2 ? L : 0; trainS += far; lastS += far; }       // on the way round the back: on or back, whichever is shorter
     let step = (target - trainS) * (reduce ? 1 : 1 - Math.exp(-dt * 2.6));
     if (loopMode) step = Math.max(step, Math.min(target - trainS, 6 * dt));
     const maxV = reduce ? 1e9 : 110 * dt;
@@ -1414,7 +1437,7 @@ if (!renderer) {
     // camera: outside the loop's front, a little above; follows the train all the way round
     mouse.x += (mouse.tx - mouse.x) * 0.05; mouse.y += (mouse.ty - mouse.y) * 0.05;
     const tp = train[0].position, tx = opening.on ? opening.x : tp.x - 2.8 * Math.cos(train[0].rotation.y), tz = opening.on ? opening.z : tp.z;
-    if (opening.on || opening.k < 1) { opening.t += dt; opening.k = opening.on ? Math.min(0.999, smooth(0, 5, opening.t)) : 1; scene.fog.near = 6 + 84 * opening.k; scene.fog.far = 74 + 266 * opening.k; }
+    if (opening.on || opening.k < 1) { opening.t += dt; opening.k = opening.on ? Math.min(0.999, smooth(0, 5, opening.t)) : 1; }
     // rail joints give the train (and the driver) a small bump
     joltV += (-jolt * 160 - joltV * 12) * dt; jolt += joltV * dt;
     if (walking) {
@@ -1486,7 +1509,7 @@ if (!renderer) {
       needle += (kmh - needle) * Math.min(1, dt * 5);
       if (cabBits.needle) {
         cabBits.needle.rotation.z = -(135 + needle / 120 * 270) * Math.PI / 180;
-        const d = new Date(), mi = d.getMinutes() + d.getSeconds() / 60, hr = (d.getHours() % 12) + mi / 60;
+        const m = sky.clock.minutes(), mi = m % 60, hr = (m / 60) % 12;                  // the line's own clock, like the ones on the platforms
         cabBits.minH.rotation.z = -(mi / 60 * 360 - 90) * Math.PI / 180;
         cabBits.hourH.rotation.z = -(hr / 12 * 360 - 90) * Math.PI / 180;
         cabBits.lever.rotation.z += (-speed * 0.7 * Math.sign(vel || 1) - cabBits.lever.rotation.z) * Math.min(1, dt * 4);
@@ -1504,20 +1527,21 @@ if (!renderer) {
     // the weather, the wind, and what the train meets between stations
     const eyeS = walking ? trainS + walk.offset() : cab ? trainS + EYE : -999, inside = walking || cab, dk = inside ? sights.dark(eyeS) : 0;
     nature.update({ dt, t, camera, near: tx, night: 1 - sky.out.day, hor: sky.out.hor, H: canvas.height, dark: dk, high: !inside });
-    sky.wx.gloom = nature.S.gloom; sky.wx.white = nature.S.season === 'winter' ? 1 : 0;
-    clouds.material.color.setScalar(1 - nature.S.gloom * (sky.wx.white ? 0.12 : 0.34));
+    sky.wx.gloom = nature.S.gloom; sky.wx.white = Math.min(1, Math.max(nature.S.cover, nature.S.snow) / 0.6);
+    clouds.material.color.setScalar(1 - nature.S.gloom * (0.34 - 0.22 * sky.wx.white));
     sights.express.update({ dt, trainS, vel, lights: sky.out.lights, blocked: false, onMeet: () => { if (inside) { joltV += 1.6; } } });
     sights.crossing.update({ dt, t, nose: trainS + 4.2, tail: trainS - 13.8, vel, express: sights.express.span(), eyeX: camera.position.x, inside, rain: nature.S.rain, bell: places.kan });
     { const ts = trainS - 5, wrapD = d => { d = ((d % L) + L) % L; return d > L / 2 ? d - L : d; };
-      places.update({ dt, t, cp, speed, day: sky.out.day, season: nature.S.season, rain: nature.S.rain, snow: nature.S.snow > 0.3, wind: nature.S.wind, view: walking ? 'coach' : cab ? 'cab' : 'out', open: walking && walk.doorsOpen ? walk.doorsOpen() : 0, dark: inside ? dk : 0, river: wrapD(ts - sights.bridgeS), express: sights.express.near(ts) }); }
+      places.update({ dt, t, cp, speed, day: sky.out.day, season: nature.S.season, warm: nature.S.warm, rain: nature.S.rain, snow: nature.S.snow > 0.3, wind: nature.S.wind, view: walking ? 'coach' : cab ? 'cab' : 'out', open: walking && walk.doorsOpen ? walk.doorsOpen() : 0, dark: inside ? dk : 0, river: wrapD(ts - sights.bridgeS), express: sights.express.near(ts) }); }
 
-    // light and colour: the hour in Hyderabad, and the station's mood
+    // light and colour: the hour where the visitor is, and the station's mood
     sky.clock.tick(dt);
     const sk = sky.update(opening.on ? 0 : cp, t);
     if (hourBtn) hourUi();
     sun.color.copy(sk.sun); sun.intensity = sk.si;
     hemi.color.copy(sk.hs); hemi.groundColor.copy(sk.hg); hemi.intensity = sk.hi;
     scene.fog.color.copy(sk.hor);
+    { const fg = nature.S.fog; scene.fog.near = (6 + 84 * opening.k) * (1 - 0.9 * fg); scene.fog.far = (74 + 266 * opening.k) * (1 - 0.55 * fg); }      // and the mist, in the opening and on foggy days
     sd.copy(sk.dir);
     if (cab || walking) sun.target.position.set(eye.x + tg.x * 22, 0, eye.z + tg.z * 22); else sun.target.position.set(tx - 4, 0, tz - 6);
     placeSun(sd);
@@ -1575,7 +1599,7 @@ if (!renderer) {
 
     if (dbg && window.__cam) { const c = window.__cam; camera.position.set(c[0], c[1], c[2]); camera.lookAt(c[3], c[4], c[5]); }
     if (life) {
-      try { life.update(dt, t, { rain: nature.S.rain, trainS, vel, S, L, walking, cab, cabEye: EYE, stopTarget, stopAt, lights, camera, shut: doorsClosing, walkDoors: walking ? coachDoorsAt(svcK) : null, walkSign: walking ? walkSignZone() : null, svcK }); }
+      try { life.update(dt, t, { rain: nature.S.rain, sky: nature.S.sky === 'wet' && nature.S.icy ? 'snow' : nature.S.sky, trainS, vel, S, L, walking, cab, cabEye: EYE, stopTarget, stopAt, lights, camera, shut: doorsClosing, walkDoors: walking ? coachDoorsAt(svcK) : null, walkSign: walking ? walkSignZone() : null, svcK }); }
       catch (e) { console.warn('station life stopped', e); life = null; }
     }
     if (!(dbg && window.__noRender)) {                // (tests only: run the logic without drawing)

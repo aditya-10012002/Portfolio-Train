@@ -1,7 +1,7 @@
 /* Aditya Line: the light.
    window.AdityaFilm gives every lit surface a film-like response: light adds up the way real light does and
    very bright surfaces roll off gently instead of burning to white.
-   window.AdityaSky works out where the sun and the moon stand over Hyderabad right now, and from that the colours
+   window.AdityaSky works out where the sun and the moon stand over the visitor's own city (place.js) right now, and from that the colours
    of the sky, the light and the lamps. Each station leans that light a little toward its own mood.
    It also keeps the railway's clock: visitors can look at another hour of the day, and everything follows. */
 window.AdityaFilm = function (T) {
@@ -51,17 +51,22 @@ window.AdityaFilm = function (T) {
 };
 
 window.AdityaSky = function (T) {
-  const LAT = 17.385, LON = 78.4867, RAD = Math.PI / 180, DAY = 1440, OFFSET = 330;    // Hyderabad, and Indian time in minutes
+  const RAD = Math.PI / 180, DAY = 1440, HOME = window.AdityaPlace.HOME;
+  let where = window.AdityaPlace.now, LAT = where.lat, LON = where.lon, side = LAT < 0 ? -1 : 1;     // side: south of the equator the sun crosses the sky the other way
+  let zone = 0, homeZone = 330, zoneAt = -1e9;          // minutes ahead of UTC there and in Hyderabad, asked again as each minute starts for the sake of summer time
+  const OFFSET = () => { const n = Math.floor(Date.now() / 6e4); if (n !== zoneAt) { zone = window.AdityaPlace.offset(where.tz, n * 6e4); homeZone = window.AdityaPlace.offset(HOME.tz, n * 6e4); zoneAt = n; } return zone; };
   const mod = (a, n) => ((a % n) + n) % n;
   const smooth = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
   const C = h => new T.Color(h);
 
   /* ---------- the railway's clock ---------- */
   let shift = 0, want = null, from = 0, k = 1;          // shift: minutes ahead of the real time
-  const real = () => mod(Date.now() / 60000 + OFFSET, DAY);
+  const real = () => mod(Date.now() / 60000 + OFFSET(), DAY);
   const clock = {
-    // the time shown on the line, as minutes since midnight in Hyderabad, and as a date for the sky
+    // the time shown on the line, as minutes since midnight where the visitor is, and as a date for the sky
     minutes: () => mod(real() + shift, DAY),
+    home: () => mod(real() - zone + homeZone + shift, DAY),      // the same moment in Hyderabad, for the small Aditya
+    where: () => window.AdityaPlace.now.city,
     ms: () => Date.now() + shift * 60000,
     live: () => shift === 0 && want === null,
     set(min, glide) {                                    // look at another hour (null: back to now)
@@ -90,6 +95,20 @@ window.AdityaSky = function (T) {
     const M = (134.963 + 13.064993 * d) * RAD, F = (93.272 + 13.22935 * d) * RAD, ml = (218.316 + 13.176396 * d) * RAD + 6.289 * RAD * Math.sin(M), mb = 5.128 * RAD * Math.sin(F);
     const m = eq(ml, mb), mp = place(m[0], m[1], d);
     moonP.H = mp.H; moonP.el = mp.el; moonP.age = mod(ml - L, Math.PI * 2); moonP.lit = (1 - Math.cos(moonP.age)) / 2;
+  }
+
+  // the parts of today there, in minutes since midnight: when the sun comes up, stands highest and goes down, and when it is dark.
+  // Where it never rises or never sets just now, the nearest thing to it
+  let partsKey = '', partsNow = null;
+  function parts() {
+    const day = Math.floor((Date.now() / 60000 + OFFSET()) / DAY), key = [LAT, LON, zone, day].join(); if (key === partsKey) return partsNow;
+    const E = []; for (let m = 0; m < DAY; m += 5) E.push(window.AdityaPlace.sunAt((day * DAY + m - zone) * 60000, LAT, LON).el / RAD);
+    const n = E.length, noon = E.indexOf(Math.max(...E)), at = i => mod(i, n) * 5, seek = (dir, h) => { for (let k = 0; k < n / 2; k++) if (E[mod(noon + dir * k, n)] < h) return noon + dir * k; return null; };
+    let up = seek(-1, -2), down = seek(1, 2.5); const low = E.indexOf(Math.min(...E));
+    if (up === null || down === null) { up = up === null ? low + 12 : up; down = down === null ? low - 12 : down; }       // midnight sun: either side of its lowest
+    if (E[noon] < 2.5) { up = Math.min(up, noon - 12); down = Math.max(down, noon + 12); }                                  // polar night: either side of the day's faint glow
+    const dark = seek(1, -14); partsKey = key;
+    return (partsNow = { dawn: at(up), noon: at(noon), dusk: at(down), night: at(dark === null ? low : Math.min(dark + 24, noon + n / 2)), heights: E });
   }
 
   /* ---------- the colours of a day, by the sun's height in degrees ----------
@@ -129,9 +148,18 @@ window.AdityaSky = function (T) {
     si: 1, hi: 1, lights: 0, stars: 0, day: 1, el: 0, disc: 0, moon: 0, age: 0,
     dir: new T.Vector3(0, 1, 0), sunV: new T.Vector3(0, 1, 0), moonV: new T.Vector3(0, 1, 0), spin: new T.Matrix3()
   };
-  const _m4 = new T.Matrix4(), _ax = new T.Vector3(0, Math.sin(LAT * RAD), -Math.cos(LAT * RAD)).normalize(), _q = new T.Color();
+  const _m4 = new T.Matrix4(), _ax = new T.Vector3(), _q = new T.Color(), axis = () => _ax.set(0, Math.sin(Math.abs(LAT) * RAD), -Math.cos(LAT * RAD)).normalize(); axis();
   const wx = { gloom: 0, white: 0 }, GREY = { top: C('#8795a6'), hor: C('#bcc7cf'), snow: C('#aebaca'), snowHor: C('#dde3ea') };     // set each frame from the weather (nature.js)
   let lastMs = 0;
+  // the visitor's city turns out to be another one than guessed: the light eases over to it, unless nobody has seen it yet
+  const _v = new T.Vector3(), MIXC = ['top', 'hor', 'glow', 'sun', 'hs', 'hg'], MIXN = ['si', 'hi', 'lights', 'stars', 'day', 'el', 'disc', 'moon'], MIXV = ['dir', 'sunV', 'moonV'], was = {}; let ease = 1;
+  MIXC.forEach(c => { was[c] = new T.Color(); }); MIXV.forEach(v => { was[v] = new T.Vector3(); });
+  function settle(p, soft) {
+    if (soft) { MIXC.concat(MIXV).forEach(k => was[k].copy(out[k])); MIXN.forEach(k => { was[k] = out[k]; }); ease = 0; }
+    const shown = clock.live() ? null : clock.minutes();
+    where = p; LAT = p.lat; LON = p.lon; side = LAT < 0 ? -1 : 1; zoneAt = -1e9; lastMs = 0; axis();
+    if (shown !== null) clock.set(shown);               // another hour was being looked at: keep that one
+  }
   function sample(p) {
     const ms = clock.ms();
     if (Math.abs(ms - lastMs) > 1500) { astronomy(ms); lastMs = ms; }
@@ -164,20 +192,20 @@ window.AdityaSky = function (T) {
     const night = 1 - smooth(-7.2, -4.8, e), H = Math.max(-1.7, Math.min(1.7, sunP.H)), azs = mix('az');
     const up = Math.max(0, Math.sin(moonP.el));
     if (night < 0.5) {
-      const az = H / 1.571 * 1.3 + azs * 0.5, el = Math.max(sunP.el, 0.13);
+      const az = H / 1.571 * 1.3 * side + azs * 0.5, el = Math.max(sunP.el, 0.13);
       out.dir.set(Math.sin(az) * Math.cos(el), Math.sin(el), 0.24 + 0.3 * Math.cos(az) * Math.cos(el));
     } else {
       const mh = up > 0.12 ? Math.max(-1.2, Math.min(1.2, moonP.H)) : 0.6;
-      out.dir.set(Math.sin(mh * 0.9) * 0.8, 0.72, 0.42);
+      out.dir.set(Math.sin(mh * 0.9 * side) * 0.8, 0.72, 0.42);
       out.si *= 0.86 + 0.24 * up * moonP.lit;
     }
     out.si *= 0.35 + 0.65 * Math.abs(night * 2 - 1);
     out.dir.normalize();
-    // where they show in the sky: rising on the left, setting on the right, low enough to be seen from the line
-    const show = (P, v, spread) => { const az = P.H / 1.571 * spread + 0.12; v.set(Math.sin(az) * Math.cos(P.el), Math.sin(P.el), -Math.cos(az) * Math.cos(P.el)); };
+    // where they show in the sky: rising on the left, setting on the right (the other way round in the south), low enough to be seen from the line
+    const show = (P, v, spread) => { const az = P.H / 1.571 * spread * side + 0.12; v.set(Math.sin(az) * Math.cos(P.el), Math.sin(P.el), -Math.cos(az) * Math.cos(P.el)); };
     show(sunP, out.sunV, 0.5); show(moonP, out.moonV, 0.55);
-    out.disc = smooth(-3, 0.5, e) * (1 - gl); out.moon = smooth(-0.02, 0.06, moonP.el) * smooth(8, -5, e) * (1 - gl * 0.9); out.age = moonP.age;
-    _m4.makeRotationAxis(_ax, -sidereal); out.spin.setFromMatrix4(_m4);
+    out.disc = smooth(-3, 0.5, e) * (1 - gl); out.moon = smooth(-0.02, 0.06, moonP.el) * smooth(8, -5, e) * (1 - gl * 0.9); out.age = moonP.age * side;          // and the moon is lit from the other side
+    _m4.makeRotationAxis(_ax, -sidereal * side); out.spin.setFromMatrix4(_m4);
     return out;
   }
 
@@ -236,11 +264,17 @@ window.AdityaSky = function (T) {
   const skies = [skyMat(false), skyMat(true)], dome = new T.Mesh(new T.SphereGeometry(500, 32, 20), skies[1]);
   dome.renderOrder = 5;                                  // drawn after the world, so only the sky you can see is worked out
   dome.frustumCulled = false;
+  let lastT = 0;
   function update(p, t) {
     const s = sample(p);
+    if (ease < 1) {
+      ease = Math.min(1, ease + Math.min(0.1, Math.max(0, t - lastT)) / 2.4); const k = smooth(0, 1, ease);
+      MIXC.forEach(c => s[c].copy(_q.copy(was[c]).lerp(s[c], k))); MIXN.forEach(n => { s[n] = was[n] + (s[n] - was[n]) * k; }); MIXV.forEach(v => s[v].copy(_v.copy(was[v]).lerp(s[v], k)).normalize());
+    }
+    lastT = t;
     U.uDisc.value = s.disc; U.uMoonA.value = s.moon; U.uAge.value = s.age; U.uStars.value = s.stars; U.uTime.value = t; U.uDay.value = s.day;
     dome.material = skies[s.stars > 0.01 || s.moon > 0.01 ? 1 : 0];
     return s;
   }
-  return { clock, update, dome, skies, out, sunP, moonP, astronomy, wx };
+  return { clock, parts, settle, update, dome, skies, out, sunP, moonP, astronomy, wx };
 };
