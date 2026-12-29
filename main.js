@@ -988,11 +988,15 @@ if (!renderer) {
     mist.classList.add(opening.on ? 'up' : 'quick'); setTimeout(() => mist.remove(), opening.on ? 4200 : 700);
   }
   document.addEventListener('click', e => {
+    // a station picked by name. From the far end, Departure is reached by riding on round the loop; every other trip goes the shorter way
     const a = e.target.closest && e.target.closest('a[href^="#"]');
-    if (!a) return;
+    if (!a || walking || a.matches('[data-seat], [data-express-close]')) return;
     const idx = stops.findIndex(s => '#' + s.id === a.getAttribute('href'));
-    if (idx >= 0 && idx <= 1 && sToP(trainS) > N - 1.6) { loopMode = true; pStill = 0; }
+    if (idx === 0 && !atDeparture() && sToP(trainS) > N - 1.6) { loopMode = true; pStill = 0; }
+    else if (idx > 0 && !opening.on) loopMode = false;
   });
+  // standing at Departure counts as the start of the loop and, by a hair, as the end of it
+  const atDeparture = () => { const on = (((trainS - S[0]) % L) + L) % L; return on < 0.5 || on > L - 0.5; };
 
   /* --- switching between the outside view and the driver's view, through a short tunnel --- */
   const viewBtn = document.getElementById('viewbtn'), tunnel = document.getElementById('tunnel');
@@ -1398,8 +1402,8 @@ if (!renderer) {
       if (stopTarget === null && trainS >= L) { trainS -= L; lastS -= L; if (svcTarget !== null) svcTarget -= L; if (prevSvc) prevSvc.target -= L; }
     } else {
     let target = loopMode ? S[0] + L : Sx(p);
-    if (!loopMode && trainS > L) trainS -= L;
     if (opening.on && p > 0.12) { endOpening(); target = Sx(p); }
+    if (!loopMode) { const far = trainS - target > L / 2 ? -L : target - trainS > L / 2 ? L : 0; trainS += far; lastS += far; }       // on the way round the back: on or back, whichever is shorter
     let step = (target - trainS) * (reduce ? 1 : 1 - Math.exp(-dt * 2.6));
     if (loopMode) step = Math.max(step, Math.min(target - trainS, 6 * dt));
     const maxV = reduce ? 1e9 : 110 * dt;
