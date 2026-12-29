@@ -558,7 +558,7 @@ if (!renderer) {
     for (let k = -1; k <= 1; k += 2) FB.add(new T.BoxGeometry(0.12, 1.4, 0.12), '#2f3a37', len * 0.2 + k * 1.9, 0.9, -2.3);
     signG.add(FB.mesh());
     // seen from outside, the name stands on a smaller board at the far end instead, on the back fence, where it hides nobody; it reads from both sides
-    const signO = new T.Group(), OB = Batch(), ox = len / 2 - 1.75, sm = new T.MeshBasicMaterial({ map: signMap });
+    const signO = new T.Group(), OB = Batch(), ox = len / 2 - (i === 2 ? 0.1 : 1.75), sm = new T.MeshBasicMaterial({ map: signMap });
     OB.add(new T.BoxGeometry(3.14, 1.32, 0.1), '#2f3a37', 0, 2.62, 0); for (let k = -1; k <= 1; k += 2) OB.add(new T.BoxGeometry(0.1, 3.3, 0.1), '#2f3a37', k * 1.5, 1.63, 0);
     for (const k of [1, -1]) { const f = new T.Mesh(new T.PlaneGeometry(3.0, 1.172), sm); f.position.set(0, 2.62, k * 0.056); if (k < 0) f.rotation.y = Math.PI; signO.add(f); }
     signO.add(OB.mesh()); signO.position.set(ox, 0, -8.79); signO.visible = false; g.add(signO);
@@ -1063,7 +1063,7 @@ if (!renderer) {
     W = w; H = h; portrait = W / H < 0.9;
     renderer.setSize(W, H, false);
     camera.aspect = W / H; computeVp(); applyProj();
-    { const r = q => { const c = document.querySelector(q); return c ? c.getBoundingClientRect().right : W * 0.42; }; depth.measure(W, H, [r('.stop .col'), r('.stop .col.wide')]); root.style.setProperty('--open', (W / H < 0.9 ? 50 : 50 + 50 * depth.middle) + '%'); }
+    { const r = q => { const c = document.querySelector(q); return c ? c.getBoundingClientRect().right : W * 0.42; }; depth.measure(W, H, [r('.stop .col'), r('.stop .col.wide')]); const w0 = r('.stop .col.wide'); root.style.setProperty('--open', (W / H < 0.9 || w0 > W * 0.9 ? W / 2 : Math.min(W - 160, (w0 + W) / 2)) + 'px'); }
     measure();
   }
   addEventListener('resize', resize); resize();
@@ -1113,7 +1113,7 @@ if (!renderer) {
   // a word about it, once: when the train has come in and the visitor has had a moment to look
   if (hint) {
     let seen = false; try { seen = !!localStorage.getItem('aditya-line-look-seen'); } catch (e) {}
-    if (!seen) { let n = 0; const id = setInterval(() => { if (opening.on || !looking() || document.hidden || root.classList.contains('looking') || progress() > N - 1.5) return; if (++n < 3) return; clearInterval(id); if (hint.classList.contains('done')) return; hint.hidden = false; void hint.offsetWidth; hint.classList.add('on', 'done'); setTimeout(() => hint.classList.remove('on'), 9000); setTimeout(() => { hint.hidden = true; }, 9800); }, 1000); }
+    if (!seen) { let n = 0; const id = setInterval(() => { if (opening.on || !looking() || document.hidden || root.classList.contains('looking') || progress() > N - 1.5) return; if (++n < 3) return; clearInterval(id); if (hint.classList.contains('done')) return; hint.hidden = false; void hint.offsetWidth; hint.classList.add('on', 'done'); const off = setInterval(() => { if (progress() > N - 1.5) hint.classList.remove('on'); }, 300); setTimeout(() => hint.classList.remove('on'), 9000); setTimeout(() => { hint.hidden = true; clearInterval(off); }, 9800); }, 1000); }
   }
 
   /* --- riding round the loop: going back to Departure from the far end goes forward --- */

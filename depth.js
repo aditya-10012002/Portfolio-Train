@@ -24,7 +24,7 @@ window.AdityaDepth = function (T, o) {
     { at: [58, 32.4, 11.5, 1.4, 4.4, -6, 44, 0, 0], end: [86, 34.2, 9.9, 10, 6.0, -6, 46, 0, 0] },
     { at: [56, 28.3, 10, -3, 3.8, -4.5, 46, 0, 0], end: [80, 29.2, 10.6, -3, 4.2, -6, 46, 0, 0] },
     { at: [56, 28.3, 10.2, -3, 4.4, -5, 46, 0, 0], end: [80, 29.2, 10.6, -3, 4.8, -6, 46, 0, 0] },
-    { at: [54, 28.3, 10.8, -3, 3.4, -4.5, 45, 0, 0] }
+    { at: [54, 30.4, 11.2, -2.2, 3.6, -4.5, 45, 0, 0] }
   ];
   const TALL = [
     { at: [54, 29.2, 11.2, -2.4, 2.6, -3.4, 56, -0.1, 0.12] },
@@ -45,11 +45,11 @@ window.AdityaDepth = function (T, o) {
   const near = new Float32Array(N), CUT = window.AdityaDepth.cut;                       // x: how far the way through reaches (0: nothing to clear)
   const pose = new Float64Array(9), want = new Float64Array(9), tmp = new Float64Array(9);
   const put = (out, a) => { for (let i = 0; i < 9; i++) out[i] = a[i]; return out; }, blend = (out, b, k) => { for (let i = 0; i < 9; i++) out[i] += (b[i] - out[i]) * k; return out; };
-  const pos = new T.Vector3(), look = new T.Vector3(), open = { x: 0, wx: 0, y: 0 };
+  const pos = new T.Vector3(), look = new T.Vector3(), open = { x: 0, wx: 0, y: 0, back: 1 };
   let tall = false, fresh = true;
-  // where the open part of the screen is: beside the reading column, or above it on phones
+  // where the open part of the screen is: beside the reading column, or above it on phones. Where the column leaves only a narrow strip the camera stands further back
   function measure(W, H, cols) {
-    tall = W / H < 0.9;
+    tall = W / H < 0.9; open.back = tall || W <= 900 ? 1 : 1 + 0.26 * smooth(0.88, 0.52, (W - cols[0]) / H);
     if (tall) { open.x = open.wx = 0; open.y = 0.44; } else if (W <= 900) { open.x = open.wx = H < 520 ? 0.5 : 0.18; open.y = H < 520 ? 0.1 : 0.16; } else {
       const c = r => clamp(0, 0.68, ((2 * r / W - 1) + 1) / 2 * 0.92); open.x = c(cols[0]); open.wx = c(cols[1]); open.y = 0.02;
     }
@@ -98,6 +98,7 @@ window.AdityaDepth = function (T, o) {
     const drift = reduce ? 0 : 1, a = pose[0] * RAD, r = pose[1], sx = -e.hz, sz = e.hx, ca = Math.cos(a) * r, sa = Math.sin(a) * r;
     pos.set(e.x + e.hx * ca + sx * sa, pose[2], e.z + e.hz * ca + sz * sa);
     look.set(e.x + e.hx * pose[3] + sx * pose[5], pose[4], e.z + e.hz * pose[3] + sz * pose[5]);
+    if (open.back > 1) pos.sub(look).multiplyScalar(open.back).add(look);
     // looking round: the pointer leans the world a little, a drag or a sideways swipe turns it all the way; left alone, the camera breathes
     const on = Math.abs(e.vel) > 2.5 && e.opening === null, lx = reduce ? 0 : e.mx * 44, ly = reduce ? 0 : -e.my * 5;
     if (turn.held) { if (turn.was) { turn.lx += lx - turn.mx; turn.ly += ly - turn.my; } } // (held: the lean waits)
