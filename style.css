@@ -539,6 +539,11 @@ html:not(.walking) .dock.aside:not(.open):not(:has(:focus-visible)){opacity:0;vi
 .cards:not(.board) .reads span{color:#11492f}
 .cards:not(.board) .stamp{opacity:1;background:rgba(246,239,224,.94)}.cards:not(.board) .stamp.run{color:#b5331e}
 @media (prefers-reduced-transparency:reduce){.cards:not(.board),.cards.dusk:not(.board){--pa:.92}}
+/* at the end of the line the footer pushes the last card up: on a low screen it stays clear of the bar at the top */
+@media (min-width:901px) and (max-height:920px){
+  .cards:not(.board) .stop:last-child{align-items:flex-start;padding-bottom:8px}
+  .cards:not(.board) .stop:last-child .col{position:sticky;top:70px}
+}
 
 /* the board: a strip along the bottom of a phone, a small sign in the corner of a computer */
 .board .stop{display:block;min-height:150svh;max-width:none;padding:0;perspective:none}
