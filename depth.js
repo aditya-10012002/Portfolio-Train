@@ -21,13 +21,13 @@ window.AdityaDepth = function (T, o) {
     { at: [38, 24, 5.0, -0.5, 3.0, -2, 38, 0, 0] },
     { at: [40, 21, 3.0, -1.5, 4.6, -4, 46, 0, 0] },
     { at: [128, 22, 3.4, 3, 6.2, -5, 50, 0, 0], end: [104, 24, 5.4, 1, 6.0, -5, 48, 0, 0] },
-    { at: [52, 26, 5.0, 7, 4.6, -6, 40, 0, 0], end: [84, 27, 7.0, 12, 4.8, -6, 40, 0, 0] },
+    { at: [52, 31, 6.5, 2.2, 4.6, -6, 42, 0, 0], end: [84, 34, 8.0, 11.5, 6.2, -6, 46, 0, 0] },
     { at: [40, 23, 5.2, -0.5, 3.4, -4, 44, 0, 0], end: [72, 26, 7.5, 2, 4.4, -8, 44, 0, 0] },
     { at: [40, 21, 3.6, -1, 4.6, -5, 46, 0, 0], end: [74, 25, 5.6, 2, 5.2, -6, 44, 0, 0] },
     { at: [36, 24, 4.6, -0.5, 3.0, -2, 40, 0, 0] }
   ];
   const TALL = [
-    { at: [36, 27, 5.6, 0, 2.4, -1, 50, 0, 0] },
+    { at: [36, 27, 5.6, 0.6, 2.4, -1, 52, -0.2, 0.17] },
     { at: [38, 25, 3.8, -1, 4.0, -3, 54, 0, 0] },
     { at: [130, 26, 4.2, 2, 5.4, -4, 56, 0, 0], end: [108, 27, 6, 1, 5, -4, 56, 0, 0] },
     { at: [50, 28, 5.4, 6, 4.4, -5, 52, 0, 0], end: [78, 30, 8, 10, 4.4, -5, 52, 0, 0] },
@@ -49,8 +49,8 @@ window.AdityaDepth = function (T, o) {
   // where the open part of the screen is: beside the reading column, or above it on phones
   function measure(W, H, cols) {
     tall = W / H < 0.9;
-    if (tall) { open.x = open.wx = 0; open.y = 0.44; } else if (W <= 900) { open.x = open.wx = 0.18; open.y = 0.16; } else {
-      const c = r => clamp(0, 0.56, ((2 * r / W - 1) + 1) / 2 * 0.92); open.x = c(cols[0]); open.wx = c(cols[1]); open.y = 0.02;
+    if (tall) { open.x = open.wx = 0; open.y = 0.44; } else if (W <= 900) { open.x = open.wx = H < 520 ? 0.5 : 0.18; open.y = H < 520 ? 0.1 : 0.16; } else {
+      const c = r => clamp(0, 0.68, ((2 * r / W - 1) + 1) / 2 * 0.92); open.x = c(cols[0]); open.wx = c(cols[1]); open.y = 0.02;
     }
     fresh = true;
   }
@@ -83,9 +83,9 @@ window.AdityaDepth = function (T, o) {
     c.fov = pose[6]; c.near = 0.8; c.far = REACH + 2; c.updateProjectionMatrix(); c.projectionMatrix.elements[8] = -ox; c.projectionMatrix.elements[9] = -oy; c.projectionMatrixInverse.copy(c.projectionMatrix).invert();
   }
 
-  /* ---------- a branch near the lens at most stations ----------
-     it hangs into the top corner of the picture and slides against everything behind it as the camera moves. Blossom, leaves, red maple
-     or bare twigs with snow on them, by the season. All of them are one small mesh, set out from each station's own framing */
+  /* ---------- a tree near the lens at most stations ----------
+     one of its boughs hangs into the top corner of the picture and slides against everything behind it as the camera moves. Blossom, leaves,
+     red maple or bare twigs with snow on them, by the season. Each is set out from its station's own framing */
   const BR = [['blossom', 6.4, 0.5, 1.5], ['leaf', 6.6, 0.5, 1.7], null, null, ['leaf', 6.6, 0.55, 1.6], ['blossom', 6.4, 0.4, 1.9], ['maple', 6.6, 0.55, 1.6]];
   const BC = {
     spring: { blossom: ['#f7c4d4', '#f3a9c1', '#fbdde6', '#f1b5c8'], leaf: ['#a8cf62', '#8fbf55', '#bcd97a'], maple: ['#b9cf62', '#a3c257', '#c98a4a'], n: 1 },
@@ -97,33 +97,51 @@ window.AdityaDepth = function (T, o) {
   brMat.onBeforeCompile = sh => { Object.assign(sh.uniforms, BU); sh.vertexShader = 'attribute vec2 aB; uniform float uBT, uBW;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n  { float a = uBT * 1.3 + aB.y; transformed += vec3(sin(a) * 0.5, sin(a * 1.7 + 1.0) * 0.55, cos(a * 0.8)) * aB.x * uBW; }'); };
   { const f = brMat.onBeforeCompile; brMat.onBeforeCompile = sh => { f(sh); sh.fragmentShader = sh.fragmentShader.replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\n  reflectedLight.indirectDiffuse *= 1.9;'); }; }      // thin things let the light through
   brMat.customProgramCacheKey = () => 'branch';
-  let brMesh = null, brKey = '', stations = null;
+  const brMesh = [], feet = []; let brKey = '', stations = null;
   function branches(season) {
     const key = season + (tall ? 't' : 'w'); if (!stations || key === brKey) return; brKey = key;
-    const pos = [], col = [], bend = [], c = new T.Color(), pal = BC[season]; let seed = 7; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
-    const set = tall ? TALL : WIDE;
+    const c = new T.Color(), pal = BC[season], set = tall ? TALL : WIDE; let seed = 7; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
     BR.forEach((q, i) => {
-      if (!q) return; const [kind, D, v0, up] = q, st = stations[i], [a, r, y, lx, ly, lz] = set[i].at, C = Math.cos(st.a), S = Math.sin(st.a);
+      if (!q) return; const pos = [], col = [], bend = [], [kind, D, v0, up] = q, st = stations[i], [a, r, y, lx, ly, lz] = set[i].at, C = Math.cos(st.a), S = Math.sin(st.a);
       const cx = Math.cos(a * RAD) * r, cz = Math.sin(a * RAD) * r, F = [lx - cx, ly - y, lz - cz], fl = Math.hypot(...F), f = F.map(n => n / fl), R = [-f[2], 0, f[0]], rl = Math.hypot(...R); R[0] /= rl; R[2] /= rl;
       const U = [-f[1] * f[0], 1 - f[1] * f[1], -f[1] * f[2]], ul = Math.hypot(...U); U.forEach((n, k) => { U[k] = n / ul; });
       // a point u to the right, w up and d ahead of the lens, in the world
       const W = p => { const X = cx + f[0] * p[2] + R[0] * p[0] + U[0] * p[1], Y = y + f[1] * p[2] + U[1] * p[1], Z = cz + f[2] * p[2] + R[2] * p[0] + U[2] * p[1]; return [st.x + X * C + Z * S, Y, st.z - X * S + Z * C]; };
       const tri = (A, B, E, hex, k, sway, ph) => { c.set(hex).multiplyScalar(k); for (const V of [A, B, E]) { pos.push(...W(V)); col.push(Math.min(1, c.r), Math.min(1, c.g), Math.min(1, c.b)); bend.push(sway, ph); } };
-      const stick = (A, ra, B, rb, hex, s, ph) => { const dx = B[0] - A[0], dy = B[1] - A[1], l = Math.hypot(dx, dy) || 1, nx = -dy / l, ny = dx / l, P = (O, rr, k) => { const g = k / 3 * TAU + 0.5; return [O[0] + nx * Math.cos(g) * rr, O[1] + ny * Math.cos(g) * rr, O[2] + Math.sin(g) * rr]; }; for (let k = 0; k < 3; k++) { const p1 = P(A, ra, k), p2 = P(A, ra, k + 1), p3 = P(B, rb, k), p4 = P(B, rb, k + 1); tri(p1, p2, p3, hex, 1, s, ph); tri(p2, p4, p3, hex, 1, s, ph); } };
+      const cross = (p, q2) => [p[1] * q2[2] - p[2] * q2[1], p[2] * q2[0] - p[0] * q2[2], p[0] * q2[1] - p[1] * q2[0]], unit = p => { const l = Math.hypot(...p) || 1; return p.map(n => n / l); };
+      const stick = (A, ra, B, rb, hex, s, ph, n = 3) => { const w = unit(B.map((m, k) => m - A[k])), e1 = unit(cross(w, Math.abs(w[1]) > 0.9 ? [1, 0, 0] : [0, 1, 0])), e2 = cross(w, e1), P = (O, rr, k) => { const g = k / n * TAU, m = Math.cos(g) * rr, z = Math.sin(g) * rr; return O.map((o2, h) => o2 + e1[h] * m + e2[h] * z); }; for (let k = 0; k < n; k++) { const p1 = P(A, ra, k), p2 = P(A, ra, k + 1), p3 = P(B, rb, k), p4 = P(B, rb, k + 1); tri(p1, p3, p2, hex, 1, s, ph); tri(p2, p3, p4, hex, 1, s, ph); } };
       const leaf = (O, size, ph) => {                      // two bent halves: a leaf, a petal, or a lump of snow on the twig
-        const hex = pal[kind][Math.floor(rnd() * pal[kind].length)], g = pal.snow ? (rnd() - 0.5) * 0.5 : rnd() * TAU, t = pal.snow ? 0.2 : (rnd() - 0.5) * 1.6, w = size * (pal.snow ? 0.42 : kind === 'blossom' ? 0.62 : 0.4), X = [Math.cos(g), Math.sin(g) * Math.cos(t), Math.sin(g) * Math.sin(t)], Yv = [-Math.sin(g), Math.cos(g) * Math.cos(t), Math.cos(g) * Math.sin(t)], at = (m, n, z) => [O[0] + X[0] * m + Yv[0] * n, O[1] + X[1] * m + Yv[1] * n, O[2] + X[2] * m + Yv[2] * n + z];
+        const hex = pal[kind][Math.floor(rnd() * pal[kind].length)], g = pal.snow ? (rnd() - 0.5) * 0.7 : rnd() * TAU, t = pal.snow ? -0.5 : (rnd() - 0.5) * 1.6, w = size * (pal.snow ? 0.24 : kind === 'blossom' ? 0.62 : 0.4), X = [Math.cos(g), Math.sin(g) * Math.cos(t), Math.sin(g) * Math.sin(t)], Yv = [-Math.sin(g), Math.cos(g) * Math.cos(t), Math.cos(g) * Math.sin(t)], at = (m, n, z) => [O[0] + X[0] * m + Yv[0] * n, O[1] + X[1] * m + Yv[1] * n, O[2] + X[2] * m + Yv[2] * n + z];
         const A = at(-size * 0.5, 0, 0), B = at(size * 0.5, 0, 0), k = 0.86 + rnd() * 0.22; tri(A, at(0, w, 0.04), B, hex, k, 0.035, ph); tri(A, B, at(0, -w, 0.04), hex, k * 0.86, 0.035, ph);
       };
-      // the bough comes in from outside the picture; twigs hang from it, and the leaves from them
-      const bark = kind === 'maple' ? '#5d4036' : '#54423a', knots = []; let P0 = [v0 + 3.6, up + 1.1, D + 0.9];
-      for (let k = 1; k <= 7; k++) { const u = k / 7, P1 = [v0 + 3.6 - 3.5 * u, up + 1.1 - 0.55 * u + Math.sin(u * 5 + i) * 0.1 - (u > 0.7 ? (u - 0.7) * 0.9 : 0), D + 0.9 - 0.9 * u]; stick(P0, 0.085 * (1.12 - u), P1, 0.085 * (1.12 - u - 1 / 7), bark, 0.012 * u, i); knots.push([P0, P1, u]); P0 = P1; }
-      knots.forEach(([A, B, u], k) => { for (let m = 0; m < 3; m++) {
-        const e = rnd(), O = A.map((n, q2) => n + (B[q2] - n) * e), len = 0.35 + rnd() * 0.6, dir = -0.5 - rnd() * 1.9, E = [O[0] + Math.cos(dir) * len * 0.9, O[1] + Math.sin(dir) * len, O[2] + (rnd() - 0.5) * 0.7], ph = i * 3 + k + m; stick(O, 0.022, E, 0.007, bark, 0.02, ph);
-        const nL = Math.round(11 * pal.n); for (let z = 0; z < nL; z++) { const w = (z + rnd()) / nL, Q = O.map((n, q2) => n + (E[q2] - n) * w), sp = pal.snow ? 0.02 : 0.13; leaf([Q[0] + (rnd() - 0.5) * sp * 2, Q[1] + (rnd() - 0.5) * sp + (pal.snow ? 0.035 : 0), Q[2] + (rnd() - 0.5) * sp * 2], (kind === 'blossom' && !pal.snow ? 0.13 : 0.17) * (0.75 + rnd() * 0.6), ph); }
-      } });
+      // a bough from A to B: it droops at the end, twigs hang from it, and the leaves from them
+      const bark = kind === 'maple' ? '#5d4036' : '#54423a';
+      const bough = (A0, B0, r0, K, twigs, many, size, len0, id) => {
+        let P0 = A0; for (let k = 1; k <= K; k++) {
+          const u = k / K, P1 = A0.map((n, m) => n + (B0[m] - n) * u); P1[1] += Math.sin(u * 5 + id) * 0.1 + Math.sin(u * Math.PI) * 0.25; stick(P0, r0 * (1.12 - u + 1 / K), P1, r0 * (1.12 - u), bark, 0.012 * u, id, 4);
+          if (pal.snow) { const lift = q3 => [q3[0], q3[1] + r0 * 0.55 * (1.3 - u), q3[2]]; stick(lift(P0), r0 * 0.98 * (1.12 - u + 1 / K), lift(P1), r0 * 0.98 * (1.12 - u), pal[kind][0], 0.012 * u, id, 4); }      // it lies along the top of the bough
+          for (let m = 0; m < twigs; m++) {
+            const e = rnd(), O = P0.map((n, q2) => n + (P1[q2] - n) * e), len = len0 * (0.6 + rnd()), dir = pal.snow ? -0.1 - rnd() * 1.2 : -0.5 - rnd() * 1.9, E = [O[0] + Math.cos(dir) * len * 0.9, O[1] + Math.sin(dir) * len * (pal.snow ? 0.7 : 1), O[2] + (rnd() - 0.5) * len * 1.2], ph = id * 3 + k + m; stick(O, 0.022, E, 0.007, bark, 0.02, ph);
+            const nL = Math.round(many * pal.n); for (let z = 0; z < nL; z++) { const w = (z + rnd()) / nL, Q = O.map((n, q2) => n + (E[q2] - n) * w), sp = pal.snow ? 0.015 : size * 0.8; leaf([Q[0] + (rnd() - 0.5) * sp * 2, Q[1] + (rnd() - 0.5) * sp + (pal.snow ? 0.03 : 0), Q[2] + (rnd() - 0.5) * sp * 2], size * (0.75 + rnd() * 0.6), ph); }
+          }
+          P0 = P1;
+        }
+      };
+      const near = kind === 'blossom' && !pal.snow ? 0.13 : 0.17, root = [v0 + 3.6, up + 1.0, D - 0.6], fork = [root[0] + 0.25, root[1] - 0.9, root[2] + 0.1], top = [root[0] - 0.1, root[1] + 1.2, root[2] + 0.3];
+      bough(root, [v0 + 0.05, up + 0.25, D], 0.085, 7, pal.snow ? 3 : 4, 12, near, 0.55, i);
+      // the rest of the tree stands just outside the picture, and shows once the camera has moved on
+      const w0 = W(fork), foot = o.ground(w0[0], w0[2]) - 0.3, H = (w0[1] - foot) / Math.max(0.6, U[1]), low = [fork[0] + 0.75, fork[1] - H, fork[2] + 0.1];
+      const wide = u => 0.17 + 0.09 * (1 - u) + 0.13 * Math.pow(1 - u, 6); let P = low; for (let k = 1; k <= 9; k++) { const u = k / 9, Q = low.map((n, m) => n + (fork[m] - n) * u); Q[0] += Math.sin(u * Math.PI * 1.5) * 0.16 * (1 - u * u); stick(P, wide(u - 1 / 9), Q, wide(u), bark, 0, 0, 7); P = Q; }
+      stick(fork, 0.16, root, 0.1, bark, 0.002, 0, 5); stick(fork, 0.15, top, 0.09, bark, 0.004, 0, 5);
+      // its crown spreads every way, but never down into the picture
+      const crown = 10; for (let k = 0; k < crown; k++) {
+        const g = k / crown * TAU + rnd() * 0.4, l = 1.9 + rnd() * 1.1, E = [top[0] + Math.cos(g) * l, top[1] + 0.2 + (k % 3) * 0.6 + rnd() * 0.3, top[2] + Math.sin(g) * l];
+        E[1] = Math.max(E[1], Math.max(1, E[2]) * 0.36 + 0.75); bough(k % 2 ? top : [(top[0] + fork[0]) / 2, (top[1] + fork[1]) / 2 + 0.3, (top[2] + fork[2]) / 2], E, 0.075, 4, 3, 7, near * 2.3, 0.8, i + k + 1);
+      }
+      feet[i] = W(low);
+      const g = new T.BufferGeometry(); g.setAttribute('position', new T.Float32BufferAttribute(pos, 3)); g.setAttribute('color', new T.Float32BufferAttribute(col, 3)); g.setAttribute('aB', new T.Float32BufferAttribute(bend, 2)); g.computeVertexNormals(); g.computeBoundingSphere();
+      if (brMesh[i]) { brMesh[i].geometry.dispose(); brMesh[i].geometry = g; } else { const m = brMesh[i] = new T.Mesh(g, brMat); m.castShadow = !mobile; m.renderOrder = -2; scene.add(m); }
     });
-    const g = new T.BufferGeometry(); g.setAttribute('position', new T.Float32BufferAttribute(pos, 3)); g.setAttribute('color', new T.Float32BufferAttribute(col, 3)); g.setAttribute('aB', new T.Float32BufferAttribute(bend, 2)); g.computeVertexNormals();
-    if (brMesh) { brMesh.geometry.dispose(); brMesh.geometry = g; } else { brMesh = new T.Mesh(g, brMat); brMesh.frustumCulled = false; brMesh.renderOrder = -2; scene.add(brMesh); }
   }
 
   /* ---------- shade: where things meet the ground ----------
@@ -194,7 +212,7 @@ window.AdityaDepth = function (T, o) {
 
   // e: out (is this the view from outside?), camera, hor, top, season, day, sea (0 … 1: how near the seaside station is), trains (are the cars drawn?)
   function update(e) {
-    ridges.visible = e.out; branches(e.season); if (brMesh) { brMesh.visible = e.out; BU.uBT.value = reduce ? 0 : e.t; BU.uBW.value = e.wind; }
+    ridges.visible = e.out; branches(e.season); { brMesh.forEach(m => { m.visible = e.out; }); BU.uBT.value = reduce ? 0 : e.t; BU.uBW.value = e.wind; }
     if (e.out) {
       ridges.position.set(e.camera.position.x * 0.93 + 12, 0, e.camera.position.z * 0.9);
       RU.uHor.value.copy(e.hor); RU.uTone.value.copy(tone.set(LAND[e.season])).multiplyScalar(0.22 + 0.78 * e.day).lerp(e.top, 0.38); RU.uLow.value = 1 - 0.45 * e.sea;
@@ -244,7 +262,17 @@ window.AdityaDepth = function (T, o) {
   }
   const zero = new T.Vector2();
 
-  return { camera, measure, pose, focus, shade, sees, farOff, build, light, update, ridges, get tall() { return tall; } };
+  /* ---------- the page: the reading column turns a degree or two with the world, so its boards slide against each other ---------- */
+  const cols = [...document.querySelectorAll('.stop .col')], plain = matchMedia('(min-width: 901px) and (pointer: fine)');
+  let turned = null, px = 9, py = 9;
+  function page(here, mx, my) {
+    const on = plain.matches && !reduce, c = on ? cols[here] : null;
+    if (turned && turned !== c) { turned.style.transform = ''; px = 9; } turned = c;
+    if (!c || (Math.abs(mx - px) < 0.0015 && Math.abs(my - py) < 0.0015)) return;
+    px = mx; py = my; c.style.transform = `rotateY(${(mx * 5).toFixed(2)}deg) rotateX(${(-my * 3.2).toFixed(2)}deg)`;
+  }
+
+  return { camera, measure, pose, focus, page, shade, sees, farOff, build, light, update, ridges, feet, get tall() { return tall; } };
 };
 
 /* haze by height and distance, written into every material that has fog. How thick the mist lies in the low ground travels in the

@@ -578,10 +578,12 @@ if (!renderer) {
   /* --- trees and sakura --- */
   const treeSpots = [], sakuraSpots = [];
   for (let i = 0; i < (mobile ? 520 : 820); i++) {
-    const x = X0 + rand() * (X1 - X0), z = -110 + rand() * 230;
+    const x = X0 + rand() * (X1 - X0); let z = -110 + rand() * 230;
+    // the strip where the outside camera travels stays open: what would grow there stands a little further back, behind it
+    { const v = z - zf(x); if (x > -45 && x < 405 && v > 6.9 && v < 20) z = zf(x) + 31 + (v - 7) * 0.2; }
     const d = lineDist(x, z);
     if (d < 7 || seaW(x, z) > 0.05 || (Math.abs(x - cityX) < 40 && z < zf(x))) continue;
-    if (z > zf(x) + 20 && z < RZ + 55 && Math.abs(z - RZ) > 5) continue;      // keep the camera's view clear
+    if (z > zf(x) + 20 && z < RZ + 55 && Math.abs(z - RZ) > 5 && !(z - zf(x) > 30 && z - zf(x) < 34)) continue;      // keep the camera's view clear
     if (Math.abs(x - (SP - 1)) < 19 && Math.abs(z - (zf(SP + 6) - 19)) < 8) continue;      // not inside the campus
     const y = height(x, z); if (y > 13) continue;
     if (trackGap(x, z) < 5) { rand(); rand(); continue; }      // nor so near the second track that a branch would brush a train
@@ -1121,7 +1123,7 @@ if (!renderer) {
       onAlight: (look, px, pz) => { if (life && svcK >= 0) { const q = coachToLocal(svcK, px, pz); life.alightAt(svcK, look, q.x, q.z); } } }); }
     catch (e) { walk = null; console.warn('coach walk unavailable', e); }
     if (dbg && walk) window.__walk = walk;
-    if (dbg) { window.__curve = curve; window.__sky = sky; window.__nature = nature; window.__sights = sights; window.__cars = cars; const w = /[?&]wx=(\w+):(\w+)/.exec(location.search); if (w) nature.choose(w[1], w[2]); }
+    if (dbg) { window.__depth = depth; window.__curve = curve; window.__sky = sky; window.__nature = nature; window.__sights = sights; window.__cars = cars; const w = /[?&]wx=(\w+):(\w+)/.exec(location.search); if (w) nature.choose(w[1], w[2]); }
   }
   /* --- the small Aditya's photos: each one he takes slides in as a print and develops --- */
   const SHOTS = [['japan/lookout', 'japan/mountain-evening', 'japan/valley-sunset'], ['japan/temple-2024', 'japan/stone', 'japan/utsunomiya'], ['japan/city-sea', 'japan/arcade-night', 'japan/express-seats'], ['japan/arcade-night', 'japan/red-signal', 'japan/mountain-evening'],
@@ -1469,7 +1471,7 @@ if (!renderer) {
     } else if (!cab) {
     const rot = train[0].rotation.y;
     depth.camera({ camera, dt, t, cp, vel, x: tx, z: tz, hx: opening.on ? opening.hx : Math.cos(rot), hz: opening.on ? opening.hz : -Math.sin(rot), mx: mouse.x, my: mouse.y, read: readK(), first, opening: opening.on ? Math.min(1, (S[0] + L - trainS) / opening.D) : null });
-    first = false;
+    first = false; depth.page(((Math.round(progress()) % N) + N) % N, mouse.x, mouse.y);
     } else {
       // the driver's eye: on the line, looking ahead round the curve
       const se = trainS + EYE;

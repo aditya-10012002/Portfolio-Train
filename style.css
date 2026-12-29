@@ -460,3 +460,26 @@ html:not(.walking) .dock.aside:not(.open):not(:has(:focus-visible)){opacity:0;vi
   .way{grid-template-columns:auto minmax(0,1fr);column-gap:9px;padding:7px 10px}.way{align-items:center}.way svg{margin:0}.way b{font-size:13.5px}.way span{display:none}
 }
 @media (max-height:480px) and (max-width:740px){.hero .way svg{display:none}.hero .way{padding:6px 9px}.hero .lede{font-size:14px;line-height:1.36}}
+
+/* ---------- depth on the page itself (depth.js turns the column a little with the pointer) ----------
+   the cards stand in the same space as the train: boards with an edge you can see, at different distances from you */
+@media (min-width:901px){
+  .stop{perspective:1500px;perspective-origin:62% 46%}
+  .col{transform-style:preserve-3d;transform-origin:38% 50%}
+  .sign{transform:translateZ(26px)}
+  .hero-pic{transform:translateZ(64px) rotate(7deg)}
+  .news{transform:translateZ(-22px)}
+  .note{transform:translateZ(10px)}
+}
+.sign{box-shadow:0 1px 0 #1a6640,0 2px 0 #185f3b,0 3px 0 #155536,0 4px 0 #124a2f,0 5px 0 #0f3f28,0 9px 10px rgba(24,20,40,.25),0 26px 44px -8px rgba(24,20,40,.5),inset 0 1px 0 #fff}
+.paper{box-shadow:0 1px 0 #ded3ba,0 2px 0 #d3c7ab,0 3px 0 #c6b99b,0 4px 0 #b7a98a,0 9px 10px rgba(24,20,40,.2),0 24px 42px -8px rgba(24,20,40,.46),inset 0 1px 0 rgba(255,255,255,.6)}
+.news{box-shadow:0 1px 0 #26261f,0 2px 0 #20201b,0 3px 0 #1a1a16,0 4px 0 #121210,0 22px 38px -8px rgba(24,20,40,.5),inset 0 0 14px #000}
+.hero-pic{box-shadow:0 2px 0 #e8e4d8,0 10px 12px rgba(24,20,40,.22),0 26px 38px -6px rgba(24,20,40,.5)}
+@media (prefers-reduced-motion:no-preference){
+  @supports (animation-timeline:view()){
+    /* a board swings up into place as it is scrolled to, like the leaves of a departure board */
+    .stop:not(.hero) .col{perspective:1300px}
+    .stop:not(.hero) .sign{animation:swing linear both;animation-timeline:view();animation-range:entry 0% entry 90%;transform-origin:50% 100%}
+  }
+}
+@keyframes swing{from{transform:translateZ(-90px) rotateX(-38deg)}}
