@@ -252,7 +252,8 @@ window.AdityaDepth = function (T, o) {
      only on larger screens running at full quality. The finished picture is copied and its rim drawn again, blurred */
   const FU = { uP: { value: null }, uC: { value: new T.Vector4(0, 0, 1, 1) }, uR: { value: new T.Vector2() } };
   let foTex = null, foScene = null, foCam = null;
-  function focus(renderer, cam) {
+  function focus(renderer, cam, k = 1) {      // k: how much of it
+    if (k < 0.03) return;
     const cv = renderer.domElement, w = cv.width, h = cv.height;
     if (!foTex || foTex.image.width !== w || foTex.image.height !== h) {
       if (foTex) foTex.dispose(); foTex = new T.DataTexture(null, w, h, T.RGBFormat); foTex.minFilter = foTex.magFilter = T.LinearFilter; foTex.generateMipmaps = false; foTex.needsUpdate = true; FU.uP.value = foTex;
@@ -275,7 +276,7 @@ window.AdityaDepth = function (T, o) {
               + texture2D(uP, vU + vec2(0.460, -0.243) * d).rgb;
             gl_FragColor = vec4(c / 9.0, 1.0); }` })); m.frustumCulled = false; foScene.add(m);
     }
-    const e = cam.projectionMatrix.elements; FU.uC.value.set(-e[8] * 0.92, -e[9] - 0.12, cam.aspect * 0.62, 1.3); FU.uR.value.set(h * 0.0085 / w, 0.0085);
+    const e = cam.projectionMatrix.elements; FU.uC.value.set(-e[8] * 0.92, -e[9] - 0.12, cam.aspect * 0.62, 1.3); FU.uR.value.set(h * 0.0085 / w, 0.0085).multiplyScalar(k);
     renderer.copyFramebufferToTexture(zero, foTex); const ac = renderer.autoClear; renderer.autoClear = false; renderer.render(foScene, foCam); renderer.autoClear = ac;
   }
   const zero = new T.Vector2();

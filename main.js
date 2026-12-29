@@ -1646,7 +1646,7 @@ if (!renderer) {
       gl.depthRange(0.05, 1); renderer.render(scene, camera);
       gl.depthRange(0, 0.05); C2.layers.set(1); renderer.render(S2, C2);
       gl.depthRange(0, 1); renderer.autoClear = true;
-    } else { renderer.render(scene, camera); if (!mobile && !portrait && quality.tier === 0 && !window.__nofocus) depth.focus(renderer, camera); }
+    } else { renderer.render(scene, camera); if (!mobile && !portrait && quality.tier === 0 && !window.__nofocus) depth.focus(renderer, camera, smooth(0.12, 0.6, Math.abs(cp - 3))); }      // none at the Workshop: the picture boards there stay sharp to the edge
     if (t > 6 && !opening.on) ready();
     }
 
