@@ -10,7 +10,7 @@ A personal portfolio as a little 3D railway. Scroll and the train runs from stat
 
 <table>
   <tr>
-    <td width="50%"><img src="docs/screenshots/hero.jpg" alt="Departure station in the snow: station sign with the name in katakana, a polaroid portrait, three tickets for the ways to ride, the departure board, and the train at the platform"><br><sub><b>Departure.</b> Three ways to ride, and a board with the newest post and project.</sub></td>
+    <td width="50%"><img src="docs/screenshots/hero.jpg" alt="Departure station in the snow: station sign with the name in katakana, a polaroid portrait, three tickets for the ways to ride, the departure board, and the train at the platform"><br><sub><b>Departure.</b> Three ways to ride, and a board with the newest article and project.</sub></td>
     <td width="50%"><img src="docs/screenshots/st-projects.jpg" alt="Workshop station: projects as paper tickets with screenshots and ink stamps, under a black hole"><br><sub><b>Workshop.</b> Each project is a ticket, stamped if it's still running.</sub></td>
   </tr>
   <tr>
@@ -25,7 +25,7 @@ A personal portfolio as a little 3D railway. Scroll and the train runs from stat
 
 ### A first screen with a choice
 
-On a first visit the mist lifts and the train comes in to Departure. The first screen offers three ways to ride: scroll from stop to stop, sit in the driver's cab, or walk the coaches. The departure board under it shows the newest post and the latest project update, and marks what is new since your last visit. Someone in a hurry can take the express (`/#express`), the whole story in 30 seconds with a way back to the train.
+On a first visit the mist lifts and the train comes in to Departure. The first screen offers three ways to ride: scroll from stop to stop, sit in the driver's cab, or walk the coaches. The departure board under it shows the newest article on [Loose Leaf](https://looseleaf.adityakr1001.workers.dev) and the latest project update, and marks what is new since your last visit. A new article shows up there by itself, a minute or two after it is on the blog. Someone in a hurry can take the express (`/#express`), the whole story in 30 seconds with a way back to the train.
 
 <table>
   <tr>
@@ -110,7 +110,7 @@ Plain HTML, CSS and JavaScript with three.js r128 (vendored in `vendor/`, MIT li
 - `posters.js`: the posters that move
 - `life.js`: life at the stations: each station's furniture, the signals, the clocks, pigeons, a cat and the people (their looks, what they do, what they say and the riders on the train)
 - `board.js`: the departure board on the first screen and the express card
-- `live.js`: a small Cloudflare Worker that answers `/live.json` with the newest public posts and project updates for the board; the page has its own copy to fall back on
+- `live.js`: a small Cloudflare Worker that answers `/live.json` with the newest Loose Leaf articles (from the blog's feed, so never a draft) and project updates for the board; the page has its own copy to fall back on
 - `crew.js`: the conductor
 - `walk.js`: the walk through the coaches ("Walk the coaches"): five coaches and the cab, built at human scale and drawn over the world from inside the moving train. Each coach's posters and cards are in `index.html`, inside `#coaches`
 - `img/`: project screenshots, illustrated covers and photos

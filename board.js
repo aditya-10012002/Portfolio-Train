@@ -1,5 +1,5 @@
 /* Aditya Line: the departure board and the express.
-   The board on Departure shows the newest post and the latest project update. The page carries the last ones known when it
+   The board on Departure shows the newest article on Loose Leaf and the latest project update. The page carries the last ones known when it
    was built; live.js (on the server) sends newer ones. Anything newer than this browser's last visit is marked as new.
    The express is the short version for someone in a hurry: a card with the whole story in 30 seconds, and a way back. */
 {
@@ -30,13 +30,13 @@ function show(next) {
 }
 if (list) {
   show(rows);
-  if (/^https?:$/.test(location.protocol)) fetch('live.json', { credentials: 'omit' }).then(r => r.ok && /json/.test(r.headers.get('content-type') || '') ? r.json() : null).then(d => {
+  if (/^https?:$/.test(location.protocol)) fetch('live.json', { credentials: 'omit', cache: 'no-cache' }).then(r => r.ok && /json/.test(r.headers.get('content-type') || '') ? r.json() : null).then(d => {
     if (!d) return;
     const post = (d.posts || []).map(p => ({ kind: 'Newest post', text: p.title, url: p.url, date: p.date })).filter(ok)[0];
     // the railway itself changes often: another project's news goes first, when there is any
     const work = (d.work || []).map(w => ({ kind: 'Workshop', text: w.name, url: w.url, date: w.date })).filter(ok), other = work.find(w => w.text !== 'This railway') || work[0];
     const next = rows.slice();
-    if (post && post.date >= rows[0].date) next[0] = post;
+    if (post) next[0] = post;                                             // the blog knows best: it may also have taken one down
     if (other && other.date >= rows[1].date) next[1] = other;
     show(next);
   }).catch(() => {});
