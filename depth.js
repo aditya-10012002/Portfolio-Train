@@ -98,7 +98,7 @@ window.AdityaDepth = function (T, o) {
     const c = e.camera; c.position.copy(at); if (window.__pose) { const q = window.__pose; c.position.set(anchor.x + q[0], q[1], anchor.z + q[2]); to.set(anchor.x + q[3], q[4], anchor.z + q[5]); if (q[6]) fov = q[6]; } c.lookAt(to);
     // turned round, whatever stands between the lens and the platform (a tower, a picture board, the tree nearby) thins out in the middle, so there is always a way through
     CUT.value.x = k > 0 ? Math.max(0, at.distanceTo(to) - 8) * Math.min(1, k * 3) : 0;
-    const stay = on0 ? 1 - smooth(0.1, 0.34, e.opening) : 1 - smooth(20, 44, far);      // (as the train comes in, it is there once the camera has risen to its place)
+    const stay = on0 ? 1 - smooth(0.1, 0.34, e.opening) : 1 - smooth(14, 25, far);      // (as the train comes in, it is there once the camera has risen to its place)
     for (let n = 0; n < N; n++) { let q = Math.abs(((e.cp - n) % N + N) % N); q = Math.min(q, N - q); near[n] = stay * smooth(0.085, 0.025, q); }
     // a lens that can look past the words: the picture is shifted, not turned, so uprights stay upright
     c.fov = fov; c.near = 0.8; c.far = REACH + 2; c.updateProjectionMatrix(); c.projectionMatrix.elements[8] = -open.x * k; c.projectionMatrix.elements[9] = -open.y; c.projectionMatrixInverse.copy(c.projectionMatrix).invert();
@@ -323,7 +323,7 @@ window.AdityaDepth = function (T, o) {
       if (before) before.call(mat, sh, q); sh.uniforms.uCut = CUT;
       sh.vertexShader = 'varying vec3 vCutP;\n' + sh.vertexShader.replace('#include <project_vertex>', '#include <project_vertex>\n  vCutP = - mvPosition.xyz;');
       sh.fragmentShader = 'uniform vec2 uCut; varying vec3 vCutP;\n' + sh.fragmentShader.replace('void main() {', `void main() {
-        if ( uCut.x > 0.0 && vCutP.z < uCut.x ) { float w = length( vCutP.xy ) / max( vCutP.z, 0.01 ), k = max( smoothstep( ${t0.toFixed(2)}, ${t1.toFixed(2)}, w ), smoothstep( uCut.x - 3.0, uCut.x, vCutP.z ) ) * smoothstep( 1.5, 4.0, vCutP.z );
+        if ( uCut.x > 0.0 && vCutP.z < uCut.x ) { float w = length( vCutP.xy ) / max( vCutP.z, 0.01 ), k = max( smoothstep( ${t0.toFixed(2)}, ${t1.toFixed(2)}, w ), smoothstep( uCut.x - 3.0, uCut.x, vCutP.z ) ) * smoothstep( 8.0, 15.0, vCutP.z );
           if ( k < 1.0 && fract( 52.9829189 * fract( dot( floor( gl_FragCoord.xy ), vec2( 0.06711056, 0.00583715 ) ) ) ) >= k ) discard; }`);
     };
     mat.customProgramCacheKey = () => 'cut' + t0 + (own ? own.call(mat) : before ? before.toString().length : ''); return mat;
