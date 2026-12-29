@@ -3,8 +3,8 @@
    - air: haze that starts close, runs a little blue before it takes the sky's colour, and lies thicker in the low ground
    - ridges: mountains behind mountains, each a shade nearer the sky
    - shade: a soft dark patch where things meet the ground, so they stand on it
-   - rig: the camera. It stands low and off the train's shoulder, close to the line, with its own framing at every
-     station; it swings round the train on the way between them, and leans with the pointer
+   - rig: the camera. It rides across the line from the train and a little above, leans with the pointer, and turns
+     all the way round when the picture is dragged
    - light: the sun kept to one side of the picture, so every box shows a bright face, a middling one and a dark one
    The driver's cab and the coaches keep their own cameras; none of this touches them. */
 window.AdityaDepth = function (T, o) {
@@ -13,48 +13,24 @@ window.AdityaDepth = function (T, o) {
   const mix = (a, b, k) => a + (b - a) * k, clamp = (a, b, x) => Math.max(a, Math.min(b, x));
 
   /* ---------- the camera ----------
-     a pose: [a, r, y,  lx, ly, lz,  fov,  sx, sy]
-     a: degrees off the train's nose (0 straight ahead of it, 90 beside it, 180 behind), r: how far off, y: how high;
-     lx, ly, lz: what it looks at, from the middle of the engine (along the line, up, out to the camera's side);
-     sx, sy: how far the picture is shifted from the middle of the open part of the screen (-1 … 1) */
-  const WIDE = [
-    { at: [56, 28.3, 10.6, -3, 3.4, -4.5, 45, 0, 0] },
-    { at: [58, 28.3, 10.2, -3, 4.2, -5, 46, 0, 0] },
-    { at: [112, 28.3, 10.8, -3, 5.8, -5.5, 50, 0, 0], end: [74, 27.4, 10.6, -3, 5.2, -5, 50, 0, 0] },
-    { at: [58, 32.4, 11.5, 1.4, 4.4, -6, 44, 0, 0], end: [86, 34.2, 9.9, 10, 6.0, -6, 46, 0, 0] },
-    { at: [56, 28.3, 10, -3, 3.8, -4.5, 46, 0, 0], end: [80, 29.2, 10.6, -3, 4.2, -6, 46, 0, 0] },
-    { at: [56, 28.3, 10.2, -3, 4.4, -5, 46, 0, 0], end: [80, 29.2, 10.6, -3, 4.8, -6, 46, 0, 0] },
-    { at: [54, 30.4, 11.2, -2.2, 3.6, -4.5, 45, 0, 0] }
-  ];
-  const TALL = [
-    { at: [54, 33, 12.4, -1.5, 2.6, -3.6, 58, -0.12, 0.12] },
-    { at: [55, 32.6, 12, -1.2, 3.2, -4, 58, 0, 0.02] },
-    { at: [112, 31, 12, -1.6, 4.4, -4.5, 60, 0, 0], end: [74, 32, 12.2, -1.4, 4.0, -4, 58, 0, 0] },
-    { at: [56, 34, 10.4, 4, 4.4, -5, 54, 0, 0], end: [80, 34.8, 10.4, 9, 4.8, -5, 54, 0, 0] },
-    { at: [55, 32.6, 11.8, -1.2, 3.0, -4, 58, 0, 0], end: [76, 32.6, 12.2, -1.6, 3.4, -4.5, 57, 0, 0] },
-    { at: [55, 32.6, 12, -1.2, 3.6, -4, 58, 0, 0], end: [76, 32.6, 12.2, -1.6, 4.0, -4.5, 57, 0, 0] },
-    { at: [54, 34, 12.6, -0.6, 2.8, -3.6, 58, 0, 0] }
-  ];
-  // between stations: out over the crossing, low past the bridge, up over the tunnel's hill, along the sea, toward the mountain, and round the back
-  const WAY = [
-    [112, 29, 8.2, 0, 3.2, -4, 47, 0, 0], [72, 25, 4.6, -1, 4.0, -4, 50, 0, 0], [84, 34, 17, 1, 2.8, -2, 45, 0, 0], [118, 30, 8.8, 1, 3.6, -5, 47, 0, 0],
-    [66, 30, 9.2, -2, 3.6, -5, 47, 0, 0], [118, 29, 7.4, 1, 5.0, -5, 49, 0, 0], [100, 30, 11, 0, 3.4, -2, 45, 0, 0]
-  ];
-  const OPEN = [50, 25, 2.4, -6, 3.6, -1.5, 44, 0, 0];     // the first seconds: low in the grass beside the line; as the train pulls in, the camera rises over the platform
+     It rides across the line from the train, a little above it, and at a stop it leans in on the platform: the same framing at every station, set
+     out from the station itself, so every platform looks alike however the line curves there. [along the line, up, out to the near side], first
+     where it stands and then what it looks at */
+  const LEANW = [-10.5, 10.6, 24, -6, 4.5, -9], LEANP = [0, 13.5, 27, 1.5, -4, -6];
+  // turned well round, it circles the middle of the platform instead: [look along, look up, look out, how far off, how high, fov]
+  const RINGW = [-0.2, 4.2, -4.8, 29, 10.8, 46], RINGP = [1.2, 3.2, -4, 33, 12.4, 58];
+  const OPEN = [13.5, 2.4, 19.5, -3, 3.6, -1.5];           // the first seconds: low in the grass beside the line; as the train pulls in, the camera rises to its place
   const REACH = 250;                                       // by here the haze is complete, so nothing beyond is drawn (the far ranges, the clouds and the big mountain are their own affair)
   const near = new Float32Array(N), CUT = window.AdityaDepth.cut;                       // x: how far the way through reaches (0: nothing to clear)
-  const pose = new Float64Array(9), want = new Float64Array(9), tmp = new Float64Array(9);
-  const put = (out, a) => { for (let i = 0; i < 9; i++) out[i] = a[i]; return out; }, blend = (out, b, k) => { for (let i = 0; i < 9; i++) out[i] += (b[i] - out[i]) * k; return out; };
-  const pos = new T.Vector3(), look = new T.Vector3(), open = { x: 0, wx: 0, y: 0, back: 1 };
-  let tall = false, fresh = true;
-  // where the open part of the screen is: beside the reading column, or above it on phones. Where the column leaves only a narrow strip the camera stands further back
-  function measure(W, H, cols) {
-    tall = W / H < 0.9; open.back = tall || W <= 900 ? 1 : 1 + 0.26 * smooth(0.88, 0.52, (W - cols[0]) / H);
-    if (tall) { open.x = open.wx = 0; open.y = 0.44; } else if (W <= 900) { open.x = open.wx = H < 520 ? 0.5 : 0.18; open.y = H < 520 ? 0.1 : 0.16; } else {
-      const c = r => clamp(0, 0.68, ((2 * r / W - 1) + 1) / 2 * 0.92); open.x = c(cols[0]); open.wx = c(cols[1]); open.y = 0.02;
-    }
-    fresh = true;
+  const pos = new T.Vector3(), look = new T.Vector3(), at = new T.Vector3(), to = new T.Vector3(), vA = new T.Vector3(), vB = new T.Vector3(), anchor = new T.Vector3(), open = { x: 0, y: 0, yT: 0 };
+  let tall = false, fresh = true, lean = 0;
+  /* what the page leaves free of the picture. cols: the right edge of the words beside it (0 when they are folded away); share: how much of the
+     screen's height the words take at the bottom of a phone (0 … 1). A phone's picture slides up behind them, so the train is never under the paper */
+  function measure(W, H, col, share) {
+    tall = W / H < 0.9; open.x = tall ? 0 : clamp(0, 0.68, (col || 0) / W * 0.92);
+    slide(share); fresh = true;
   }
+  const slide = share => { open.yT = tall ? share - 0.52 + smooth(0.4, 0.56, share) * 0.1 : 0; };
   /* looking round. a, v: how far and how fast it is turned (degrees); y: how much higher; lx, ly: what the pointer's lean stood at when the hand took hold,
      so letting go never makes the picture jump; up: how steeply the camera has to look down to see over things */
   const turn = { a: 0, v: 0, y: 0, lx: 0, ly: 0, mx: 0, my: 0, held: false, was: false, back: false, key: 0, up: 0 };
@@ -72,35 +48,31 @@ window.AdityaDepth = function (T, o) {
   const over = (x, z) => { const i = Math.round(x / 2), k = Math.round(z / 2), q = i * 8192 + k; let h = land.get(q); if (h === undefined) { h = o.ground(i * 2, k * 2); for (const b of roofs.get(sq(i * 2, k * 2)) || []) if (Math.abs(i * 2 - b[0]) < b[2] && Math.abs(k * 2 - b[1]) < b[3] && b[4] > h) h = b[4]; land.set(q, h); } return h; };
   // the slope from the platform up to the lens that leaves everything on the way below it
   const FAN = [[0, 0], [7, 0.02], [-7, 0.02], [15, 0.06], [-15, 0.06], [24, 0.13], [-24, 0.13]];
-  function climb(at, b, R) {
+  function climb(at, ey, b, R) {
     let need = 0;
-    for (const [d, less] of FAN) { const c = Math.cos(b + d * RAD), s = Math.sin(b + d * RAD); for (let t = 9; t <= R + 1.5; t += 1.7) { const k = (over(at.x + c * t, at.z + s * t) + 1.6 - at.y) / t - less; if (k > need && k < 0.85) need = k; } }
+    for (const [d, less] of FAN) { const c = Math.cos(b + d * RAD), s = Math.sin(b + d * RAD); for (let t = 9; t <= R + 1.5; t += 1.7) { const k = (over(at.x + c * t, at.z + s * t) + 1.6 - ey) / t - less; if (k > need && k < 0.85) need = k; } }
     return need;
   }
-  function station(out, i, read) { const s = (tall ? TALL : WIDE)[i]; put(out, s.at); if (s.end) blend(out, s.end, smooth(0, 1, read)); return out; }
-  /* e: camera, dt, t, cp (where the train is, in stations), vel, x, z (the middle of the engine), hx, hz (which way it faces),
-     mx, my (the pointer, -0.5 … 0.5), read (0 … 1: how far through a station's words the visitor is), first, opening (null, or 1 … 0 as the train comes in) */
+  /* e: camera, dt, t, cp (where the train is, in stations), vel, x, z (the middle of the train), mx, my (the pointer, -0.5 … 0.5),
+     first, opening (null, or 1 … 0 as the train comes in) */
   function camera(e) {
-    const i = ((Math.floor(e.cp + 1e-4) % N) + N) % N, f = clamp(0, 1, e.cp - Math.floor(e.cp + 1e-4));
-    if (e.opening !== null) { station(want, 0, 0); blend(want, OPEN, smooth(0, 0.42, e.opening)); }
-    else {
-      station(want, i, f < 0.02 ? e.read : 1);
-      if (f > 0) {
-        const j = (i + 1) % N, k = smooth(0.16, 0.84, f), via = smooth(0, 0.42, f) * smooth(1, 0.58, f), hurry = smooth(60, 105, Math.abs(e.vel));
-        station(tmp, j, 0); blend(want, tmp, k); blend(want, WAY[i], via * (1 - hurry * 0.6));
-        if (tall) want[1] += via * 4;
-      }
-    }
-    if (window.__pose) put(want, window.__pose);
+    const speed = Math.min(1, Math.abs(e.vel) / 40), rear = smooth(18, 48, e.z), orbit = Math.sin(e.cp * 1.3) * 3, on0 = e.opening !== null;
+    if (tall) { vA.set(e.x - 1 + orbit, 15 + speed * 1.5 + rear * 6, e.z + 34); vB.set(e.x + 1, -7 + rear * 5, e.z - 6); }
+    else { vA.set(e.x - 13 + orbit, 12.5 + speed * 1.5 + rear * 7, e.z + 30 + rear * 6); vB.set(e.x - 9, 4.3, e.z - 8 - rear * 10); }
+    anchor.set(e.x, 0, e.z); vA.sub(anchor); vB.sub(anchor);          // the camera's offset from the train is what gets smoothed, not its place in the world, so it never falls behind
+    // stopped at a station, it leans in a little on the platform, where the people are. Not at the Workshop: there the picture boards are the view
+    const k0 = ((Math.round(e.cp) % N) + N) % N, stop = on0 || Math.abs(e.vel) < 0.6 && Math.abs(e.cp - Math.round(e.cp)) < 0.05 && rear < 0.05 && k0 !== 3;
     const snap = e.first || fresh || reduce; fresh = false;
-    if (snap) put(pose, want); else blend(pose, want, 1 - Math.exp(-e.dt * (e.opening !== null ? 9 : 3.6)));
-    // where that puts the lens, before anyone looks round
-    const drift = reduce ? 0 : 1, a = pose[0] * RAD, r = pose[1], sx = -e.hz, sz = e.hx, ca = Math.cos(a) * r, sa = Math.sin(a) * r;
-    pos.set(e.x + e.hx * ca + sx * sa, pose[2], e.z + e.hz * ca + sz * sa);
-    look.set(e.x + e.hx * pose[3] + sx * pose[5], pose[4], e.z + e.hz * pose[3] + sz * pose[5]);
-    if (open.back > 1) pos.sub(look).multiplyScalar(open.back).add(look);
+    lean = reduce ? (stop ? 1 : 0) : on0 ? 1 : lean + ((stop ? 1 : 0) - lean) * Math.min(1, e.dt * (stop ? 0.7 : 2.2));
+    if (lean > 0.001) {
+      const st = o.station(on0 ? 0 : k0), C = Math.cos(st.a), S = Math.sin(st.a), P = tall ? LEANP : LEANW, put = (x, y, z, out) => out.set(st.x + x * C + z * S - anchor.x, y, st.z - x * S + z * C - anchor.z);
+      put(P[0], P[1], P[2], at); put(P[3], P[4], P[5], to); vA.lerp(at, lean); vB.lerp(to, lean);
+      if (on0) { const w = smooth(0, 0.42, e.opening); put(OPEN[0], OPEN[1], OPEN[2], at); put(OPEN[3], OPEN[4], OPEN[5], to); vA.lerp(at, w); vB.lerp(to, w); }
+    }
+    if (snap) { pos.copy(vA); look.copy(vB); open.y = open.yT; } else { const a = 1 - Math.exp(-e.dt * (on0 ? 9 : 5)); pos.lerp(vA, a); look.lerp(vB, Math.min(1, a * 1.2)); open.y += (open.yT - open.y) * (1 - Math.exp(-e.dt * 4.5)); }
+    at.copy(pos).add(anchor); to.copy(look).add(anchor);
     // looking round: the pointer leans the world a little, a drag or a sideways swipe turns it all the way; left alone, the camera breathes
-    const on = Math.abs(e.vel) > 2.5 && e.opening === null, lx = reduce ? 0 : e.mx * 44, ly = reduce ? 0 : -e.my * 5;
+    const drift = reduce ? 0 : 1, on = Math.abs(e.vel) > 2.5 && !on0, lx = reduce ? 0 : e.mx * 26, ly = reduce ? 0 : -e.my * 4;
     if (turn.held) { if (turn.was) { turn.lx += lx - turn.mx; turn.ly += ly - turn.my; } } // (held: the lean waits)
     turn.mx = lx; turn.my = ly; turn.was = turn.held;
     if (turn.key && !turn.held) turn.v += (turn.key * 70 - turn.v) * Math.min(1, e.dt * 8);
@@ -111,28 +83,29 @@ window.AdityaDepth = function (T, o) {
         const w = reduce ? 1 : 1 - Math.exp(-e.dt * 1.7); turn.a = ((turn.a + 180) % 360 + 360) % 360 - 180; turn.a -= turn.a * w; turn.y -= turn.y * w; turn.lx -= turn.lx * w; turn.ly -= turn.ly * w; if (Math.abs(turn.a) + Math.abs(turn.y) < 0.05 && !on) turn.back = false;
       }
     }
-    const dx = pos.x - look.x, dz = pos.z - look.z, R = Math.hypot(dx, dz), b0 = Math.atan2(dz, dx);
-    const b = b0 + (turn.a + turn.lx - lx + drift * (2.1 * Math.sin(e.t * 0.23) + 0.6 * Math.sin(e.t * 0.61))) * RAD;
-    let y = clamp(1.6, 30, pos.y + ly - turn.ly + drift * 0.22 * Math.sin(e.t * 0.31 + 1));
+    const deg = turn.a + turn.lx - lx, far = Math.abs(((deg + 180) % 360 + 360) % 360 - 180), k = smooth(16, 75, far), ring = tall ? RINGP : RINGW;
+    const b = Math.atan2(at.z - to.z, at.x - to.x) + (deg + drift * (1.5 * Math.sin(e.t * 0.23) + 0.4 * Math.sin(e.t * 0.61))) * RAD;
+    let R = Math.hypot(at.x - to.x, at.z - to.z), y = at.y, fov = tall ? 55 : 40;
+    if (k > 0) { vB.set(e.x + e.hx * ring[0] - e.hz * ring[2], ring[1], e.z + e.hz * ring[0] + e.hx * ring[2]); to.lerp(vB, k); R = mix(R, ring[3], k); y = mix(y, ring[4], k); fov = mix(fov, ring[5], k); }
+    y = clamp(1.6, 30, y + ly - turn.ly + drift * 0.18 * Math.sin(e.t * 0.31 + 1));
     // over what stands in the way: hills, roofs. The camera climbs until it sees the platform across them
-    const up = climb(look, b, R), g = turn.up; turn.up = snap ? up : g + (up - g) * (1 - Math.exp(-e.dt * (up > g ? 5 : 1.6)));
-    { const least = look.y + turn.up * R; y = Math.max(y, least); y = turn.y > 0 ? Math.min(34, y + turn.y) : Math.max(1.6, Math.min(y, Math.max(least, y + turn.y))); }
-    pos.set(look.x + Math.cos(b) * R, y, look.z + Math.sin(b) * R);
-    pos.y = Math.max(pos.y, o.ground(pos.x, pos.z) + 1.6);
-    const c = e.camera; c.position.copy(pos); c.lookAt(look);
-    // whatever still stands between the lens and the platform (a tower, a picture board, the tree nearby) thins out in the middle, so there is always a way through
-    CUT.value.x = Math.max(0, pos.distanceTo(look) - 8);
-    const far = Math.abs(((((turn.a + turn.lx - lx) + 180) % 360 + 360) % 360) - 180), stay = e.opening !== null ? 1 : 1 - smooth(26, 50, far);
-    for (let k = 0; k < N; k++) { let q = Math.abs(((e.cp - k) % N + N) % N); q = Math.min(q, N - q); near[k] = stay * smooth(0.34, 0.12, q); }
-    // a lens that looks past the reading column: the picture is shifted, not turned, so uprights stay upright
-    const w3 = clamp(0, 1, 1 - Math.abs(e.cp - 3) * 1.6), ox = open.x + (open.wx - open.x) * smooth(0, 1, w3) + pose[7], oy = open.y + pose[8];
-    c.fov = pose[6]; c.near = 0.8; c.far = REACH + 2; c.updateProjectionMatrix(); c.projectionMatrix.elements[8] = -ox; c.projectionMatrix.elements[9] = -oy; c.projectionMatrixInverse.copy(c.projectionMatrix).invert();
+    const ey = Math.max(to.y, 2.6), up = climb(to, ey, b, R), g = turn.up; turn.up = snap ? up : g + (up - g) * (1 - Math.exp(-e.dt * (up > g ? 5 : 1.6)));
+    { const least = ey + turn.up * R; y = Math.max(y, least); y = turn.y > 0 ? Math.min(34, y + turn.y) : Math.max(1.6, Math.min(y, Math.max(least, y + turn.y))); }
+    at.set(to.x + Math.cos(b) * R, y, to.z + Math.sin(b) * R);
+    at.y = Math.max(at.y, o.ground(at.x, at.z) + 1.6);
+    const c = e.camera; c.position.copy(at); if (window.__pose) { const q = window.__pose; c.position.set(anchor.x + q[0], q[1], anchor.z + q[2]); to.set(anchor.x + q[3], q[4], anchor.z + q[5]); if (q[6]) fov = q[6]; } c.lookAt(to);
+    // turned round, whatever stands between the lens and the platform (a tower, a picture board, the tree nearby) thins out in the middle, so there is always a way through
+    CUT.value.x = k > 0 ? Math.max(0, at.distanceTo(to) - 8) * Math.min(1, k * 3) : 0;
+    const stay = on0 ? 1 : 1 - smooth(20, 44, far);
+    for (let n = 0; n < N; n++) { let q = Math.abs(((e.cp - n) % N + N) % N); q = Math.min(q, N - q); near[n] = stay * smooth(0.34, 0.12, q); }
+    // a lens that can look past the words: the picture is shifted, not turned, so uprights stay upright
+    c.fov = fov; c.near = 0.8; c.far = REACH + 2; c.updateProjectionMatrix(); c.projectionMatrix.elements[8] = -open.x * k; c.projectionMatrix.elements[9] = -open.y; c.projectionMatrixInverse.copy(c.projectionMatrix).invert();
   }
 
   /* ---------- a tree near the lens at most stations ----------
      one of its boughs hangs into the top corner of the picture and slides against everything behind it as the camera moves. Blossom, leaves,
      red maple or bare twigs with snow on them, by the season. Each is set out from its station's own framing */
-  const BR = [['blossom', 6.4, 0.5, 1.5], ['leaf', 6.6, 3.1, 1.95], null, null, ['leaf', 6.6, 0.55, 1.6], ['blossom', 6.4, 0.4, 1.9], ['maple', 6.6, 0.55, 1.6]];
+  const BR = [['blossom', 6.4, 1.3, 1.5, 0.2, 2.3], ['leaf', 6.6, 2.5, 1.5, 0.5, 2.5], null, null, ['leaf', 6.6, 1.5, 1.55, 0.3, 2.4], ['blossom', 6.4, 1.6, 1.6, 0.4, 2.5], ['maple', 6.6, 1.3, 1.55, 0.3, 2.4]];      // how far off, and where its tip hangs: on a wide screen, and on a tall one
   const BC = {
     spring: { blossom: ['#f7c4d4', '#f3a9c1', '#fbdde6', '#f1b5c8'], leaf: ['#a8cf62', '#8fbf55', '#bcd97a'], maple: ['#b9cf62', '#a3c257', '#c98a4a'], n: 1 },
     summer: { blossom: ['#6fa84e', '#5d9645', '#83b75a'], leaf: ['#5f9a47', '#4f893f', '#77ad55'], maple: ['#6da24c', '#5b9244', '#80b058'], n: 0.9 },
@@ -155,10 +128,9 @@ window.AdityaDepth = function (T, o) {
   function branches(se, snow) {
     white = snow > (white ? 0.15 : 0.3); const season = se === 'winter' && !white ? 'bare' : se;
     const key = season + (tall ? 't' : 'w'); if (!stations || key === brKey) return; brKey = key;
-    const c = new T.Color(), pal = BC[season], set = tall ? TALL : WIDE; let seed = 7; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+    const c = new T.Color(), pal = BC[season], frame = tall ? LEANP : LEANW; let seed = 7; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
     BR.forEach((q, i) => {
-      if (!q) return; const pos = [], col = [], bend = [], [kind, D, v0, up] = q, st = stations[i], [a, r, y, lx, ly, lz] = set[i].at, C = Math.cos(st.a), S = Math.sin(st.a);
-      const cx = Math.cos(a * RAD) * r, cz = Math.sin(a * RAD) * r, F = [lx - cx, ly - y, lz - cz], fl = Math.hypot(...F), f = F.map(n => n / fl), R = [-f[2], 0, f[0]], rl = Math.hypot(...R); R[0] /= rl; R[2] /= rl;
+      if (!q) return; const pos = [], col = [], bend = [], [kind, D] = q, v0 = q[tall ? 4 : 2], up = q[tall ? 5 : 3], st = stations[i], [cx, y, cz, lx, ly, lz] = frame, C = Math.cos(st.a), S = Math.sin(st.a), F = [lx - cx, ly - y, lz - cz], fl = Math.hypot(...F), f = F.map(n => n / fl), R = [-f[2], 0, f[0]], rl = Math.hypot(...R); R[0] /= rl; R[2] /= rl;
       const U = [-f[1] * f[0], 1 - f[1] * f[1], -f[1] * f[2]], ul = Math.hypot(...U); U.forEach((n, k) => { U[k] = n / ul; });
       // a point u to the right, w up and d ahead of the lens, in the world
       const W = p => { const X = cx + f[0] * p[2] + R[0] * p[0] + U[0] * p[1], Y = y + f[1] * p[2] + U[1] * p[1], Z = cz + f[2] * p[2] + R[2] * p[0] + U[2] * p[1]; return [st.x + X * C + Z * S, Y, st.z - X * S + Z * C]; };
@@ -336,7 +308,7 @@ window.AdityaDepth = function (T, o) {
   const cols = [...document.querySelectorAll('.stop .col')], plain = matchMedia('(min-width: 901px) and (pointer: fine)');
   let turned = null, px = 9, py = 9;
   function page(here, mx, my) {
-    const on = plain.matches && !reduce, c = on ? cols[here] : null;
+    const on = plain.matches && !reduce && here >= 0, c = on ? cols[here] : null;
     if (turned && turned !== c) { turned.style.transform = ''; px = 9; } turned = c;
     if (!c || (Math.abs(mx - px) < 0.0015 && Math.abs(my - py) < 0.0015)) return;
     px = mx; py = my; c.style.transform = `rotateY(${(mx * 5).toFixed(2)}deg) rotateX(${(-my * 3.2).toFixed(2)}deg)`;
@@ -358,7 +330,7 @@ window.AdityaDepth = function (T, o) {
   // surfaces without a highlight, and surfaces no platform lamp ever reaches, are drawn by shaders that leave those out
   function matte(root) { root.traverse(q => { for (const m of [].concat(q.material || [])) if (m.isMeshStandardMaterial && m.roughness >= 0.78 && !(m.defines && 'MATTE' in m.defines)) { m.defines = Object.assign({}, m.defines, { MATTE: '' }); m.needsUpdate = true; } }); }
 
-  return { camera, turn: look360, roof, clear, measure, matte, pose, focus, page, shade, sees, farOff, build, light, update, ridges, feet, get tall() { return tall; }, get middle() { return open.x; } };
+  return { camera, turn: look360, roof, clear, measure, foot: slide, matte, focus, page, shade, sees, farOff, build, light, update, ridges, feet, get tall() { return tall; } };
 };
 
 /* haze by height and distance, written into every material that has fog. How thick the mist lies in the low ground travels in the

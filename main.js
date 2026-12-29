@@ -188,7 +188,7 @@ if (!renderer) {
     const off = fixed || (dbg && !location.search.includes('auto'));
     const Qy = {
       get tier() { return tier; }, onChange: null,
-      apply() { renderer.setPixelRatio(Math.max(0.6, topPR * TIERS[tier].pr)); if (Qy.onChange) Qy.onChange(TIERS[tier]); },
+      apply() { root.classList.toggle('plain', tier > 0); renderer.setPixelRatio(Math.max(0.6, topPR * TIERS[tier].pr)); if (Qy.onChange) Qy.onChange(TIERS[tier]); },
       set(k) { k = Math.max(0, Math.min(TIERS.length - 1, k)); if (k === tier) return; tier = k; try { localStorage.setItem(QK, k); } catch (e) {} Qy.apply(); warm = 12; buf.length = 0; },
       // is it time to draw the shadows again? every frame while the train runs, now and then while it stands
       shadows(moving) { const t = TIERS[tier], e = moving ? t.run : t.still; return n++ % e === 0; },
@@ -350,7 +350,7 @@ if (!renderer) {
 
   /* --- terrain: hills, far mountains, the sea, and a flat bed for the line --- */
   const seaNight = C('#27356b'), white1 = C('#ffffff'), moonC = C('#cfdcff');
-  const seaX = 4 * SP, cityX = 2 * SP, fujiX = 5 * SP + 6, campusX = SP - 8;
+  const seaX = 4 * SP, cityX = 2 * SP, fujiX = 5 * SP + 6, campusX = SP + 6;
   const hills = (x, z) => 2.6 * Math.sin(x * 0.07 + z * 0.05) * Math.cos(z * 0.09 - x * 0.02) + 1.6 * Math.sin(x * 0.19 + 1.3) * Math.sin(z * 0.17) + 0.8 * Math.sin(x * 0.41 + z * 0.37);
   const seaW = (x, z) => smooth(70, 35, Math.abs(x - seaX)) * smooth(-6, -16, z - zf(x));
   function height(x, z) {
@@ -558,9 +558,9 @@ if (!renderer) {
     for (let k = -1; k <= 1; k += 2) FB.add(new T.BoxGeometry(0.12, 1.4, 0.12), '#2f3a37', len * 0.2 + k * 1.9, 0.9, -2.3);
     signG.add(FB.mesh());
     // seen from outside, the name stands on a smaller board at the far end instead, on the back fence, where it hides nobody; it reads from both sides
-    const signO = new T.Group(), OB = Batch(), ox = len / 2 - (i === 2 ? 0.1 : 1.75), sm = new T.MeshBasicMaterial({ map: signMap });
-    OB.add(new T.BoxGeometry(3.14, 1.32, 0.1), '#2f3a37', 0, 2.62, 0); for (let k = -1; k <= 1; k += 2) OB.add(new T.BoxGeometry(0.1, 3.3, 0.1), '#2f3a37', k * 1.5, 1.63, 0);
-    for (const k of [1, -1]) { const f = new T.Mesh(new T.PlaneGeometry(3.0, 1.172), sm); f.position.set(0, 2.62, k * 0.056); if (k < 0) f.rotation.y = Math.PI; signO.add(f); }
+    const signO = new T.Group(), OB = Batch(), ox = len / 2 - 1.4, sm = new T.MeshBasicMaterial({ map: signMap });
+    OB.add(new T.BoxGeometry(2.66, 1.12, 0.1), '#2f3a37', 0, 1.86, 0); for (let k = -1; k <= 1; k += 2) OB.add(new T.BoxGeometry(0.1, 2.44, 0.1), '#2f3a37', k * 1.28, 1.2, 0);
+    for (const k of [1, -1]) { const f = new T.Mesh(new T.PlaneGeometry(2.54, 0.992), sm); f.position.set(0, 1.86, k * 0.056); if (k < 0) f.rotation.y = Math.PI; signO.add(f); }
     signO.add(OB.mesh()); signO.position.set(ox, 0, -8.79); signO.visible = false; g.add(signO);
     g.add(SB.mesh());
     const lm = new T.MeshStandardMaterial({ color: '#ffe2a8', emissive: '#ffb050', emissiveIntensity: 0 }); lampMats.push(lm);
@@ -596,11 +596,11 @@ if (!renderer) {
     if (trackGap(x, z) < 5) { rand(); rand(); continue; }      // nor so near the second track that a branch would brush a train
     (Math.abs(x - fujiX) < 45 && z < 30 && rand() < 0.6 ? sakuraSpots : treeSpots).push([x, y, z, 0.7 + rand() * 0.8]);
   }
-  for (const l of [treeSpots, sakuraSpots]) for (let i = l.length; i--;) if (Math.abs(l[i][0] - (campusX - 5.5)) < 16.5 && Math.abs(l[i][2] - (zf(campusX) - 24.5)) < 8) l.splice(i, 1);      // nor where the campus stands now
+  for (const l of [treeSpots, sakuraSpots]) for (let i = l.length; i--;) if (Math.abs(l[i][0] - (campusX - 5.5)) < 16.5 && Math.abs(l[i][2] - (zf(campusX) - 26.5)) < 8) l.splice(i, 1);      // nor where the campus stands now
   // what the train passes between stations: the second track's express, a level crossing, a bridge, a tunnel (sights.js)
   const uAt = s => (((s % L) + L) % L) / L;
   const sights = window.AdityaSights(T, { scene, Batch: () => Batch(0.22), batchMat, groundMat, glow, plan, curve, L, uAt, sOfX, reduce, waterU });
-  const depth = window.AdityaDepth(T, { scene, N, reduce, mobile, side: (x, z) => { const d = dzf(x), l = Math.hypot(1, d); return [(z - zf(x)) / l, -d / l, 1 / l]; }, ground: (x, z) => Math.max(height(x, z), plan.inHill(x, z, 3) ? plan.moundTop(x, z) : -9) });      // what makes the outside view deep (depth.js)
+  const depth = window.AdityaDepth(T, { scene, N, reduce, mobile, station: k => ({ x: k * SP, z: zf(k * SP), a: -Math.atan(dzf(k * SP)) }), side: (x, z) => { const d = dzf(x), l = Math.hypot(1, d); return [(z - zf(x)) / l, -d / l, 1 / l]; }, ground: (x, z) => Math.max(height(x, z), plan.inHill(x, z, 3) ? plan.moundTop(x, z) : -9) });      // what makes the outside view deep (depth.js)
   painted.push(...sights.hillPaint); sights.hillPaint.forEach(m => { m.renderOrder = 3; }); bed.renderOrder = 2;
   const places = window.AdityaSound({ audio: () => audio, on: soundOn });      // the sound of each place (sound.js)
   // the seasons, the weather, the woods and the grass (nature.js)
@@ -661,7 +661,7 @@ if (!renderer) {
   /* --- Origins: campus with a clock tower --- */
   const campusHands = [], campusInk = depth.clear(new T.MeshBasicMaterial({ color: '#221d19' }));
   {
-    const x = campusX, z = zf(x) - 26, y = height(x, z), CB = Batch(0.26);
+    const x = campusX, z = zf(x) - 28, y = height(x, z) - 1, CB = Batch(0.26);
     CB.add(new T.BoxGeometry(16, 6, 7), '#c06d50', x, y + 3, z); CB.add(new T.BoxGeometry(16.4, 8, 7.4), '#a79a86', x, y - 3.9, z); CB.add(new T.BoxGeometry(10.4, 8, 6.4), '#a79a86', x - 14, y - 3.9, z + 3);
     CB.add(new T.BoxGeometry(4, 14, 4), '#b5604a', x, y + 7, z + 0.5);
     // its clock keeps the line's time, like every other one, and has a face on both sides
@@ -708,7 +708,6 @@ if (!renderer) {
   beacon.position.set(bigX, 44.2, bigZ); scene.add(beacon);
 
   /* --- Writing: lighthouse, paper boats, paper planes --- */
-  let lighthouse = null;      // it has two rocks: one where the window seat and the cab look, one where the outside view looks
   {
     const x = seaX + 12, z = zf(x) - 30;
     const LB = Batch();
@@ -718,8 +717,7 @@ if (!renderer) {
     const lampM = new T.MeshStandardMaterial({ color: '#fff3c4', emissive: '#ffd36b', emissiveIntensity: 1 }); lampMats.push(lampM);
     const lamp = new T.Mesh(new T.CylinderGeometry(0.75, 0.75, 1.2, 10), lampM); lamp.position.set(x, 12.6, z); scene.add(lamp);
     LB.add(new T.ConeGeometry(1.1, 1.2, 10), '#2f3a37', x, 13.8, z);
-    depth.clear(lampM); const tower = LB.mesh(batchCut), dx = -30, dz = zf(x + dx) - zf(x), hi = glow.halo(x, 12.6, z, 11, '#ffe39a', 1); scene.add(tower); glow.beam(x, 12.7, z);
-    let was = false; lighthouse = out => { if (out === was) return; was = out; const a = out ? dx : 0, b = out ? dz : 0; tower.position.set(a, 0, b); lamp.position.set(x + a, 12.6, z + b); glow.move(hi, x + a, 12.6, z + b); glow.beamAt(x + a, 12.7, z + b); };
+    depth.clear(lampM); const tower = LB.mesh(batchCut); glow.halo(x, 12.6, z, 11, '#ffe39a', 1); scene.add(tower); glow.beam(x, 12.7, z);
   }
   const paperM = new T.MeshStandardMaterial({ color: '#fbf7ec', side: T.DoubleSide, flatShading: true });
   const triGeo = arr => { const g = new T.BufferGeometry(); g.setAttribute('position', new T.Float32BufferAttribute(arr, 3)); g.computeVertexNormals(); return g; };
@@ -799,7 +797,7 @@ if (!renderer) {
         gl_FragColor = vec4(c, a * uA);
       }`
   }));
-  bh.position.set(3 * SP + 30, 15, zf(3 * SP) - 62); const bhX = bh.position.x;
+  bh.position.set(3 * SP + 30, 15, zf(3 * SP) - 62);
   scene.add(bh);
 
   /* --- clouds, hot air balloons, birds --- */
@@ -1025,11 +1023,13 @@ if (!renderer) {
   let cab = false, vpx = 0, vpy = 0;                 // driver's view on?  vp: where the line ahead meets the horizon (screen, -1 … 1)
   let seated = false;                                // sitting at a coach window?
   let walking = false, walk = null;                  // walking through the coaches?  walk: the coaches (walk.js)
+  let cards = null;                                  // the words beside the train (cards.js)
   function computeVp() {
-    if (portrait) { vpx = 0.1; vpy = 0.36; }
+    const words = cards ? cards.share() : 0.52;       // how much of a phone's screen they cover
+    if (portrait) { vpx = 0.1; vpy = 0.1 + 0.26 * Math.min(1, words / 0.52); }
     else if (W <= 900) { vpx = 0; vpy = 0.3; }
     else {                                           // into the open part of the screen, beside the reading column
-      const col = document.querySelector('.stop .col'), r = col ? col.getBoundingClientRect().right : W * 0.42;
+      const col = document.querySelector('.stop .col'), r = cards ? cards.right : col ? col.getBoundingClientRect().right : W * 0.42;
       const fx = Math.min(0.5, Math.max(-0.7, 2 * r / W - 1));
       vpx = fx + (1 - fx) * 0.58; vpy = 0.05;
     }
@@ -1056,6 +1056,22 @@ if (!renderer) {
     cabCam.projectionMatrix.copy(camera.projectionMatrix); cabCam.projectionMatrixInverse.copy(camera.projectionMatrixInverse);
     layoutCab();
   }
+  /* --- the words beside the train: what they leave free of the picture --- */
+  function room() {
+    const r = q => { const c = document.querySelector(q); return c ? c.getBoundingClientRect().right : W * 0.42; };
+    depth.measure(W, H, cards ? cards.right : r('.stop .col'), cards ? cards.share() : 0.52);
+    const w0 = cards && cards.board ? 0 : r('.stop .col.wide'); root.style.setProperty('--open', (W / H < 0.9 || w0 > W * 0.9 || !w0 ? W / 2 : Math.min(W - 160, (w0 + W) / 2)) + 'px');
+  }
+  const lens = () => { if (cab && W) { computeVp(); applyProj(); } else computeVp(); };
+  // the place on the page where the train stands at station k
+  const pageY = k => k === 0 ? 0 : Math.min(marks[k].d, Math.max(marks[k].a, stops[k].offsetTop - 70));
+  const jump = y => { root.style.scrollBehavior = 'auto'; scrollTo(0, Math.max(0, Math.round(y))); root.style.scrollBehavior = ''; };
+  if (window.AdityaCards) {
+    cards = window.AdityaCards({
+      stops, reduce, place: progress, relayout: () => { measure(); if (W) { room(); lens(); } }, onFoot: () => { if (!cards) return; depth.foot(cards.share()); if (W) lens(); }, go: k => scrollTo({ top: pageY(k) }),
+      restore: p => { const i = Math.min(N - 1, Math.floor(p + 1e-4)), f = p - i; jump(f < 1e-3 || i === N - 1 ? pageY(i) : marks[i].d + f * (marks[i + 1].a - marks[i].d)); }
+    });
+  }
   function resize() {
     // on phones the canvas is as tall as the screen with the address bar away, so the bar sliding in and out doesn't make the view jump
     const w = innerWidth, h = canvas.clientHeight || innerHeight;
@@ -1063,7 +1079,8 @@ if (!renderer) {
     W = w; H = h; portrait = W / H < 0.9;
     renderer.setSize(W, H, false);
     camera.aspect = W / H; computeVp(); applyProj();
-    { const r = q => { const c = document.querySelector(q); return c ? c.getBoundingClientRect().right : W * 0.42; }; depth.measure(W, H, [r('.stop .col'), r('.stop .col.wide')]); const w0 = r('.stop .col.wide'); root.style.setProperty('--open', (W / H < 0.9 || w0 > W * 0.9 ? W / 2 : Math.min(W - 160, (w0 + W) / 2)) + 'px'); }
+    if (cards) cards.size();
+    room();
     measure();
   }
   addEventListener('resize', resize); resize();
@@ -1128,7 +1145,7 @@ if (!renderer) {
     opening.on = !reduce && !location.hash && progress() < 0.02 && (dbg ? /[?&]opening/.test(location.search) : !seen);
     if (opening.on) {
       trainS = lastS = S[0] + L - opening.D; loopMode = true;
-      const p = curve.getPointAt(uAt(S[0])), h = curve.getTangentAt(uAt(S[0])), l = Math.hypot(h.x, h.z); opening.x = p.x; opening.z = p.z; opening.hx = h.x / l; opening.hz = h.z / l;
+      const p = curve.getPointAt(uAt(S[0])), h = curve.getTangentAt(uAt(S[0])), l = Math.hypot(h.x, h.z); opening.x = p.x - 2.8 * h.x / l; opening.z = p.z; opening.hx = h.x / l; opening.hz = h.z / l;
     }
   }
   // the visitor moves on before it's over: the train just keeps going
@@ -1252,7 +1269,7 @@ if (!renderer) {
   const shotEl = document.getElementById('shot'), shotN = SHOTS.map(() => 0);
   let shotT = 0;
   // is the print lying over words someone may be reading?
-  const overWords = () => { const x = shotEl.offsetLeft, y = shotEl.offsetTop, w = shotEl.offsetWidth, h = shotEl.offsetHeight; return !seated && [...document.querySelectorAll('.stop .col > *')].some(e => { const b = e.getBoundingClientRect(); return b.left < x + w && b.right > x && b.top < y + h && b.bottom > y; }); };
+  const overWords = () => { const x = shotEl.offsetLeft, y = shotEl.offsetTop, w = shotEl.offsetWidth, h = shotEl.offsetHeight; return !seated && (cards && cards.board ? [cards.col()] : [...document.querySelectorAll('.stop .col > *')]).some(e => { const b = e.getBoundingClientRect(); return b.left < x + w && b.right > x && b.top < y + h && b.bottom > y; }); };
   function takeShot(k, root, asked) {
     if (life) life.shutter();
     if (!shotEl || (walking && !seated)) return;
@@ -1325,9 +1342,9 @@ if (!renderer) {
     };
     const show = on => { if (on) paintDay(); hourBox.hidden = !on; dock.classList.toggle('open', on); hourBtn.setAttribute('aria-expanded', on); };
     // the dock steps aside while there are words under it
-    const words = [...document.querySelectorAll('.stop .col > :not(.hero-pic)')], pills = [hourBtn, document.getElementById('seatbtn')]; let asideT = 0;
+    const all = [...document.querySelectorAll('.stop .col > :not(.hero-pic)')], pills = [hourBtn, document.getElementById('seatbtn')]; let asideT = 0;
     const aside = () => {
-      asideT = 0; const r = pills.map(b => b.getBoundingClientRect()).filter(b => b.width);
+      asideT = 0; const words = cards && cards.board ? [cards.col()] : all, r = pills.map(b => b.getBoundingClientRect()).filter(b => b.width);
       dock.classList.toggle('aside', words.some(w => { const b = w.getBoundingClientRect(); return r.some(p => b.left < p.right && b.right > p.left && b.top < p.bottom + 4 && b.bottom > p.top - 4); }));
     }, soon = () => { if (!asideT) asideT = setTimeout(aside, 120); };
     addEventListener('scroll', soon, { passive: true }); addEventListener('resize', soon); addEventListener('load', soon); soon();
@@ -1506,7 +1523,7 @@ if (!renderer) {
     walkBtn.addEventListener('click', () => { if (walking) stepOff(); else enterWalk(); });
     addEventListener('keydown', e => { if (e.key === 'Escape' && walking && !seated && !e.defaultPrevented) stepOff(); });
   }
-  let campusMin = -1, lastWalkLed = '', signsFor = -1;
+  let campusMin = -1, lastWalkLed = '', signsFor = -1, dusky = null;
   function walkBoard(cp) {
     let k, t;
     const ci = Math.round(cp), near = Math.abs(cp - ci) < 0.1;
@@ -1572,7 +1589,7 @@ if (!renderer) {
     }
     const vel = (trainS - lastS) / Math.max(dt, 1e-3); lastS = trainS; dist += Math.abs(vel * dt);
     const speed = Math.min(1, Math.abs(vel) / 40);
-    const cp = sToP(trainS);
+    const cp = sToP(trainS); if (cards && !walking) cards.update(p, cp);
     train.forEach((g, k) => { placeCar(g, trainS - k * 5.6); g.updateMatrix(); });
     // the station name boards: on the platforms, except while you walk the coaches, when they stand beside the cab
     { const v = walking ? 2 : cab ? 1 : 0; if (signsFor !== v) { signsFor = v; stInfo.forEach(si => { si.signG.visible = v === 1; si.signO.visible = v === 0; }); } }      // beside the driver's cab, or at the far end; in the coaches walk.js has its own
@@ -1587,7 +1604,7 @@ if (!renderer) {
 
     // camera: outside the loop's front, a little above; follows the train all the way round
     mouse.x += (mouse.tx - mouse.x) * 0.05; mouse.y += (mouse.ty - mouse.y) * 0.05;
-    const tp = train[0].position, tx = opening.on ? opening.x : tp.x, tz = opening.on ? opening.z : tp.z;
+    const tp = train[0].position, tx = opening.on ? opening.x : tp.x - 2.8 * Math.cos(train[0].rotation.y), tz = opening.on ? opening.z : tp.z;
     if (opening.on || opening.k < 1) { opening.t += dt; opening.k = opening.on ? Math.min(0.999, smooth(0, 5, opening.t)) : 1; }
     // rail joints give the train (and the driver) a small bump
     joltV += (-jolt * 160 - joltV * 12) * dt; jolt += joltV * dt;
@@ -1607,8 +1624,8 @@ if (!renderer) {
       camera.rotateY(w.yaw); camera.rotateX(w.pitch); camera.rotateZ(w.roll);
     } else if (!cab) {
     const rot = train[0].rotation.y;
-    depth.camera({ camera, dt, t, cp, vel, x: tx, z: tz, hx: opening.on ? opening.hx : Math.cos(rot), hz: opening.on ? opening.hz : -Math.sin(rot), mx: mouse.x, my: mouse.y, read: readK(), first, opening: opening.on ? Math.min(1, (S[0] + L - trainS) / opening.D) : null });
-    first = false; depth.page(((Math.round(progress()) % N) + N) % N, mouse.x, mouse.y);
+    depth.camera({ camera, dt, t, cp, vel, x: tx, z: tz, hx: opening.on ? opening.hx : Math.cos(rot), hz: opening.on ? opening.hz : -Math.sin(rot), mx: mouse.x, my: mouse.y, first, opening: opening.on ? Math.min(1, (S[0] + L - trainS) / opening.D) : null });
+    first = false; depth.page(cards && cards.board ? -1 : ((Math.round(p) % N) + N) % N, mouse.x, mouse.y);
     } else {
       // the driver's eye: on the line, looking ahead round the curve
       const se = trainS + EYE;
@@ -1673,6 +1690,7 @@ if (!renderer) {
     sky.clock.tick(dt);
     const sk = sky.update(opening.on ? 0 : cp, t);
     if (hourBtn) hourUi();
+    { const d = sk.day < 0.5; if (d !== dusky) root.classList.toggle('dusk', dusky = d); }       // over a dark world the paper beside it is a little thicker (style.css)
     sun.color.copy(sk.sun); sun.intensity = sk.si;
     hemi.color.copy(sk.hs); hemi.groundColor.copy(sk.hg); hemi.intensity = sk.hi;
     scene.fog.color.copy(sk.hor);
@@ -1707,7 +1725,7 @@ if (!renderer) {
     }
     { const m = Math.floor(sky.clock.minutes()); if (m !== campusMin) { campusMin = m; campusHands.forEach(([h, n]) => { h.rotation.z = -(m / 720) * Math.PI * 2; n.rotation.z = -(m / 60) * Math.PI * 2; }); } }
     beacon.visible = Math.sin(t * 3) > 0.2;
-    lighthouse(outside); bhU.uTime.value = t; bhU.uA.value = weight(cp, 3, 1); bh.position.x = outside ? 3 * SP - 20 + 32 * smooth(0, 1, cp > 3 ? 1 : cp > 2.98 ? readK() : 0) : bhX; bh.lookAt(camera.position); bh.visible = bhU.uA.value > 0.01;
+    bhU.uTime.value = t; bhU.uA.value = weight(cp, 3, 1); bh.lookAt(camera.position); bh.visible = bhU.uA.value > 0.01;
     petU.uTime.value = t; petU.uA.value = weight(cp, 5, 0.8) * 0.9; petals.visible = petU.uA.value > 0.01;
 
     // living details

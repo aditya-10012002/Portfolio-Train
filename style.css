@@ -180,8 +180,9 @@ blockquote{margin:0 0 14px;padding:0 0 0 14px;border-left:4px solid var(--red);f
 .polaroid{margin:0;background:#fffdf7;padding:8px 8px 6px;box-shadow:0 10px 24px rgba(40,30,20,.28);border-radius:2px}
 .polaroid img{display:block;width:100%;height:auto;aspect-ratio:1;object-fit:cover}
 .polaroid figcaption{font:22px/1.2 "Caveat",cursive;color:#2b4f8e;text-align:center;padding-top:4px}
-.hero-pic{position:absolute;z-index:3;width:150px;right:-56px;top:-46px;transform:rotate(7deg)}
+.hero-pic{position:absolute;z-index:3;width:130px;right:-54px;top:-50px;transform:rotate(7deg)}
 .hero-pic img{aspect-ratio:3/4}
+.hero-pic figcaption{font-size:19px;white-space:nowrap}
 .hero-pic::before{content:"";position:absolute;left:50%;top:-10px;width:70px;height:22px;margin-left:-35px;background:rgba(214,190,120,.75);transform:rotate(-4deg)}
 .prints{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin:6px 0 10px}
 .prints .polaroid:nth-child(1){transform:rotate(-3deg)}
@@ -508,3 +509,85 @@ html:not(.walking) .dock.aside:not(.open):not(:has(:focus-visible)){opacity:0;vi
   }
 }
 @keyframes swing{from{transform:translateZ(-90px) rotateX(-38deg)}}
+
+/* ---------- the words make room for the view (cards.js) ----------
+   beside the train they are paper the world shows through; folded, they are the station's name board with a short form of what hangs from it */
+.gist{display:none}
+.words{display:grid;gap:14px}
+.fold{display:inline-flex;align-items:center;gap:6px;min-height:36px;padding:0 12px 0 14px;border-radius:999px;border:1.5px solid rgba(28,26,23,.3);background:rgba(255,253,247,.7);color:var(--ink);font:600 13px var(--body);cursor:pointer;transition:border-color .2s,color .2s}
+.fold[hidden]{display:none}
+.fold:hover{border-color:var(--line);color:var(--line)}
+.fold svg{transition:transform .3s}
+.folded .fold svg{transform:rotate(180deg)}
+.tucked [data-tuck],[data-tuck][hidden]:not([hidden=until-found]){display:none!important}
+[data-tuck][hidden=until-found]{position:absolute;width:0;height:0;min-height:0;margin:0;padding:0;border:0;overflow:hidden}
+.cards:not(.board) .fold{position:absolute;right:14px;top:24px}
+.cards:not(.board) .hero .fold{right:auto;left:24px;top:9px;min-height:30px;padding:0 9px 0 11px;font-size:12.5px}      /* his photo is pinned over the other corner */
+@media (min-width:901px){.words{transform-style:preserve-3d}}
+
+/* tracing paper: what passes behind can be made out, and the words stay easy to read. Thicker over a dark world; with no softening of what is
+   behind it on a machine that has enough to do; and plain paper for whoever asks their computer for less of this */
+.cards:not(.board){--pa:.7;--soft:blur(3px);--mute:#4b463d}
+.cards.dusk:not(.board){--pa:.8}
+.cards.plain:not(.board){--pa:.84;--soft:none}
+.cards:not(.board) .paper{background-color:rgba(242,234,216,var(--pa));-webkit-backdrop-filter:var(--soft);backdrop-filter:var(--soft)}
+.cards:not(.board) .sign{background:rgba(251,248,240,calc(var(--pa) + .08));-webkit-backdrop-filter:var(--soft);backdrop-filter:var(--soft)}
+.cards:not(.board) .ticket{background-color:rgba(233,223,200,calc(var(--pa) + .13))}
+.cards:not(.board) .news{background:rgba(14,13,12,calc(var(--pa) + .16))}
+.cards:not(.board) .pub,.cards:not(.board) .social a,.cards:not(.board) .chips li{background:rgba(251,248,240,.72)}
+.cards:not(.board) .social a:hover{background:#fff}
+@media (prefers-reduced-transparency:reduce){.cards:not(.board),.cards.dusk:not(.board){--pa:.92;--soft:none}}
+
+/* the board: a strip along the bottom of a phone, a small sign in the corner of a computer */
+.board .stop{display:block;min-height:150svh;max-width:none;padding:0;perspective:none}
+.board .col,.board .col.wide{position:fixed;z-index:1;left:clamp(20px,5vw,72px);bottom:28px;width:min(440px,calc(100vw - 40px));grid-template:"name fold" auto "gist gist" auto "words words" minmax(0,1fr) "band band" auto/minmax(0,1fr) auto;gap:0 10px;padding:12px 16px 0 18px;border-radius:7px;background:var(--sign);
+  box-shadow:0 1px 0 #1a6640,0 2px 0 #185f3b,0 3px 0 #155536,0 4px 0 #124a2f,0 16px 34px -6px rgba(24,20,40,.5),inset 0 1px 0 #fff;transform-style:flat;perspective:none;opacity:0;pointer-events:none;transition:opacity .28s}
+.board .here .col{opacity:1;pointer-events:auto}
+.board .sign{display:contents;animation:none;cursor:pointer}
+.board .sign::before,.board .sign::after,.board .kana{display:none}
+.board .sign h1,.board .sign h2{grid-area:name;align-self:center;display:flex;flex-wrap:wrap;align-items:baseline;gap:0 10px;max-height:34px;overflow:hidden;cursor:pointer}
+.board .big,.board .hero .big{font-size:27px;line-height:34px;letter-spacing:.02em}
+.board .rom{margin:0;font-size:17px;line-height:34px;white-space:nowrap}
+.board .hero .big{font-size:18px;order:2}.board .hero .rom{font-size:20px}
+.board .fold{grid-area:fold;align-self:center}
+.tucked .gist{display:block;grid-area:gist;margin:3px 0 9px;font-size:15px;line-height:1.35;text-align:left;color:#3e3a33;cursor:pointer}
+.board .band{grid-area:band;margin:0 -16px 0 -18px;padding:2px 12px}
+.board .band a{padding:9px 4px}
+.board .words{grid-area:words;gap:0;margin:0 -16px 0 -18px;padding:0 16px 0 18px}
+.board .paper{background:none;box-shadow:none;padding:0;border-radius:0}
+.board .paper,.board .news,.board .note,.board .hero-pic{transform:none}
+/* folded: the three ways to ride, and the newest departure */
+.tucked .ways{margin:0 0 10px}
+.tucked .way{grid-template-columns:auto auto;place-content:center;align-items:center;gap:0 7px;min-height:44px;padding:0 6px}
+.tucked .way svg{width:20px;height:20px;margin:0}.tucked .way b{font-size:13px;line-height:1.15}.tucked .way span{display:none}
+.tucked .news{margin:0 0 11px;padding:0 10px;border-radius:4px;border-width:1px;box-shadow:inset 0 0 10px #000}
+.tucked .news li+li{display:none}
+.tucked .news a{display:flex;gap:9px;align-items:center;min-height:34px;padding:0;font-size:13.5px}
+.tucked .news .nk{flex:none}.tucked .news time{display:none}
+.tucked .news b{display:block;flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+/* the tickets as stubs, the photographs as small prints, the links as they are */
+.tucked .tickets{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:7px;margin:0 0 12px}
+.tucked .ticket{display:block;padding:0;background:none;box-shadow:none;-webkit-mask:none;mask:none;cursor:pointer}
+.tucked .snap{margin:0;padding:3px 3px 6px}.tucked .snap::before{display:none}
+.tucked .prints{grid-template-columns:repeat(3,72px);justify-content:start;gap:12px;margin:2px 0 14px;cursor:pointer}
+.tucked .prints .polaroid{padding:4px 4px 9px;box-shadow:0 5px 12px rgba(40,30,20,.3)}.tucked .prints figcaption{display:none}
+.tucked .prints .polaroid:nth-child(2){transform:rotate(2deg)}
+.tucked .social{grid-template-columns:repeat(3,minmax(0,1fr));gap:7px;margin:0 0 12px}
+.tucked .social a{min-height:44px;padding:4px 8px;justify-content:center;text-align:center}.tucked .social b{font-size:13.5px;line-height:1.2}.tucked .social span{font-size:11.5px;line-height:1.2;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.board .hero-pic{width:74px;left:auto;right:18px;top:-113px;transform:rotate(5deg);padding:5px 5px 3px}.board .hero-pic::before{width:40px;height:14px;margin-left:-20px;top:-7px}.board .hero-pic figcaption{font-size:11.5px;line-height:1.1;padding-top:2px;white-space:nowrap}
+
+/* on a phone it lies along the bottom, and opens upwards */
+.sheet .col,.sheet .col.wide{left:0;right:0;bottom:0;width:auto;max-width:680px;margin:0 auto;max-height:57svh;max-height:min(57svh,calc(100svh - 170px));padding:7px 12px 0 16px;border-radius:14px 14px 0 0;box-shadow:0 -1px 0 rgba(28,26,23,.16),0 -12px 30px -8px rgba(24,20,40,.42),inset 0 1px 0 #fff}
+.sheet .big{font-size:21px;line-height:30px}.sheet .rom{font-size:16px;line-height:30px}.sheet .hero .big{font-size:15px}.sheet .hero .rom{font-size:18px}
+.sheet .sign h1,.sheet .sign h2{max-height:30px}
+.sheet .fold{min-height:40px;margin:0 0 2px}
+.sheet .gist{margin:0 0 7px;font-size:14.5px}
+.sheet .band{margin:0 -12px 0 -16px;padding:0 12px env(safe-area-inset-bottom);border-radius:0;font-size:13px}
+.sheet .words{margin:0 -12px 0 -16px;padding:0 12px 0 16px;overflow:hidden auto}
+.sheet:not(.tucked) .words{border-top:1px solid rgba(28,26,23,.14);background:var(--paper);padding-top:14px;padding-bottom:16px;gap:14px}
+.sheet .note{border-radius:12px;font-size:14px;line-height:1.4}
+.sheet .foot{padding-bottom:calc(var(--foot,120px) + 14px)}
+.sheet.side .col,.sheet.side .col.wide{left:max(10px,env(safe-area-inset-left));right:auto;width:min(420px,52vw);margin:0;max-height:calc(100svh - 72px)}
+.board .lookhint{bottom:calc(var(--foot,120px) + 16px);left:50%}
+.sheet.side:not(.tucked) .hero-pic{display:none}.sheet.side .tickets,.sheet.side .stamps{grid-template-columns:minmax(0,1fr)}.tucked.sheet.side .tickets{grid-template-columns:repeat(5,minmax(0,1fr))}
+@media (max-width:359px){.tucked .way svg{display:none}}
