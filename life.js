@@ -1111,9 +1111,9 @@
       // apart from stepping through an open train door, and the steps down from the gate
       man.z = Math.min(man.train ? TRAINZ : EDGE, Math.max(man.offPlat ? ZB - 3.8 : ZB + 0.25, man.z));
       man.x = Math.max(-st.len / 2 + 0.3, Math.min(st.len / 2 - 0.3, man.x));
-      // and they walk round the station's name board by the platform edge, never through it (it isn't there while you walk the coaches)
-      { // on the platform the board stands by the edge; while you walk the coaches it stands beside the cab instead
-        const zone = s.walking ? (st.i === s.svcK ? s.walkSign : null) : (st.info.signX !== undefined ? { cx: st.info.signX, half: 2.3, zb: -2.3 } : null);
+      // and they walk round the station's name board where one stands on the platform, never through it
+      { // from the cab it stands by the edge, while you walk the coaches beside the cab; seen from outside it's on the back fence, out of everybody's way
+        const zone = s.walking ? (st.i === s.svcK ? s.walkSign : null) : (s.cab && st.info.signX !== undefined ? { cx: st.info.signX, half: 2.3, zb: -2.3 } : null);
         if (zone && !man.train) {
           // they step round it: the nearer they come along the platform, the further back from the edge they keep
           const dx = Math.abs(man.x - zone.cx) - zone.half - 0.15, lim = zone.zb - 0.32;

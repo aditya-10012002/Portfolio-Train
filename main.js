@@ -235,6 +235,7 @@ if (!renderer) {
   const std = (color, o = {}) => new T.MeshStandardMaterial(Object.assign({ color, roughness: 0.85, metalness: 0, flatShading: true }, o));
   const shadowy = m => { m.castShadow = true; m.receiveShadow = true; return m; };
   // many small static parts merged into one mesh, coloured per vertex: one draw call instead of dozens
+  const batchCut = std('#ffffff', { vertexColors: true });            // the same paint, for what may stand between the lens and a platform (depth.js)
   const batchMat = std('#ffffff', { vertexColors: true }), batchMatSmooth = new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.5, flatShading: false });
   // grade: a part's sides darken a little toward the ground, as they would with the light of the sky cut off down there (outside things only)
   function Batch(grade = 0) {
@@ -556,6 +557,11 @@ if (!renderer) {
     FB.add(new T.BoxGeometry(4.6, 1.9, 0.12), '#2f3a37', len * 0.2, 2.2, -2.29);
     for (let k = -1; k <= 1; k += 2) FB.add(new T.BoxGeometry(0.12, 1.4, 0.12), '#2f3a37', len * 0.2 + k * 1.9, 0.9, -2.3);
     signG.add(FB.mesh());
+    // seen from outside, the name stands on a smaller board at the far end instead, on the back fence, where it hides nobody; it reads from both sides
+    const signO = new T.Group(), OB = Batch(), ox = len / 2 - 1.75, sm = new T.MeshBasicMaterial({ map: signMap });
+    OB.add(new T.BoxGeometry(3.14, 1.32, 0.1), '#2f3a37', 0, 2.62, 0); for (let k = -1; k <= 1; k += 2) OB.add(new T.BoxGeometry(0.1, 3.3, 0.1), '#2f3a37', k * 1.5, 1.63, 0);
+    for (const k of [1, -1]) { const f = new T.Mesh(new T.PlaneGeometry(3.0, 1.172), sm); f.position.set(0, 2.62, k * 0.056); if (k < 0) f.rotation.y = Math.PI; signO.add(f); }
+    signO.add(OB.mesh()); signO.position.set(ox, 0, -8.79); signO.visible = false; g.add(signO);
     g.add(SB.mesh());
     const lm = new T.MeshStandardMaterial({ color: '#ffe2a8', emissive: '#ffb050', emissiveIntensity: 0 }); lampMats.push(lm);
     const LB = Batch();
@@ -572,7 +578,7 @@ if (!renderer) {
     EB.add(new T.IcosahedronGeometry(0.42, 0), i % 2 ? '#e8708a' : '#f0b13a', len * 0.42, 1.45, -4.2, 0, 0, 0, 1.8, 0.7, 0.6);
     const extras = EB.mesh(); g.add(extras);
     scene.add(g);
-    stInfo.push({ x, z, a, len, extras: [extras], signG, signMap, signX: len * 0.2 });
+    stInfo.push({ x, z, a, len, extras: [extras], signG, signO, signMap, signX: len * 0.2 });
   }
   for (let i = 0; i < N; i++) station(i);
 
@@ -598,12 +604,47 @@ if (!renderer) {
   painted.push(...sights.hillPaint); sights.hillPaint.forEach(m => { m.renderOrder = 3; }); bed.renderOrder = 2;
   const places = window.AdityaSound({ audio: () => audio, on: soundOn });      // the sound of each place (sound.js)
   // the seasons, the weather, the woods and the grass (nature.js)
+  let paintFields = null;
   const nature = window.AdityaNature(T, {
-    hill: plan.moundTop, hillX: (plan.TUN[0] + plan.TUN[1]) / 2, scene, mobile, reduce, zf, height, lineDist, trackGap, RZ, SP, seaW, onPlant: (x, z, s) => depth.shade(x, z, 0.5 * s, 0.5 * s, 0, 1.5 * s, 0.62), trees: treeSpots, sakura: sakuraSpots, free: plan.free, onSeason: paintLand,
+    hill: plan.moundTop, hillX: (plan.TUN[0] + plan.TUN[1]) / 2, scene, mobile, reduce, zf, height, lineDist, trackGap, RZ, SP, seaW, onPlant: (x, z, s) => depth.shade(x, z, 0.5 * s, 0.5 * s, 0, 1.5 * s, 0.62), trees: treeSpots, sakura: sakuraSpots, free: plan.free, onSeason: se => { paintLand(se); if (paintFields) paintFields(se); },
     onPlatform: (x, z) => { const i = Math.round(x / SP), d = z - zf(x); return i >= 0 && i < N && Math.abs(x - i * SP) < (i === N - 1 ? 12 : 10) && d > -13 && d < 0; }
   });
-  nature.weathered(groundMat, { ripple: true, shine: 0.3 }); nature.weathered(batchMat, { minY: 1.5 }); nature.weathered(bed.material, { amount: 0.6, key: 'bed' }); nature.weathered(sleeperMat, { amount: 0.5 });
+  nature.weathered(groundMat, { ripple: true, shine: 0.3 }); nature.weathered(batchMat, { minY: 1.5 }); nature.weathered(batchCut, { minY: 1.5 }); depth.clear(batchCut); depth.clear(glow.paneMat); nature.weathered(bed.material, { amount: 0.6, key: 'bed' }); nature.weathered(sleeperMat, { amount: 0.5 });
   const box = (w, h, d, c, x, y, z, ry = 0) => { const m = shadowy(new T.Mesh(new T.BoxGeometry(w, h, d), typeof c === 'string' ? std(c) : c)); m.position.set(x, y, z); m.rotation.y = ry; scene.add(m); return m; };
+
+  /* --- across the line: rice fields and a few farmhouses, which you see once the view is turned round --- */
+  const fields = { rows: [], mesh: null };
+  {
+    const P = [], Nn = [], Q = [], FM = Batch(0.2), quad = (a, b, c, d) => { for (const v of [a, b, c, a, c, d]) P.push(...v), Nn.push(0, 1, 0); };
+    const plot = (x, z, w, d, k) => {
+      if (![[-1, -1], [1, -1], [1, 1], [-1, 1], [0, 0]].every(([a, b]) => plan.free(x + a * w / 2, z + b * d / 2, 1.5) && trackGap(x + a * w / 2, z + b * d / 2) > 5)) return;
+      let y = -9, y0 = 9; for (let a = -1; a <= 1; a += 0.5) for (let b = -1; b <= 1; b += 0.5) { const h = height(x + a * w / 2, z + b * d / 2); y = Math.max(y, h); y0 = Math.min(y0, h); } y += 0.1;
+      FM.add(new T.BoxGeometry(w + 0.7, y - y0 + 0.5, d + 0.7), '#7b8a52', x, (y + y0 - 0.5) / 2 + 0.06, z);      // the bank round it
+      const n = Math.max(6, Math.round(d / 0.8)); for (let i = 0; i < n; i++) { const za = z - d / 2 + i / n * d, zb = za + d / n; quad([x - w / 2, y + 0.075, zb], [x + w / 2, y + 0.075, zb], [x + w / 2, y + 0.075, za], [x - w / 2, y + 0.075, za]); Q.push([i % 2, k]); }
+    };
+    for (let bx = -26, k = 0; bx < 386; bx += 21, k++) {
+      const z0 = zf(bx) + 41, w = 15 + (k * 7 % 4); if (k % 5 !== 3) { plot(bx, z0, w, 5.2, k % 3); if (z0 + 6 < RZ - 6) plot(bx + 1.5, z0 + 6, w - 3, 4.6, (k + 1) % 3); }
+      if (k % 3 !== 1) { const z1 = RZ + 13 + (k * 5 % 7); plot(bx + 4, z1, w + 1, 7, (k + 2) % 3); plot(bx + 2, z1 + 8.4, w - 2, 6.6, k % 3); if (k % 2) plot(bx + 6, z1 + 16.4, w, 6.4, (k + 1) % 3); }
+    }
+    const g = new T.BufferGeometry(); g.setAttribute('position', new T.Float32BufferAttribute(P, 3)); g.setAttribute('normal', new T.Float32BufferAttribute(Nn, 3)); g.setAttribute('color', new T.Float32BufferAttribute(new Float32Array(P.length), 3));
+    fields.rows = Q; fields.mesh = new T.Mesh(g, nature.weathered(std('#ffffff', { vertexColors: true }), { key: 'field' })); fields.mesh.receiveShadow = true; scene.add(fields.mesh);
+    // low farmhouses with wide roofs, and a scarecrow
+    [[-12, 46, 0.1], [52, 49, -0.12], [196, 47, 0.08], [262, 45, -0.1], [352, 48, 0.12], [118, RZ + 44, 0], [230, RZ + 41, 0.1], [20, RZ + 46, -0.1], [318, RZ + 45, 0.05]].forEach(([x, dz, ry], i) => {
+      const z = dz > RZ ? dz : zf(x) + dz; if (!plan.free(x, z, 5) || trackGap(x, z) < 7) return; const y = height(x, z), c = Math.cos(ry), sn = Math.sin(ry), at = (a, b) => [x + a * c + b * sn, z - a * sn + b * c];
+      FM.add(new T.BoxGeometry(7, 2.4, 4.2), i % 2 ? '#e9dcc2' : '#d9c6a4', x, y + 1.2, z, 0, ry); FM.add(new T.BoxGeometry(7.2, 2.6, 4.4), '#8f8372', x, y - 1.1, z, 0, ry); FM.add(new T.CylinderGeometry(0.62, 1, 1.9, 4, 1), i % 3 ? '#5f5646' : '#465a62', x, y + 3.3, z, 0, ry + Math.PI / 4, 0, 5.4, 1, 5.4);
+      const e = at(-5.4, 0.8), ey = height(e[0], e[1]); FM.add(new T.BoxGeometry(2.6, 1.8, 2.8), '#a88d63', e[0], ey + 0.9, e[1], 0, ry); FM.add(new T.ConeGeometry(2.3, 1.1, 4), '#6f6353', e[0], ey + 2.3, e[1], 0, ry + Math.PI / 4);
+      for (const k of [-1.9, 0, 1.9]) { const f = at(k, -2.12), b = at(k, 2.12); glow.pane(f[0], y + 1.35, f[1], 1.1, 1.1, ry + Math.PI); glow.pane(b[0], y + 1.35, b[1], 1.1, 1.1, ry); } const q = at(0, -4); glow.pool(q[0], y + 0.12, q[1], 3, '#ffa64f', 0.2);
+      depth.shade(x, z, 7, 4.2, ry, 1.6, 0.8); depth.roof(x, z, 4.2, 3, y + 4.4);
+    });
+    [[7, 40], [214, 41]].forEach(([x, dz]) => { const z = zf(x) + dz, y = height(x, z); FM.add(new T.BoxGeometry(0.1, 2.2, 0.1), '#7a5a3c', x, y + 1.1, z); FM.add(new T.BoxGeometry(1.5, 0.12, 0.12), '#7a5a3c', x, y + 1.6, z); FM.add(new T.BoxGeometry(0.62, 0.8, 0.3), '#35558c', x, y + 1.42, z); FM.add(new T.IcosahedronGeometry(0.24, 0), '#ead7b5', x, y + 2.05, z); FM.add(new T.ConeGeometry(0.52, 0.3, 9), '#d8b45c', x, y + 2.3, z); });
+    scene.add(FM.mesh());
+  }
+  // young rice in water in spring, green in summer, gold in autumn, stubble in winter
+  paintFields = se => {
+    const C2 = { spring: [['#8fb6bd', '#9ec4c6'], ['#86adb8', '#97b98f'], ['#94bbc0', '#8fb488']], summer: [['#6d9c45', '#7dad4e'], ['#75a549', '#669440'], ['#83b154', '#709f46']], autumn: [['#d3ae48', '#e0bf5c'], ['#c79f3f', '#d8b551'], ['#a9914e', '#b79f58']], winter: [['#93835c', '#a3936a'], ['#8b7b56', '#9b8b63'], ['#99895f', '#8d7d58']] }[se], a = fields.mesh.geometry.attributes.color, q = new T.Color();
+    fields.rows.forEach(([odd, k], i) => { q.set(C2[k][odd]); for (let v = 0; v < 6; v++) a.setXYZ(i * 6 + v, q.r, q.g, q.b); }); a.needsUpdate = true;
+  };
+  paintFields(nature.S.season || 'spring');
 
   /* --- Departure: a little town --- */
   { const HB = Batch(0.26);
@@ -611,24 +652,33 @@ if (!renderer) {
       const x = dx, z = zf(x) + dz, y = height(x, z);
       HB.add(new T.BoxGeometry(4, 3, 4), wall, x, y + 1.5, z); HB.add(new T.BoxGeometry(4.2, 3, 4.2), '#a79a86', x, y - 1.42, z);   // on a stone footing, down into the slope
       HB.add(new T.ConeGeometry(3.4, 2, 4), roofC, x, y + 4, z, 0, Math.PI / 4); depth.shade(x, z, 4.2, 4.2, 0, 1.6, 0.8);
-      for (const s of [-1, 1]) { glow.pane(x + s * 0.95, y + 1.75, z + 2.02, 0.85, 0.85); glow.pane(x + s * 2.02, y + 1.75, z + 0.6, 0.8, 0.85, s * Math.PI / 2); }
+      for (const s of [-1, 1]) { glow.pane(x + s * 0.95, y + 1.75, z + 2.02, 0.85, 0.85); glow.pane(x + s * 2.02, y + 1.75, z + 0.6, 0.8, 0.85, s * Math.PI / 2); glow.pane(x + s * 0.95, y + 1.75, z - 2.02, 0.7, 0.75, Math.PI); }
+      depth.roof(x, z, 2.6, 2.6, y + 5);
       glow.pool(x, y + 0.12, z + 3.0, 2.2, '#ffa64f', 0.2);
     });
-    scene.add(HB.mesh()); }
+    scene.add(HB.mesh(batchCut)); }
 
   /* --- Origins: campus with a clock tower --- */
+  const campusHands = [], campusInk = depth.clear(new T.MeshBasicMaterial({ color: '#221d19' }));
   {
     const x = campusX, z = zf(x) - 26, y = height(x, z), CB = Batch(0.26);
     CB.add(new T.BoxGeometry(16, 6, 7), '#c06d50', x, y + 3, z); CB.add(new T.BoxGeometry(16.4, 8, 7.4), '#a79a86', x, y - 3.9, z); CB.add(new T.BoxGeometry(10.4, 8, 6.4), '#a79a86', x - 14, y - 3.9, z + 3);
     CB.add(new T.BoxGeometry(4, 14, 4), '#b5604a', x, y + 7, z + 0.5);
-    CB.add(new T.CircleGeometry(1.3, 24), '#fbf6ea', x, y + 11.5, z + 2.55);
-    CB.add(new T.BoxGeometry(0.12, 1, 0.05), '#222222', x, y + 11.8, z + 2.6);
+    // its clock keeps the line's time, like every other one, and has a face on both sides
+    for (const k of [1, -1]) {
+      const cz = z + 0.5 + k * 2.03, at = new T.Group(); CB.add(new T.CircleGeometry(1.42, 28), '#2f3a37', x, y + 11.5, cz, 0, k < 0 ? Math.PI : 0); CB.add(new T.CircleGeometry(1.3, 28), '#fbf6ea', x, y + 11.5, cz + k * 0.03, 0, k < 0 ? Math.PI : 0);
+      for (let h = 0; h < 12; h++) { const a = h * Math.PI / 6; CB.add(new T.BoxGeometry(h % 3 ? 0.05 : 0.1, h % 3 ? 0.14 : 0.22, 0.02), '#2b2522', x + Math.sin(a) * 1.1, y + 11.5 + Math.cos(a) * 1.1, cz + k * 0.05, 0, 0, -a); }
+      at.position.set(x, y + 11.5, cz + k * 0.08); if (k < 0) at.rotation.y = Math.PI;
+      const hand = (w, l) => { const g = new T.BoxGeometry(w, l, 0.04); g.translate(0, l / 2 - 0.12, 0); const m = new T.Mesh(g, campusInk); at.add(m); return m; }; campusHands.push([hand(0.15, 0.78), hand(0.1, 1.12)]); scene.add(at);
+    }
     CB.add(new T.ConeGeometry(3.2, 3, 4), '#3f6a57', x, y + 15.5, z + 0.5, 0, Math.PI / 4);
     CB.add(new T.BoxGeometry(10, 4, 6), '#cc8366', x - 14, y + 2, z + 3); depth.shade(x, z, 16.4, 7.4, 0, 2, 0.8); depth.shade(x - 14, z + 3, 10.4, 6.4, 0, 2, 0.8);
     for (let r = 0; r < 2; r++) { for (let k = 0; k < 7; k++) if (Math.abs(k - 3) > 0.5) glow.pane(x - 6.3 + k * 2.1, y + 1.7 + r * 2.4, z + 3.52, 1.05, 1.35); for (let k = 0; k < 4; k++) glow.pane(x - 17.3 + k * 2.2, y + 1.15 + r * 1.75, z + 6.02, 1.0, 1.0); }
     for (let r = 0; r < 3; r++) glow.pane(x, y + 2.4 + r * 2.6, z + 2.52, 0.9, 1.4);
+    for (let r = 0; r < 2; r++) { for (let k = 0; k < 7; k++) glow.pane(x - 6.3 + k * 2.1, y + 1.7 + r * 2.4, z - 3.52, 1.05, 1.35, Math.PI); for (let k = 0; k < 4; k++) glow.pane(x - 17.3 + k * 2.2, y + 1.15 + r * 1.75, z - 0.02, 1.0, 1.0, Math.PI); for (const [px, pz, w] of [[8.02, 0, 1], [-19.02, 3, 0.9]]) for (let k = -1; k <= 1; k++) glow.pane(x + px, y + 1.5 + r * 2.1 * w, z + pz + k * 1.9, 1.0, 1.1, Math.sign(px) * Math.PI / 2); }
+    depth.roof(x, z, 8.4, 3.8, y + 6); depth.roof(x - 14, z + 3, 5.2, 3.2, y + 4);
     glow.halo(x, y + 11.5, z + 2.9, 4, '#ffe2a0', 0.5);
-    scene.add(CB.mesh());
+    scene.add(CB.mesh(batchCut));
   }
 
   /* --- Day job: towers with lit windows --- */
@@ -640,6 +690,7 @@ if (!renderer) {
   })();
   // all the towers in one mesh: each keeps its own colour (per vertex) and its own window repeat (in its UVs)
   const towerMat = new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.55, metalness: 0.1, flatShading: true, emissive: '#ffc070', emissiveMap: winTex, emissiveIntensity: 0 });
+  depth.clear(towerMat);
   const towerMats = [towerMat], TWB = Batch(0.34), RFB = Batch();
   const towerCols = ['#e2d6c0', '#a9c0d2', '#d2bea2', '#8aa2b6', '#ece4d3'];
   for (let i = 0; i < 34; i++) {
@@ -652,7 +703,7 @@ if (!renderer) {
   }
   const bigX = cityX + 6, bigZ = zf(cityX + 6) - 26;
   TWB.add(new T.BoxGeometry(5, 36, 5), '#9cb6ca', bigX, 18, bigZ, 0, 0, 0, 1, 1, 1, [1.2, 4.5]); RFB.add(new T.BoxGeometry(0.3, 8, 0.3), '#888888', bigX, 40, bigZ);
-  scene.add(TWB.mesh(towerMat), RFB.mesh());
+  scene.add(TWB.mesh(towerMat), RFB.mesh(batchCut));
   const beacon = new T.Mesh(new T.SphereGeometry(0.45, 10, 8), new T.MeshBasicMaterial({ color: '#ff3b2a' }));
   beacon.position.set(bigX, 44.2, bigZ); scene.add(beacon);
 
@@ -667,7 +718,7 @@ if (!renderer) {
     const lampM = new T.MeshStandardMaterial({ color: '#fff3c4', emissive: '#ffd36b', emissiveIntensity: 1 }); lampMats.push(lampM);
     const lamp = new T.Mesh(new T.CylinderGeometry(0.75, 0.75, 1.2, 10), lampM); lamp.position.set(x, 12.6, z); scene.add(lamp);
     LB.add(new T.ConeGeometry(1.1, 1.2, 10), '#2f3a37', x, 13.8, z);
-    const tower = LB.mesh(), dx = -30, dz = zf(x + dx) - zf(x), hi = glow.halo(x, 12.6, z, 11, '#ffe39a', 1); scene.add(tower); glow.beam(x, 12.7, z);
+    depth.clear(lampM); const tower = LB.mesh(batchCut), dx = -30, dz = zf(x + dx) - zf(x), hi = glow.halo(x, 12.6, z, 11, '#ffe39a', 1); scene.add(tower); glow.beam(x, 12.7, z);
     let was = false; lighthouse = out => { if (out === was) return; was = out; const a = out ? dx : 0, b = out ? dz : 0; tower.position.set(a, 0, b); lamp.position.set(x + a, 12.6, z + b); glow.move(hi, x + a, 12.6, z + b); glow.beamAt(x + a, 12.7, z + b); };
   }
   const paperM = new T.MeshStandardMaterial({ color: '#fbf7ec', side: T.DoubleSide, flatShading: true });
@@ -687,7 +738,7 @@ if (!renderer) {
     const x = fujiX - 10, z = zf(x) - 9, y = height(x, z), red = '#d1442d', TB = Batch(0.3);
     TB.add(new T.BoxGeometry(0.7, 7, 0.7), red, x - 2.6, y + 3.5, z); TB.add(new T.BoxGeometry(0.7, 7, 0.7), red, x + 2.6, y + 3.5, z);
     TB.add(new T.BoxGeometry(8, 0.6, 0.9), red, x, y + 5.6, z); TB.add(new T.BoxGeometry(8.8, 0.7, 1), '#2b2522', x, y + 7.2, z); TB.add(new T.BoxGeometry(0.5, 1.4, 0.6), red, x, y + 6.3, z);
-    scene.add(TB.mesh()); for (const s of [-1, 1]) depth.shade(x + s * 2.6, z, 0.7, 0.7, 0, 0.9, 0.8);
+    scene.add(TB.mesh(batchCut)); for (const s of [-1, 1]) depth.shade(x + s * 2.6, z, 0.7, 0.7, 0, 0.9, 0.8);
   }
 
   /* --- images: project billboards at the Workshop, photo prints at Detours --- */
@@ -699,17 +750,27 @@ if (!renderer) {
     const BB = Batch();
     BB.add(new T.BoxGeometry(7.4, 4.4, 0.3), '#2c2724', 0, 5.2, 0);
     for (let k = -1; k <= 1; k += 2) BB.add(new T.BoxGeometry(0.25, 3.2, 0.25), '#2c2724', k * 2.6, 1.6, 0);
-    g.add(BB.mesh());
+    // behind: the timber it is built on
+    for (let k = -2; k <= 2; k++) BB.add(new T.BoxGeometry(0.2, 4.2, 0.16), '#8a6a4a', k * 1.7, 5.2, -0.22); for (const q of [3.6, 5.2, 6.8]) BB.add(new T.BoxGeometry(7.2, 0.2, 0.12), '#6f5439', 0, q, -0.34);
+    for (let k = -1; k <= 1; k += 2) BB.add(new T.BoxGeometry(0.18, 4.6, 0.18), '#6f5439', k * 2.6, 2.1, -1.0, 0.42);
+    g.add(BB.mesh(batchCut));
     const pic = new T.Mesh(new T.PlaneGeometry(7, 3.94), new T.MeshBasicMaterial({ map: loadTex(src) })); pic.position.set(0, 5.2, 0.16); g.add(pic);
     const lampB = new T.Mesh(new T.BoxGeometry(5, 0.15, 0.4), new T.MeshStandardMaterial({ color: '#333', emissive: '#ffd98a', emissiveIntensity: 0 })); lampB.position.set(0, 7.55, 0.3); g.add(lampB); lampMats.push(lampB.material);
     scene.add(g); for (const k of [-1, 1]) depth.shade(x + k * 2.6, z, 0.3, 0.3, 0, 0.8, 0.7);
     glow.halo(x, g.position.y + 7.5, z + 0.7, 3.2, '#ffd98a', 0.45); glow.pool(x, g.position.y + 0.15, z + 1.6, 4, '#ffd08a', 0.2, 2.4);
   });
   const prints = [];
-  [['img/kyoto.jpg', 16 / 9], ['img/shrine.jpg', 1], ['img/kanazawa.jpg', 16 / 9]].forEach(([src, ar], i) => {
+  // the back of a print: paper, and where it was taken in his hand, as under the ones on the page
+  const backMat = (words, ar) => {
+    const c = document.createElement('canvas'); c.width = Math.round(300 * ar); c.height = 340; const g = c.getContext('2d'), tex = new T.CanvasTexture(c);
+    const draw = () => { g.fillStyle = '#ece3cf'; g.fillRect(0, 0, c.width, c.height); g.strokeStyle = 'rgba(120,96,66,.28)'; g.lineWidth = 2; for (let y = 96; y < 300; y += 52) { g.beginPath(); g.moveTo(34, y); g.lineTo(c.width - 34, y); g.stroke(); } g.fillStyle = '#2b4f8e'; g.font = '500 44px Caveat, cursive'; g.textAlign = 'left'; words.split(', ').forEach((w, k) => g.fillText(w, 42, 88 + k * 52)); tex.needsUpdate = true; };
+    draw(); if (document.fonts) document.fonts.ready.then(draw); return new T.MeshBasicMaterial({ map: tex });
+  };
+  [['img/kyoto.jpg', 16 / 9, 'Kyoto, 2024'], ['img/shrine.jpg', 1, 'Utatsuyama trail'], ['img/kanazawa.jpg', 16 / 9, 'Higashi Chaya, Kanazawa']].forEach(([src, ar, cap], i) => {
     const g = new T.Group(), h = 3.1, w = h * ar;
     const frame = shadowy(new T.Mesh(new T.BoxGeometry(w + 0.5, h + 1.1, 0.08), std('#fbf8f2', { flatShading: false }))); frame.position.y = -0.25; g.add(frame);
     const pic = new T.Mesh(new T.PlaneGeometry(w, h), new T.MeshBasicMaterial({ map: loadTex(src) })); pic.position.z = 0.05; g.add(pic);
+    depth.clear(frame.material); const bk = new T.Mesh(new T.PlaneGeometry(w + 0.46, h + 1.06), backMat(cap, w / h)); bk.position.set(0, -0.25, -0.05); bk.rotation.y = Math.PI; g.add(bk);
     const x = fujiX - 4 + i * 6.8, z = zf(x) - 6.5;
     g.position.set(x, 6 + (i % 2) * 1.6, z); g.userData = { y: g.position.y, k: i };
     scene.add(g); prints.push(g);
@@ -1002,7 +1063,7 @@ if (!renderer) {
     W = w; H = h; portrait = W / H < 0.9;
     renderer.setSize(W, H, false);
     camera.aspect = W / H; computeVp(); applyProj();
-    { const r = q => { const c = document.querySelector(q); return c ? c.getBoundingClientRect().right : W * 0.42; }; depth.measure(W, H, [r('.stop .col'), r('.stop .col.wide')]); }
+    { const r = q => { const c = document.querySelector(q); return c ? c.getBoundingClientRect().right : W * 0.42; }; depth.measure(W, H, [r('.stop .col'), r('.stop .col.wide')]); root.style.setProperty('--open', (W / H < 0.9 ? 50 : 50 + 50 * depth.middle) + '%'); }
     measure();
   }
   addEventListener('resize', resize); resize();
@@ -1010,7 +1071,50 @@ if (!renderer) {
   addEventListener('load', measure);
   if (window.ResizeObserver) new ResizeObserver(measure).observe(document.querySelector('main'));
   const mouse = { x: 0, y: 0, tx: 0, ty: 0 };
-  addEventListener('pointermove', e => { mouse.tx = e.clientX / W - 0.5; mouse.ty = e.clientY / H - 0.5; }, { passive: true });
+  addEventListener('pointermove', e => { if (e.pointerType === 'touch' && !cab) return; mouse.tx = e.clientX / W - 0.5; mouse.ty = e.clientY / H - 0.5; }, { passive: true });
+  const onScene = e => e.target === canvas || (e.target.closest && e.target.closest('main') && !e.target.closest('.col'));
+
+  /* --- looking round, from outside: drag the scene, or swipe sideways, and the view goes all the way round the train (depth.js turns it).
+     Up and down stays with the page. The left and right arrow keys do the same; once the train is off again the view comes home by itself --- */
+  const hint = document.getElementById('lookhint'), looking = () => !cab && !(root.classList.contains('walking')) && !root.classList.contains('xp-on');
+  let hand = null, letGo = -1e4;
+  const lookSeen = () => { if (hint) { hint.classList.remove('on'); setTimeout(() => { hint.hidden = true; }, 700); } try { localStorage.setItem('aditya-line-look-seen', '1'); } catch (e) {} };
+  const drop = still => { if (!hand) return; const h = hand; hand = null; root.classList.remove('looking'); if (h.on) { letGo = performance.now(); depth.turn.drop(still || performance.now() - h.t > 90); } };
+  addEventListener('pointerdown', e => {
+    if (hand || !e.isPrimary || !looking() || (e.pointerType === 'mouse' && e.button !== 0)) return;
+    const touch = e.pointerType !== 'mouse';
+    if (touch ? !(e.target === canvas || (e.target.closest && e.target.closest('main') && !e.target.closest('input, [contenteditable]'))) : !onScene(e)) return;
+    hand = { id: e.pointerId, x: e.clientX, y: e.clientY, x0: e.clientX, y0: e.clientY, t: performance.now(), on: false, touch };
+  }, { passive: true });
+  addEventListener('pointermove', e => {
+    if (!hand || e.pointerId !== hand.id) return;
+    if (!looking()) { drop(true); return; }
+    if (!hand.on) {
+      const dx = Math.abs(e.clientX - hand.x0), dy = Math.abs(e.clientY - hand.y0);
+      if (hand.touch ? dx < 12 || dx < dy * 1.2 : Math.max(dx, dy) < 5) return;
+      hand.on = true; hand.x = e.clientX; hand.y = e.clientY; hand.t = performance.now(); depth.turn.grab(); root.classList.add('looking'); lookSeen();
+      try { root.setPointerCapture(e.pointerId); } catch (x) {}
+      const sel = window.getSelection && getSelection(); if (sel && sel.removeAllRanges) sel.removeAllRanges();
+    }
+    const now = performance.now(), dt = (now - hand.t) / 1000;
+    depth.turn.move((e.clientX - hand.x) / Math.max(420, Math.min(W, 1500)) * (hand.touch ? 210 : 230), hand.touch ? 0 : (e.clientY - hand.y) / H * 24, dt); hand.x = e.clientX; hand.y = e.clientY; hand.t = now;
+  }, { passive: true });
+  addEventListener('pointerup', e => { if (hand && e.pointerId === hand.id) drop(false); }, { passive: true });
+  addEventListener('pointercancel', e => { if (hand && e.pointerId === hand.id) drop(true); }, { passive: true });
+  addEventListener('blur', () => { drop(true); depth.turn.key(0); });
+  // a press on the open scene doesn't start marking the words beside it, and the end of a drag is no click
+  addEventListener('mousedown', e => { if (e.button === 0 && looking() && onScene(e)) { e.preventDefault(); const a = document.activeElement; if (a && a !== document.body && a.blur) a.blur(); } });
+  addEventListener('click', e => { if (performance.now() - letGo < 250) { e.preventDefault(); e.stopPropagation(); } }, true);
+  addEventListener('keydown', e => {
+    if ((e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') || !looking() || e.metaKey || e.ctrlKey || e.altKey || e.shiftKey || e.defaultPrevented || (e.target.closest && e.target.closest('input, textarea, select, [contenteditable]'))) return;
+    e.preventDefault(); depth.turn.key(e.key === 'ArrowLeft' ? -1 : 1); lookSeen();
+  });
+  addEventListener('keyup', e => { if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') depth.turn.key(0); });
+  // a word about it, once: when the train has come in and the visitor has had a moment to look
+  if (hint) {
+    let seen = false; try { seen = !!localStorage.getItem('aditya-line-look-seen'); } catch (e) {}
+    if (!seen) { let n = 0; const id = setInterval(() => { if (opening.on || !looking() || document.hidden || root.classList.contains('looking') || progress() > N - 1.5) return; if (++n < 3) return; clearInterval(id); if (hint.classList.contains('done')) return; hint.hidden = false; void hint.offsetWidth; hint.classList.add('on', 'done'); setTimeout(() => hint.classList.remove('on'), 9000); setTimeout(() => { hint.hidden = true; }, 9800); }, 1000); }
+  }
 
   /* --- riding round the loop: going back to Departure from the far end goes forward --- */
   const ACC = 42;                                   // how fast the train can pick up speed (units per second, each second)
@@ -1056,7 +1160,7 @@ if (!renderer) {
   const eye = new T.Vector3(), fLook = new T.Vector3(), fA = new T.Vector3(), fB = new T.Vector3(), cabE = new T.Euler(0, 0, 0, 'YXZ');
   let fSnap = true, lean = 0, glance = 0, hYaw = 0, hPitch = 0, jolt = 0, joltV = 0, swZ = 0, swZv = 0, swX = 0, swXv = 0, accS = 0, prevVel = 0, needle = 0;
   function setCab(on) {
-    cab = on; first = true; fSnap = true;
+    cab = on; first = true; fSnap = true; drop(true); depth.turn.home();
     train.forEach(g => { g.visible = !on; });
     applyProj();
     root.classList.toggle('in-cab', on);
@@ -1170,17 +1274,16 @@ if (!renderer) {
   function putAway() { clearTimeout(shotT); shotEl.classList.remove('on'); shotT = setTimeout(() => { shotEl.hidden = true; }, 600); }
   if (shotEl) { shotEl.addEventListener('click', putAway); addEventListener('scroll', () => { if (shotEl.classList.contains('on') && overWords()) putAway(); }, { passive: true }); }
   // tap him (in the scene, not on the words) and he takes one for you
-  const onScene = e => e.target === canvas || (e.target.closest && e.target.closest('main') && !e.target.closest('.col'));
   const ndc = e => [e.clientX / W * 2 - 1, 1 - e.clientY / H * 2];
   // (iPhones send no click for a tap on the open scene, so a finger's tap is read from the touch itself)
   let downAt = null, fingerT = -1e4;
-  const tapped = e => { if (life && !walking && onScene(e) && !life.tapAt(e.clientX, e.clientY, { camera })) life.pointer(...ndc(e), true); };
+  const tapped = e => { if (life && !walking && performance.now() - letGo > 250 && onScene(e) && !life.tapAt(e.clientX, e.clientY, { camera })) life.pointer(...ndc(e), true); };
   addEventListener('click', e => { if (performance.now() - fingerT > 700) tapped(e); });
   addEventListener('pointerdown', e => { downAt = e.pointerType === 'touch' && e.isPrimary ? [e.clientX, e.clientY, e.timeStamp] : null; }, { passive: true });
   addEventListener('pointerup', e => { if (downAt && Math.hypot(e.clientX - downAt[0], e.clientY - downAt[1]) < 12 && e.timeStamp - downAt[2] < 500) { fingerT = performance.now(); tapped(e); } downAt = null; }, { passive: true });
   let hovT = 0;
   addEventListener('pointermove', e => {
-    if (!life || walking || e.pointerType === 'touch' || e.timeStamp - hovT < 80) return; hovT = e.timeStamp;
+    if (!life || walking || (hand && hand.on) || e.pointerType === 'touch' || e.timeStamp - hovT < 80) return; hovT = e.timeStamp;
     const open = onScene(e); if (open) life.pointer(...ndc(e), false);
     const q = open && life.meAt(camera); root.classList.toggle('on-me', !!q && Math.hypot(q.x - e.clientX, q.y - e.clientY) < q.r);
   }, { passive: true });
@@ -1308,7 +1411,7 @@ if (!renderer) {
   function board() {
       if (cab) setCab(false);
       opening.on = false;
-      walking = true; stopTarget = null; stopAt = -1; arrivedT = 0; loopMode = false; chimeT = -1; doorsClosing = false; prevSvc = null;
+      walking = true; drop(true); depth.turn.home(); stopTarget = null; stopAt = -1; arrivedT = 0; loopMode = false; chimeT = -1; doorsClosing = false; prevSvc = null;
       const off = trainS - lastS; trainS = ((trainS % L) + L) % L; lastS = trainS - off;
       runV = Math.min(runV, 20);
       // boarded at a platform: the train waits there first, a little less than a full stop
@@ -1403,7 +1506,7 @@ if (!renderer) {
     walkBtn.addEventListener('click', () => { if (walking) stepOff(); else enterWalk(); });
     addEventListener('keydown', e => { if (e.key === 'Escape' && walking && !seated && !e.defaultPrevented) stepOff(); });
   }
-  let lastWalkLed = '', signsWalking = false;
+  let campusMin = -1, lastWalkLed = '', signsFor = -1;
   function walkBoard(cp) {
     let k, t;
     const ci = Math.round(cp), near = Math.abs(cp - ci) < 0.1;
@@ -1472,7 +1575,7 @@ if (!renderer) {
     const cp = sToP(trainS);
     train.forEach((g, k) => { placeCar(g, trainS - k * 5.6); g.updateMatrix(); });
     // the station name boards: on the platforms, except while you walk the coaches, when they stand beside the cab
-    if (signsWalking !== walking) { signsWalking = walking; stInfo.forEach(si => { si.signG.visible = !walking; }); }
+    { const v = walking ? 2 : cab ? 1 : 0; if (signsFor !== v) { signsFor = v; stInfo.forEach(si => { si.signG.visible = v === 1; si.signO.visible = v === 0; }); } }      // beside the driver's cab, or at the far end; in the coaches walk.js has its own
     if (walking && walk.setSigns) walk.setSigns([
       svcK >= 0 && svcTarget !== null ? { map: stInfo[svcK].signMap, offset: svcTarget - trainS } : null,
       prevSvc ? { map: stInfo[prevSvc.k].signMap, offset: prevSvc.target - trainS, leaving: true } : null
@@ -1602,6 +1705,7 @@ if (!renderer) {
         const u = (cabWetU.uT.value / PW) % 1; cabBits.wiper.rotation.z = 0.07 + (u < 0.5 ? u * 2 : 2 - u * 2) * (Math.PI - 0.14);
       }
     }
+    { const m = Math.floor(sky.clock.minutes()); if (m !== campusMin) { campusMin = m; campusHands.forEach(([h, n]) => { h.rotation.z = -(m / 720) * Math.PI * 2; n.rotation.z = -(m / 60) * Math.PI * 2; }); } }
     beacon.visible = Math.sin(t * 3) > 0.2;
     lighthouse(outside); bhU.uTime.value = t; bhU.uA.value = weight(cp, 3, 1); bh.position.x = outside ? 3 * SP - 20 + 32 * smooth(0, 1, cp > 3 ? 1 : cp > 2.98 ? readK() : 0) : bhX; bh.lookAt(camera.position); bh.visible = bhU.uA.value > 0.01;
     petU.uTime.value = t; petU.uA.value = weight(cp, 5, 0.8) * 0.9; petals.visible = petU.uA.value > 0.01;

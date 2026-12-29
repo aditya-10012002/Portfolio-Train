@@ -18,34 +18,35 @@ window.AdityaDepth = function (T, o) {
      lx, ly, lz: what it looks at, from the middle of the engine (along the line, up, out to the camera's side);
      sx, sy: how far the picture is shifted from the middle of the open part of the screen (-1 … 1) */
   const WIDE = [
-    { at: [44, 20.5, 8.0, 2, 3.0, -3.5, 48, 0, 0] },
-    { at: [45, 19.5, 8.8, 2, 5.2, -4.5, 50, 0, 0] },
-    { at: [118, 19.5, 8.2, 1.5, 5.2, -5.5, 56, 0, 0], end: [62, 18.5, 8.6, 0, 4.6, -5, 54, 0, 0] },
-    { at: [54, 29, 10.2, 3.6, 4.4, -6, 44, 0, 0], end: [84, 34, 8.4, 11.5, 6.2, -6, 46, 0, 0] },
-    { at: [45, 20, 7.8, 2, 3.4, -4, 50, 0, 0], end: [72, 22, 8.8, 2, 3.8, -6, 48, 0, 0] },
-    { at: [45, 20, 8.2, 2, 4.2, -5, 50, 0, 0], end: [74, 22, 8.8, 2, 4.6, -6, 48, 0, 0] },
-    { at: [44, 20, 8.6, 2, 3.0, -3.5, 48, 0, 0] }
+    { at: [56, 28.3, 10.6, -3, 3.4, -4.5, 45, 0, 0] },
+    { at: [58, 28.3, 10.2, -3, 4.2, -5, 46, 0, 0] },
+    { at: [112, 28.3, 10.8, -3, 5.8, -5.5, 50, 0, 0], end: [74, 27.4, 10.6, -3, 5.2, -5, 50, 0, 0] },
+    { at: [58, 32.4, 11.5, 1.4, 4.4, -6, 44, 0, 0], end: [86, 34.2, 9.9, 10, 6.0, -6, 46, 0, 0] },
+    { at: [56, 28.3, 10, -3, 3.8, -4.5, 46, 0, 0], end: [80, 29.2, 10.6, -3, 4.2, -6, 46, 0, 0] },
+    { at: [56, 28.3, 10.2, -3, 4.4, -5, 46, 0, 0], end: [80, 29.2, 10.6, -3, 4.8, -6, 46, 0, 0] },
+    { at: [54, 28.3, 10.8, -3, 3.4, -4.5, 45, 0, 0] }
   ];
   const TALL = [
-    { at: [42, 24, 9.0, 1.4, 2.2, -2.2, 56, -0.2, 0.17] },
-    { at: [43, 22.5, 8.6, 1, 3.2, -3, 58, 0, 0] },
-    { at: [120, 23, 8.8, 2, 4.4, -4.5, 60, 0, 0], end: [64, 22, 9.2, 0.5, 4.0, -4, 58, 0, 0] },
-    { at: [50, 28, 6.8, 6, 4.2, -5, 52, 0, 0], end: [78, 30, 8.6, 10, 4.4, -5, 52, 0, 0] },
-    { at: [43, 23, 8.6, 1, 2.6, -3, 58, 0, 0], end: [68, 25, 9.4, 2, 3.4, -4.5, 56, 0, 0] },
-    { at: [43, 23, 8.8, 1, 3.4, -3.5, 58, 0, 0], end: [70, 25, 9.4, 2, 4.0, -4.5, 56, 0, 0] },
-    { at: [42, 23.5, 9.0, 1, 2.2, -2.5, 57, 0, 0] }
+    { at: [54, 29.2, 11.2, -2.4, 2.6, -3.4, 56, -0.1, 0.12] },
+    { at: [55, 28.3, 10.8, -2.4, 3.2, -3.6, 57, 0, 0] },
+    { at: [112, 28.3, 11, -2, 4.4, -4.5, 59, 0, 0], end: [74, 28.3, 11.2, -2.4, 4.0, -4, 57, 0, 0] },
+    { at: [56, 32.4, 9.7, 4, 4.4, -5, 53, 0, 0], end: [80, 34.2, 10, 9, 4.8, -5, 53, 0, 0] },
+    { at: [55, 28.3, 10.6, -2.4, 3.0, -3.6, 57, 0, 0], end: [76, 29.2, 11.2, -2.4, 3.4, -4.5, 56, 0, 0] },
+    { at: [55, 28.3, 10.8, -2.4, 3.6, -4, 57, 0, 0], end: [76, 29.2, 11.2, -2.4, 4.0, -4.5, 56, 0, 0] },
+    { at: [54, 28.8, 11.2, -2.4, 2.6, -3.2, 56, 0, 0] }
   ];
   // between stations: out over the crossing, low past the bridge, up over the tunnel's hill, along the sea, toward the mountain, and round the back
   const WAY = [
-    [116, 21, 5.6, 4, 3.0, -3, 46, 0, 0], [70, 18, 2.9, 1, 4.0, -3, 50, 0, 0], [84, 28, 16, 3, 2.5, -1, 44, 0, 0], [122, 22, 6.2, 5, 3.4, -5, 46, 0, 0],
-    [62, 22, 6.6, 1, 3.4, -5, 46, 0, 0], [122, 21, 4.6, 5, 5.0, -5, 48, 0, 0], [100, 24, 9, 2, 3.4, -2, 44, 0, 0]
+    [112, 29, 8.2, 0, 3.2, -4, 47, 0, 0], [72, 25, 4.6, -1, 4.0, -4, 50, 0, 0], [84, 34, 17, 1, 2.8, -2, 45, 0, 0], [118, 30, 8.8, 1, 3.6, -5, 47, 0, 0],
+    [66, 30, 9.2, -2, 3.6, -5, 47, 0, 0], [118, 29, 7.4, 1, 5.0, -5, 49, 0, 0], [100, 30, 11, 0, 3.4, -2, 45, 0, 0]
   ];
-  const OPEN = [45, 21, 2.2, -5, 3.4, -1.5, 42, 0, 0];     // the first seconds: low in the grass beside the line; as the train pulls in, the camera rises over the platform
+  const OPEN = [50, 25, 2.4, -6, 3.6, -1.5, 44, 0, 0];     // the first seconds: low in the grass beside the line; as the train pulls in, the camera rises over the platform
   const REACH = 250;                                       // by here the haze is complete, so nothing beyond is drawn (the far ranges, the clouds and the big mountain are their own affair)
+  const near = new Float32Array(N), CUT = window.AdityaDepth.cut;                       // x: how far the way through reaches (0: nothing to clear)
   const pose = new Float64Array(9), want = new Float64Array(9), tmp = new Float64Array(9);
   const put = (out, a) => { for (let i = 0; i < 9; i++) out[i] = a[i]; return out; }, blend = (out, b, k) => { for (let i = 0; i < 9; i++) out[i] += (b[i] - out[i]) * k; return out; };
   const pos = new T.Vector3(), look = new T.Vector3(), open = { x: 0, wx: 0, y: 0 };
-  let tall = false, fresh = true, swing = 0;
+  let tall = false, fresh = true;
   // where the open part of the screen is: beside the reading column, or above it on phones
   function measure(W, H, cols) {
     tall = W / H < 0.9;
@@ -53,6 +54,28 @@ window.AdityaDepth = function (T, o) {
       const c = r => clamp(0, 0.68, ((2 * r / W - 1) + 1) / 2 * 0.92); open.x = c(cols[0]); open.wx = c(cols[1]); open.y = 0.02;
     }
     fresh = true;
+  }
+  /* looking round. a, v: how far and how fast it is turned (degrees); y: how much higher; lx, ly: what the pointer's lean stood at when the hand took hold,
+     so letting go never makes the picture jump; up: how steeply the camera has to look down to see over things */
+  const turn = { a: 0, v: 0, y: 0, lx: 0, ly: 0, mx: 0, my: 0, held: false, was: false, back: false, key: 0, up: 0 };
+  const look360 = {
+    grab() { turn.held = true; turn.back = false; turn.v = 0; },
+    move(deg, up, dt) { turn.a += deg; turn.y = clamp(-9, 16, turn.y + up); turn.v = mix(turn.v, deg / Math.max(dt, 0.008), 0.35); },
+    drop(still) { turn.held = false; if (still || reduce) turn.v = 0; else turn.v = clamp(-260, 260, turn.v); },
+    key(k) { if (reduce) { if (k) turn.a += k * 15; } else turn.key = k; },
+    home() { turn.a = turn.v = turn.y = turn.lx = turn.ly = turn.key = 0; turn.held = false; },
+    get turned() { return Math.abs(((turn.a + 180) % 360 + 360) % 360 - 180); }
+  };
+  // roofs and walls the camera has to clear, by squares of ten
+  const roofs = new Map(), land = new Map(), sq = (x, z) => Math.floor(x / 10) * 4096 + Math.floor(z / 10);
+  function roof(x, z, hw, hd, top) { for (let i = Math.floor((x - hw - 1) / 10); i <= Math.floor((x + hw + 1) / 10); i++) for (let k = Math.floor((z - hd - 1) / 10); k <= Math.floor((z + hd + 1) / 10); k++) { const q = i * 4096 + k; if (!roofs.has(q)) roofs.set(q, []); roofs.get(q).push([x, z, hw + 1, hd + 1, top]); } }
+  const over = (x, z) => { const i = Math.round(x / 2), k = Math.round(z / 2), q = i * 8192 + k; let h = land.get(q); if (h === undefined) { h = o.ground(i * 2, k * 2); for (const b of roofs.get(sq(i * 2, k * 2)) || []) if (Math.abs(i * 2 - b[0]) < b[2] && Math.abs(k * 2 - b[1]) < b[3] && b[4] > h) h = b[4]; land.set(q, h); } return h; };
+  // the slope from the platform up to the lens that leaves everything on the way below it
+  const FAN = [[0, 0], [7, 0.02], [-7, 0.02], [15, 0.06], [-15, 0.06], [24, 0.13], [-24, 0.13]];
+  function climb(at, b, R) {
+    let need = 0;
+    for (const [d, less] of FAN) { const c = Math.cos(b + d * RAD), s = Math.sin(b + d * RAD); for (let t = 9; t <= R + 1.5; t += 1.7) { const k = (over(at.x + c * t, at.z + s * t) + 1.6 - at.y) / t - less; if (k > need && k < 0.85) need = k; } }
+    return need;
   }
   function station(out, i, read) { const s = (tall ? TALL : WIDE)[i]; put(out, s.at); if (s.end) blend(out, s.end, smooth(0, 1, read)); return out; }
   /* e: camera, dt, t, cp (where the train is, in stations), vel, x, z (the middle of the engine), hx, hz (which way it faces),
@@ -71,13 +94,35 @@ window.AdityaDepth = function (T, o) {
     if (window.__pose) put(want, window.__pose);
     const snap = e.first || fresh || reduce; fresh = false;
     if (snap) put(pose, want); else blend(pose, want, 1 - Math.exp(-e.dt * (e.opening !== null ? 9 : 3.6)));
-    // the pointer turns the whole little world a few degrees; left alone, the camera breathes
-    const drift = reduce ? 0 : 1, a = (pose[0] - e.mx * 15 + drift * (2.1 * Math.sin(e.t * 0.23) + 0.6 * Math.sin(e.t * 0.61))) * RAD, r = pose[1], y = pose[2] - e.my * 3.4 + drift * 0.22 * Math.sin(e.t * 0.31 + 1);
-    const sx = -e.hz, sz = e.hx, ca = Math.cos(a) * r, sa = Math.sin(a) * r;
-    pos.set(e.x + e.hx * ca + sx * sa, Math.max(1.1, y), e.z + e.hz * ca + sz * sa);
-    pos.y = Math.max(pos.y, o.ground(pos.x, pos.z) + 1.5);
+    // where that puts the lens, before anyone looks round
+    const drift = reduce ? 0 : 1, a = pose[0] * RAD, r = pose[1], sx = -e.hz, sz = e.hx, ca = Math.cos(a) * r, sa = Math.sin(a) * r;
+    pos.set(e.x + e.hx * ca + sx * sa, pose[2], e.z + e.hz * ca + sz * sa);
     look.set(e.x + e.hx * pose[3] + sx * pose[5], pose[4], e.z + e.hz * pose[3] + sz * pose[5]);
+    // looking round: the pointer leans the world a little, a drag or a sideways swipe turns it all the way; left alone, the camera breathes
+    const on = Math.abs(e.vel) > 2.5 && e.opening === null, lx = reduce ? 0 : e.mx * 44, ly = reduce ? 0 : -e.my * 5;
+    if (turn.held) { if (turn.was) { turn.lx += lx - turn.mx; turn.ly += ly - turn.my; } } // (held: the lean waits)
+    turn.mx = lx; turn.my = ly; turn.was = turn.held;
+    if (turn.key && !turn.held) turn.v += (turn.key * 70 - turn.v) * Math.min(1, e.dt * 8);
+    if (!turn.held) {
+      turn.a += turn.v * e.dt; turn.v *= Math.exp(-e.dt * 4);
+      if (on) turn.back = true; else if (turn.key) turn.back = false;
+      if (turn.back) {                                          // the train is off again: the view comes home, the shorter way
+        const w = reduce ? 1 : 1 - Math.exp(-e.dt * 1.7); turn.a = ((turn.a + 180) % 360 + 360) % 360 - 180; turn.a -= turn.a * w; turn.y -= turn.y * w; turn.lx -= turn.lx * w; turn.ly -= turn.ly * w; if (Math.abs(turn.a) + Math.abs(turn.y) < 0.05 && !on) turn.back = false;
+      }
+    }
+    const dx = pos.x - look.x, dz = pos.z - look.z, R = Math.hypot(dx, dz), b0 = Math.atan2(dz, dx);
+    const b = b0 + (turn.a + turn.lx - lx + drift * (2.1 * Math.sin(e.t * 0.23) + 0.6 * Math.sin(e.t * 0.61))) * RAD;
+    let y = clamp(1.6, 30, pos.y + ly - turn.ly + drift * 0.22 * Math.sin(e.t * 0.31 + 1));
+    // over what stands in the way: hills, roofs. The camera climbs until it sees the platform across them
+    const up = climb(look, b, R), g = turn.up; turn.up = snap ? up : g + (up - g) * (1 - Math.exp(-e.dt * (up > g ? 5 : 1.6)));
+    { const least = look.y + turn.up * R; y = Math.max(y, least); y = turn.y > 0 ? Math.min(34, y + turn.y) : Math.max(1.6, Math.min(y, Math.max(least, y + turn.y))); }
+    pos.set(look.x + Math.cos(b) * R, y, look.z + Math.sin(b) * R);
+    pos.y = Math.max(pos.y, o.ground(pos.x, pos.z) + 1.6);
     const c = e.camera; c.position.copy(pos); c.lookAt(look);
+    // whatever still stands between the lens and the platform (a tower, a picture board, the tree nearby) thins out in the middle, so there is always a way through
+    CUT.value.x = Math.max(0, pos.distanceTo(look) - 8);
+    const far = Math.abs(((((turn.a + turn.lx - lx) + 180) % 360 + 360) % 360) - 180), stay = e.opening !== null ? 1 : 1 - smooth(26, 50, far);
+    for (let k = 0; k < N; k++) { let q = Math.abs(((e.cp - k) % N + N) % N); q = Math.min(q, N - q); near[k] = stay * smooth(0.34, 0.12, q); }
     // a lens that looks past the reading column: the picture is shifted, not turned, so uprights stay upright
     const w3 = clamp(0, 1, 1 - Math.abs(e.cp - 3) * 1.6), ox = open.x + (open.wx - open.x) * smooth(0, 1, w3) + pose[7], oy = open.y + pose[8];
     c.fov = pose[6]; c.near = 0.8; c.far = REACH + 2; c.updateProjectionMatrix(); c.projectionMatrix.elements[8] = -ox; c.projectionMatrix.elements[9] = -oy; c.projectionMatrixInverse.copy(c.projectionMatrix).invert();
@@ -86,7 +131,7 @@ window.AdityaDepth = function (T, o) {
   /* ---------- a tree near the lens at most stations ----------
      one of its boughs hangs into the top corner of the picture and slides against everything behind it as the camera moves. Blossom, leaves,
      red maple or bare twigs with snow on them, by the season. Each is set out from its station's own framing */
-  const BR = [['blossom', 6.4, 0.5, 1.5], ['leaf', 6.6, 2.2, 1.75], null, null, ['leaf', 6.6, 0.55, 1.6], ['blossom', 6.4, 0.4, 1.9], ['maple', 6.6, 0.55, 1.6]];
+  const BR = [['blossom', 6.4, 0.5, 1.5], ['leaf', 6.6, 3.1, 1.95], null, null, ['leaf', 6.6, 0.55, 1.6], ['blossom', 6.4, 0.4, 1.9], ['maple', 6.6, 0.55, 1.6]];
   const BC = {
     spring: { blossom: ['#f7c4d4', '#f3a9c1', '#fbdde6', '#f1b5c8'], leaf: ['#a8cf62', '#8fbf55', '#bcd97a'], maple: ['#b9cf62', '#a3c257', '#c98a4a'], n: 1 },
     summer: { blossom: ['#6fa84e', '#5d9645', '#83b75a'], leaf: ['#5f9a47', '#4f893f', '#77ad55'], maple: ['#6da24c', '#5b9244', '#80b058'], n: 0.9 },
@@ -94,17 +139,24 @@ window.AdityaDepth = function (T, o) {
     winter: { blossom: ['#eef3fb', '#dde6f5'], leaf: ['#eef3fb', '#dde6f5'], maple: ['#eef3fb', '#dde6f5'], n: 0.34, snow: true },
     bare: { blossom: ['#8a6e60', '#9c7f70'], leaf: ['#8a6e60', '#9c7f70'], maple: ['#8a5f4c', '#9c7060'], n: 0.16 }                // a winter without snow: buds
   };
-  const BU = { uBT: { value: 0 }, uBW: { value: 1 } }, brMat = new T.MeshStandardMaterial({ vertexColors: true, flatShading: true, roughness: 0.95, side: T.DoubleSide });
-  brMat.onBeforeCompile = sh => { Object.assign(sh.uniforms, BU); sh.vertexShader = 'attribute vec2 aB; uniform float uBT, uBW;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n  { float a = uBT * 1.3 + aB.y; transformed += vec3(sin(a) * 0.5, sin(a * 1.7 + 1.0) * 0.55, cos(a * 0.8)) * aB.x * uBW; }'); };
-  { const f = brMat.onBeforeCompile; brMat.onBeforeCompile = sh => { f(sh); sh.fragmentShader = sh.fragmentShader.replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\n  reflectedLight.indirectDiffuse *= 1.9;'); }; }      // thin things let the light through
-  brMat.customProgramCacheKey = () => 'branch';
-  const brMesh = [], brCast = [], feet = [], knob = new T.IcosahedronGeometry(1, 0).attributes.position, castMat = new T.MeshBasicMaterial({ colorWrite: false, depthWrite: false }); let brKey = '', stations = null, white = false;
+  const BU = { uBT: { value: 0 }, uBW: { value: 1 } };
+  // each tree has its own share of being there (uShow): only the one at this station shows, and only while the view is near the framing it was set out for
+  const brMat = () => {
+    const show = { value: 0 }, m = new T.MeshStandardMaterial({ vertexColors: true, flatShading: true, roughness: 0.95, side: T.DoubleSide }); m.defines = Object.assign({}, m.defines, { MATTE: '' }); m.userData.show = show;
+    m.onBeforeCompile = sh => {
+      Object.assign(sh.uniforms, BU, { uShow: show }); sh.vertexShader = 'attribute vec2 aB; uniform float uBT, uBW;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n  { float a = uBT * 1.3 + aB.y; transformed += vec3(sin(a) * 0.5, sin(a * 1.7 + 1.0) * 0.55, cos(a * 0.8)) * aB.x * uBW; }');
+      sh.fragmentShader = 'uniform float uShow;\n' + sh.fragmentShader.replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\n  reflectedLight.indirectDiffuse *= 1.9;')      // thin things let the light through
+        .replace('void main() {', 'void main() {\n  if ( uShow < 1.0 && fract( 52.9829189 * fract( dot( floor( gl_FragCoord.xy ), vec2( 0.06711056, 0.00583715 ) ) ) ) >= uShow ) discard;');
+    };
+    m.customProgramCacheKey = () => 'branch'; return clear(m, 0.13, 0.23);
+  };
+  const brMesh = [], feet = []; let brKey = '', stations = null, white = false;
   function branches(se, snow) {
     white = snow > (white ? 0.15 : 0.3); const season = se === 'winter' && !white ? 'bare' : se;
     const key = season + (tall ? 't' : 'w'); if (!stations || key === brKey) return; brKey = key;
     const c = new T.Color(), pal = BC[season], set = tall ? TALL : WIDE; let seed = 7; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
     BR.forEach((q, i) => {
-      if (!q) return; const pos = [], col = [], bend = [], cast = [], [kind, D, v0, up] = q, st = stations[i], [a, r, y, lx, ly, lz] = set[i].at, C = Math.cos(st.a), S = Math.sin(st.a);
+      if (!q) return; const pos = [], col = [], bend = [], [kind, D, v0, up] = q, st = stations[i], [a, r, y, lx, ly, lz] = set[i].at, C = Math.cos(st.a), S = Math.sin(st.a);
       const cx = Math.cos(a * RAD) * r, cz = Math.sin(a * RAD) * r, F = [lx - cx, ly - y, lz - cz], fl = Math.hypot(...F), f = F.map(n => n / fl), R = [-f[2], 0, f[0]], rl = Math.hypot(...R); R[0] /= rl; R[2] /= rl;
       const U = [-f[1] * f[0], 1 - f[1] * f[1], -f[1] * f[2]], ul = Math.hypot(...U); U.forEach((n, k) => { U[k] = n / ul; });
       // a point u to the right, w up and d ahead of the lens, in the world
@@ -121,8 +173,6 @@ window.AdityaDepth = function (T, o) {
         const hex = pal[kind][Math.floor(rnd() * pal[kind].length)], g = pal.snow ? (rnd() - 0.5) * 0.7 : rnd() * TAU, t = pal.snow ? -0.5 : (rnd() - 0.5) * 1.6, w = size * (pal.snow ? 0.24 : kind === 'blossom' ? 0.62 : 0.4), X = [Math.cos(g), Math.sin(g) * Math.cos(t), Math.sin(g) * Math.sin(t)], Yv = [-Math.sin(g), Math.cos(g) * Math.cos(t), Math.cos(g) * Math.sin(t)], at = (m, n, z) => [O[0] + X[0] * m + Yv[0] * n, O[1] + X[1] * m + Yv[1] * n, O[2] + X[2] * m + Yv[2] * n + z];
         const A = at(-size * 0.5, 0, 0), B = at(size * 0.5, 0, 0), k = 0.86 + rnd() * 0.22; tri(A, at(0, w, 0.04), B, hex, k, 0.035, ph); tri(A, B, at(0, -w, 0.04), hex, k * 0.86, 0.035, ph);
       };
-      // what the shadow is made of: a few round clumps and the trunk. Hundreds of single leaves would only make a ragged stain of it
-      const clump = (O, r) => { if (!pal.snow && season !== 'bare') for (let k = 0; k < knob.count; k++) cast.push(...W([O[0] + knob.getX(k) * r, O[1] + knob.getY(k) * r * 0.8, O[2] + knob.getZ(k) * r])); };
       // a bough from A to B: it droops at the end, twigs hang from it, and the leaves from them
       const bark = kind === 'maple' ? '#5d4036' : '#54423a';
       const bough = (A0, B0, r0, K, twigs, many, size, len0, id) => {
@@ -133,14 +183,14 @@ window.AdityaDepth = function (T, o) {
             const e = rnd(), O = P0.map((n, q2) => n + (P1[q2] - n) * e), len = len0 * (0.6 + rnd()), dir = pal.snow ? -0.1 - rnd() * 1.2 : -0.5 - rnd() * 1.9, E = [O[0] + Math.cos(dir) * len * 0.9, O[1] + Math.sin(dir) * len * (pal.snow ? 0.7 : 1), O[2] + (rnd() - 0.5) * len * 1.2], ph = id * 3 + k + m; stick(O, 0.022, E, 0.007, bark, 0.02, ph);
             const nL = Math.round(many * pal.n); for (let z = 0; z < nL; z++) { const w = (z + rnd()) / nL, Q = O.map((n, q2) => n + (E[q2] - n) * w), sp = pal.snow ? 0.015 : size * 0.8; leaf([Q[0] + (rnd() - 0.5) * sp * 2, Q[1] + (rnd() - 0.5) * sp + (pal.snow ? 0.03 : 0), Q[2] + (rnd() - 0.5) * sp * 2], size * (0.75 + rnd() * 0.6), ph); }
           }
-          if (k > 1 && (size < 0.2 || k % 2 === 0)) clump([P1[0], P1[1] - len0 * 0.35, P1[2]], len0 * (0.42 + rnd() * 0.3)); P0 = P1;
+          P0 = P1;
         }
       };
       const near = kind === 'blossom' && !pal.snow ? 0.13 : 0.17, root = [v0 + 3.6, up + 1.0, D - 0.6], fork = clear([root[0] + 0.25, root[1] - 0.9, root[2] + 0.1], 6.8), top = clear([root[0] - 0.1, root[1] + 1.2, root[2] + 0.3], 6.2);
       bough(root, [v0 + 0.05, up + 0.25, D], 0.085, 7, pal.snow ? 3 : 4, 12, near, 0.55, i);
       // the rest of the tree stands just outside the picture, and shows once the camera has moved on
       const w0 = W(fork), foot = o.ground(w0[0], w0[2]) - 0.3, H = (w0[1] - foot) / Math.max(0.6, U[1]), low = clear([fork[0] + 0.75, fork[1] - H, fork[2] + 0.1], 7.1);
-      const wide = u => 0.17 + 0.09 * (1 - u) + 0.13 * Math.pow(1 - u, 6); const trunk0 = pos.length; let P = low; for (let k = 1; k <= 9; k++) { const u = k / 9, Q = low.map((n, m) => n + (fork[m] - n) * u); Q[0] += Math.sin(u * Math.PI * 1.5) * 0.16 * (1 - u * u); stick(P, wide(u - 1 / 9), Q, wide(u), bark, 0, 0, 7); P = Q; } cast.push(...pos.slice(trunk0));
+      const wide = u => 0.17 + 0.09 * (1 - u) + 0.13 * Math.pow(1 - u, 6); let P = low; for (let k = 1; k <= 9; k++) { const u = k / 9, Q = low.map((n, m) => n + (fork[m] - n) * u); Q[0] += Math.sin(u * Math.PI * 1.5) * 0.16 * (1 - u * u); stick(P, wide(u - 1 / 9), Q, wide(u), bark, 0, 0, 7); P = Q; }
       stick(fork, 0.16, root, 0.1, bark, 0.002, 0, 5); stick(fork, 0.15, top, 0.09, bark, 0.004, 0, 5);
       // its crown spreads every way, but never down into the picture
       const crown = 10; for (let k = 0; k < crown; k++) {
@@ -149,8 +199,7 @@ window.AdityaDepth = function (T, o) {
       }
       feet[i] = W(low);
       const g = new T.BufferGeometry(); g.setAttribute('position', new T.Float32BufferAttribute(pos, 3)); g.setAttribute('color', new T.Float32BufferAttribute(col, 3)); g.setAttribute('aB', new T.Float32BufferAttribute(bend, 2)); g.computeVertexNormals(); g.computeBoundingSphere();
-      if (brMesh[i]) { brMesh[i].geometry.dispose(); brMesh[i].geometry = g; } else { const m = brMesh[i] = new T.Mesh(g, brMat); m.renderOrder = -2; scene.add(m); }
-      if (!mobile) { const h = new T.BufferGeometry(); h.setAttribute('position', new T.Float32BufferAttribute(cast, 3)); h.computeBoundingSphere(); if (brCast[i]) { brCast[i].geometry.dispose(); brCast[i].geometry = h; } else { const m = brCast[i] = new T.Mesh(h, castMat); m.castShadow = true; scene.add(m); } }
+      if (brMesh[i]) { brMesh[i].geometry.dispose(); brMesh[i].geometry = g; } else { const m = brMesh[i] = new T.Mesh(g, brMat()); m.renderOrder = -2; m.visible = false; scene.add(m); }
     });
   }
 
@@ -222,7 +271,7 @@ window.AdityaDepth = function (T, o) {
 
   // e: out (is this the view from outside?), camera, hor, top, season, day, sea (0 … 1: how near the seaside station is), trains (are the cars drawn?)
   function update(e) {
-    ridges.visible = e.out; branches(e.season, e.snow); { brMesh.forEach(m => { m.visible = e.out; }); brCast.forEach(m => { m.visible = e.out; }); BU.uBT.value = reduce ? 0 : e.t; BU.uBW.value = e.wind; }
+    if (!e.out) CUT.value.x = 0; ridges.visible = e.out; branches(e.season, e.snow); { brMesh.forEach((m, i) => { m.visible = e.out && near[i] > 0.01; m.material.userData.show.value = near[i]; }); BU.uBT.value = reduce ? 0 : e.t; BU.uBW.value = e.wind; }
     if (e.out) {
       ridges.position.set(e.camera.position.x * 0.93 + 12, 0, e.camera.position.z * 0.9);
       RU.uHor.value.copy(e.hor); RU.uTone.value.copy(tone.set(LAND[e.season]).lerp(snowed, Math.min(1, e.snow * 1.5))).multiplyScalar(0.22 + 0.78 * e.day).lerp(e.top, 0.38); RU.uLow.value = 1 - 0.45 * e.sea;
@@ -291,14 +340,28 @@ window.AdityaDepth = function (T, o) {
     px = mx; py = my; c.style.transform = `rotateY(${(mx * 5).toFixed(2)}deg) rotateX(${(-my * 3.2).toFixed(2)}deg)`;
   }
 
+  // a material that thins out where it would stand between the lens and the platform (t0, t1: how wide the way through is, as slopes)
+  function clear(mat, t0 = 0.30, t1 = 0.44) {
+    const before = mat.onBeforeCompile, own = Object.prototype.hasOwnProperty.call(mat, 'customProgramCacheKey') ? mat.customProgramCacheKey : null;
+    mat.onBeforeCompile = (sh, q) => {
+      if (before) before.call(mat, sh, q); sh.uniforms.uCut = CUT;
+      sh.vertexShader = 'varying vec3 vCutP;\n' + sh.vertexShader.replace('#include <project_vertex>', '#include <project_vertex>\n  vCutP = - mvPosition.xyz;');
+      sh.fragmentShader = 'uniform vec2 uCut; varying vec3 vCutP;\n' + sh.fragmentShader.replace('void main() {', `void main() {
+        if ( uCut.x > 0.0 && vCutP.z < uCut.x ) { float w = length( vCutP.xy ) / max( vCutP.z, 0.01 ), k = max( smoothstep( ${t0.toFixed(2)}, ${t1.toFixed(2)}, w ), smoothstep( uCut.x - 3.0, uCut.x, vCutP.z ) ) * smoothstep( 1.5, 4.0, vCutP.z );
+          if ( k < 1.0 && fract( 52.9829189 * fract( dot( floor( gl_FragCoord.xy ), vec2( 0.06711056, 0.00583715 ) ) ) ) >= k ) discard; }`);
+    };
+    mat.customProgramCacheKey = () => 'cut' + t0 + (own ? own.call(mat) : before ? before.toString().length : ''); return mat;
+  }
+
   // surfaces without a highlight, and surfaces no platform lamp ever reaches, are drawn by shaders that leave those out
   function matte(root) { root.traverse(q => { for (const m of [].concat(q.material || [])) if (m.isMeshStandardMaterial && m.roughness >= 0.78 && !(m.defines && 'MATTE' in m.defines)) { m.defines = Object.assign({}, m.defines, { MATTE: '' }); m.needsUpdate = true; } }); }
 
-  return { camera, measure, matte, pose, focus, page, shade, sees, farOff, build, light, update, ridges, feet, get tall() { return tall; } };
+  return { camera, turn: look360, roof, clear, measure, matte, pose, focus, page, shade, sees, farOff, build, light, update, ridges, feet, get tall() { return tall; }, get middle() { return open.x; } };
 };
 
 /* haze by height and distance, written into every material that has fog. How thick the mist lies in the low ground travels in the
    thousands of the fog's far distance (so 5240 means: haze complete at 240, mist 0.5), as one number that three.js already hands to every shader. */
+window.AdityaDepth.cut = { value: { x: 0, y: 0 } };
 window.AdityaDepth.air = function (T) {
   const S = T.ShaderChunk; if (S.adityaAir) return; S.adityaAir = '1';
   S.fog_pars_vertex = '#ifdef USE_FOG\n varying float fogDepth;\n #ifndef FOG_EXP2\n  uniform float fogFar;\n #endif\n#endif';
