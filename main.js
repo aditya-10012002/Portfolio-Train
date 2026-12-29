@@ -33,12 +33,6 @@ function progress() {
   }
   return N - 1;
 }
-// how far through a station's words the visitor has read (0 … 1): the camera walks slowly round the platform with it
-function readK() {
-  const y = scrollY;
-  for (let i = 0; i < N; i++) if (y <= marks[i].d + 1 || i === N - 1) { const m = marks[i], end = i === N - 1 ? document.documentElement.scrollHeight - innerHeight : m.d; return end - m.a > 160 ? Math.min(1, Math.max(0, (y - m.a) / (end - m.a))) : 0; }
-  return 0;
-}
 let lastLed = '';
 function updateBoard(cp, moving, dir) {
   const here = Math.round(cp) % N;
@@ -188,7 +182,7 @@ if (!renderer) {
     const off = fixed || (dbg && !location.search.includes('auto'));
     const Qy = {
       get tier() { return tier; }, onChange: null,
-      apply() { root.classList.toggle('plain', tier > 0); renderer.setPixelRatio(Math.max(0.6, topPR * TIERS[tier].pr)); if (Qy.onChange) Qy.onChange(TIERS[tier]); },
+      apply() { renderer.setPixelRatio(Math.max(0.6, topPR * TIERS[tier].pr)); if (Qy.onChange) Qy.onChange(TIERS[tier]); },
       set(k) { k = Math.max(0, Math.min(TIERS.length - 1, k)); if (k === tier) return; tier = k; try { localStorage.setItem(QK, k); } catch (e) {} Qy.apply(); warm = 12; buf.length = 0; },
       // is it time to draw the shadows again? every frame while the train runs, now and then while it stands
       shadows(moving) { const t = TIERS[tier], e = moving ? t.run : t.still; return n++ % e === 0; },

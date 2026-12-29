@@ -525,21 +525,20 @@ html:not(.walking) .dock.aside:not(.open):not(:has(:focus-visible)){opacity:0;vi
 .cards:not(.board) .hero .fold{right:auto;left:24px;top:9px;min-height:30px;padding:0 9px 0 11px;font-size:12.5px}      /* his photo is pinned over the other corner */
 @media (min-width:901px){.words{transform-style:preserve-3d}}
 
-/* tracing paper: what passes behind can be made out, and the words stay easy to read. Thicker over a dark world; with no softening of what is
-   behind it on a machine that has enough to do; and plain paper for whoever asks their computer for less of this */
-.cards:not(.board){--pa:.7;--soft:blur(3px);--mute:#464138}
-.cards.dusk:not(.board){--pa:.8}
-.cards.plain:not(.board){--pa:.84;--soft:none}
-.cards:not(.board) .paper{background-color:rgba(242,234,216,var(--pa));-webkit-backdrop-filter:var(--soft);backdrop-filter:var(--soft)}
-.cards:not(.board) .sign{background:rgba(251,248,240,calc(var(--pa) + .08));-webkit-backdrop-filter:var(--soft);backdrop-filter:var(--soft)}
-.cards:not(.board) .ticket{background-color:rgba(233,223,200,calc(var(--pa) + .13))}
-.cards:not(.board) .news{background:rgba(14,13,12,calc(var(--pa) + .16))}
+/* tracing paper: what passes behind can be made out, and the words stay easy to read. Thicker over a dark world, and nearly plain paper for whoever
+   asks their computer for less of this. (No blur behind it: that has to be worked out again for every frame of a moving world) */
+.cards:not(.board){--pa:.78;--mute:#464138}
+.cards.dusk:not(.board){--pa:.85}
+.cards:not(.board) .paper{background-color:rgba(242,234,216,var(--pa))}
+.cards:not(.board) .sign{background:rgba(251,248,240,calc(var(--pa) + .05))}
+.cards:not(.board) .ticket{background-color:rgba(233,223,200,calc(var(--pa) + .06))}
+.cards:not(.board) .news{background:rgba(14,13,12,calc(var(--pa) + .08))}
 .cards:not(.board) .pub,.cards:not(.board) .social a,.cards:not(.board) .chips li{background:rgba(251,248,240,.72)}
 .cards:not(.board) .social a:hover{background:#fff}
 .cards:not(.board) .timetable tr.now td:first-child,.cards:not(.board) .pub-k{color:#7f1d0d}
 .cards:not(.board) .reads span{color:#11492f}
 .cards:not(.board) .stamp{opacity:1;background:rgba(246,239,224,.94)}.cards:not(.board) .stamp.run{color:#b5331e}
-@media (prefers-reduced-transparency:reduce){.cards:not(.board),.cards.dusk:not(.board){--pa:.92;--soft:none}}
+@media (prefers-reduced-transparency:reduce){.cards:not(.board),.cards.dusk:not(.board){--pa:.92}}
 
 /* the board: a strip along the bottom of a phone, a small sign in the corner of a computer */
 .board .stop{display:block;min-height:150svh;max-width:none;padding:0;perspective:none}
