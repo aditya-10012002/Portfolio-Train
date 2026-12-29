@@ -62,7 +62,7 @@ window.AdityaGlow = function (T, o) {
 
   /* the lighthouse's beam: two long cones turning about the lamp */
   function beam(x, y, z) {
-    const p = [], col = [], n = 14, len = 78, r0 = 0.5, r1 = 6.5;
+    const p = [], col = [], nor = [], n = 20, len = 78, r0 = 0.5, r1 = 6.5;
     for (const s of [0, Math.PI]) for (let i = 0; i < n; i++) {
       const V = (a, u) => { const r = r0 + (r1 - r0) * u, X = len * u; return [Math.cos(s) * X, Math.sin(a) * r, Math.cos(a) * r]; };
       const a = i / n * TAU, b = (i + 1) / n * TAU;
@@ -70,9 +70,17 @@ window.AdityaGlow = function (T, o) {
       for (let k = 0; k < 3; k++) {
         p.push(...V(a, steps[k]), ...V(b, steps[k]), ...V(b, steps[k + 1]), ...V(a, steps[k]), ...V(b, steps[k + 1]), ...V(a, steps[k + 1]));
         for (const q of [k, k, k + 1, k, k + 1, k + 1]) col.push(lum[q], lum[q] * 0.93, lum[q] * 0.72);
+        for (const q of [a, b, b, a, b, a]) nor.push(0, Math.sin(q), Math.cos(q));
       }
     }
-    beamM = new T.Mesh(geo(p, col), additive({ side: T.DoubleSide })); beamM.position.set(x, y, z); beamM.frustumCulled = false; beamM.renderOrder = 4; scene.add(beamM);
+    // seen from the low camera it passes overhead: where the cone turns away from the eye it fades, so the light has no outline
+    const g = geo(p, col), m = additive({ side: T.DoubleSide }); g.setAttribute('normal', new T.Float32BufferAttribute(nor, 3));
+    m.onBeforeCompile = sh => {
+      sh.vertexShader = 'varying float vE;\n' + sh.vertexShader.replace('#include <project_vertex>', '#include <project_vertex>\n  vE = abs(dot(normalize(normalMatrix * normal), normalize(mvPosition.xyz)));');
+      sh.fragmentShader = 'varying float vE;\n' + sh.fragmentShader.replace('#include <color_fragment>', '#include <color_fragment>\n  diffuseColor.rgb *= smoothstep(0.0, 0.8, vE);');
+    };
+    m.customProgramCacheKey = () => 'beam';
+    beamM = new T.Mesh(g, m); beamM.position.set(x, y, z); beamM.frustumCulled = false; beamM.renderOrder = 4; scene.add(beamM);
   }
 
   /* light from the train's windows, falling on the ground beside each car */
