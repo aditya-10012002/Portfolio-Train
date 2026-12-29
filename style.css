@@ -586,8 +586,18 @@ html:not(.walking) .dock.aside:not(.open):not(:has(:focus-visible)){opacity:0;vi
 .sheet .words{margin:0 -12px 0 -16px;padding:0 12px 0 16px;overflow:hidden auto}
 .sheet:not(.tucked) .words{border-top:1px solid rgba(28,26,23,.14);background:var(--paper);padding-top:14px;padding-bottom:16px;gap:14px}
 .sheet .note{border-radius:12px;font-size:14px;line-height:1.4}
-.sheet .foot{padding-bottom:calc(var(--foot,120px) + 14px)}
+.sheet .foot{padding:18px 16px calc(18px + env(safe-area-inset-bottom));border-radius:0}
 .sheet.side .col,.sheet.side .col.wide{left:max(10px,env(safe-area-inset-left));right:auto;width:min(420px,52vw);margin:0;max-height:calc(100svh - 72px)}
-.board .lookhint{bottom:calc(var(--foot,120px) + 16px);left:50%}
+.sheet .lookhint{bottom:calc(var(--foot,120px) + 16px);left:50%}
 .sheet.side:not(.tucked) .hero-pic{display:none}.sheet.side .tickets,.sheet.side .stamps{grid-template-columns:minmax(0,1fr)}.tucked.sheet.side .tickets{grid-template-columns:repeat(5,minmax(0,1fr))}
 @media (max-width:359px){.tucked .way svg{display:none}}
+/* at the end of the line the board rides up on the footer, as the last thing on the page */
+.board main{z-index:3}
+.board .stop:last-child{display:flex;align-items:flex-end}
+.board .stop:last-child .col{position:sticky;left:auto;right:auto;margin:0 0 0 clamp(20px,5vw,72px)}
+.sheet .stop:last-child .col{width:100%;margin:0 auto}
+.sheet.side .stop:last-child .col{width:min(420px,52vw);margin:0 0 0 max(10px,env(safe-area-inset-left))}
+/* a phone on its side has little height to give: the short forms get shorter still */
+.tucked.side .hero .news{display:none}.tucked.side .hero .ways{margin-bottom:12px}
+.tucked.sheet.side .tickets{grid-template-columns:repeat(10,minmax(0,1fr));gap:5px}.tucked.side .snap{padding:2px 2px 4px}
+.tucked.side .prints{grid-template-columns:repeat(3,52px);margin-bottom:12px}

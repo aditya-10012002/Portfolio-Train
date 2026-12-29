@@ -22,7 +22,7 @@ window.AdityaDepth = function (T, o) {
   const OPEN = [13.5, 2.4, 19.5, -3, 3.6, -1.5];           // the first seconds: low in the grass beside the line; as the train pulls in, the camera rises to its place
   const REACH = 250;                                       // by here the haze is complete, so nothing beyond is drawn (the far ranges, the clouds and the big mountain are their own affair)
   const near = new Float32Array(N), CUT = window.AdityaDepth.cut;                       // x: how far the way through reaches (0: nothing to clear)
-  const pos = new T.Vector3(), look = new T.Vector3(), at = new T.Vector3(), to = new T.Vector3(), vA = new T.Vector3(), vB = new T.Vector3(), anchor = new T.Vector3(), open = { x: 0, y: 0, yT: 0 };
+  const pos = new T.Vector3(), look = new T.Vector3(), at = new T.Vector3(), to = new T.Vector3(), vA = new T.Vector3(), vB = new T.Vector3(), anchor = new T.Vector3(), open = { x: 0, y: 0, yT: 0 }, swing = { a: 0, x: 0, y: 0, z: 0 };
   let tall = false, fresh = true, lean = 0;
   /* what the page leaves free of the picture. cols: the right edge of the words beside it (0 when they are folded away); share: how much of the
      screen's height the words take at the bottom of a phone (0 … 1). A phone's picture slides up behind them, so the train is never under the paper */
@@ -84,6 +84,8 @@ window.AdityaDepth = function (T, o) {
       }
     }
     const deg = turn.a + turn.lx - lx, far = Math.abs(((deg + 180) % 360 + 360) % 360 - 180), k = smooth(16, 75, far), ring = tall ? RINGP : RINGW;
+    // the tree nearby goes most of the way with the lean, so its trunk stays outside the picture and only its bough slides across
+    { const q = clamp(-20, 20, ((deg + 180) % 360 + 360) % 360 - 180) * 0.78 * RAD, C = Math.cos(q), S = Math.sin(q); swing.a = -q; swing.y = (ly - turn.ly) * 0.8; swing.x = to.x - (to.x * C - to.z * S); swing.z = to.z - (to.x * S + to.z * C); }
     const b = Math.atan2(at.z - to.z, at.x - to.x) + (deg + drift * (1.5 * Math.sin(e.t * 0.23) + 0.4 * Math.sin(e.t * 0.61))) * RAD;
     let R = Math.hypot(at.x - to.x, at.z - to.z), y = at.y, fov = tall ? 55 : 40;
     if (k > 0) { vB.set(e.x + e.hx * ring[0] - e.hz * ring[2], ring[1], e.z + e.hz * ring[0] + e.hx * ring[2]); to.lerp(vB, k); R = mix(R, ring[3], k); y = mix(y, ring[4], k); fov = mix(fov, ring[5], k); }
@@ -245,7 +247,7 @@ window.AdityaDepth = function (T, o) {
 
   // e: out (is this the view from outside?), camera, hor, top, season, day, sea (0 … 1: how near the seaside station is), trains (are the cars drawn?)
   function update(e) {
-    if (!e.out) CUT.value.x = 0; ridges.visible = e.out; branches(e.season, e.snow); { brMesh.forEach((m, i) => { m.visible = e.out && near[i] > 0.01; m.material.userData.show.value = near[i]; }); BU.uBT.value = reduce ? 0 : e.t; BU.uBW.value = e.wind; }
+    if (!e.out) CUT.value.x = 0; ridges.visible = e.out; branches(e.season, e.snow); { brMesh.forEach((m, i) => { m.visible = e.out && near[i] > 0.01; if (m.visible) { m.position.set(swing.x, swing.y, swing.z); m.rotation.y = swing.a; } m.material.userData.show.value = near[i]; }); BU.uBT.value = reduce ? 0 : e.t; BU.uBW.value = e.wind; }
     if (e.out) {
       ridges.position.set(e.camera.position.x * 0.93 + 12, 0, e.camera.position.z * 0.9);
       RU.uHor.value.copy(e.hor); RU.uTone.value.copy(tone.set(LAND[e.season]).lerp(snowed, Math.min(1, e.snow * 1.5))).multiplyScalar(0.22 + 0.78 * e.day).lerp(e.top, 0.38); RU.uLow.value = 1 - 0.45 * e.sea;

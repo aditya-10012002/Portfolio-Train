@@ -1069,8 +1069,18 @@ if (!renderer) {
   if (window.AdityaCards) {
     cards = window.AdityaCards({
       stops, reduce, place: progress, relayout: () => { measure(); if (W) { room(); lens(); } }, onFoot: () => { if (!cards) return; depth.foot(cards.share()); if (W) lens(); }, go: k => scrollTo({ top: pageY(k) }),
+      reveal: e => { const r = e.getBoundingClientRect(), k = stops.findIndex(s => s.contains(e)); jump(Math.min(marks[k].d, Math.max(pageY(k), scrollY + (r.top + r.bottom - innerHeight) / 2))); },
       restore: p => { const i = Math.min(N - 1, Math.floor(p + 1e-4)), f = p - i; jump(f < 1e-3 || i === N - 1 ? pageY(i) : marks[i].d + f * (marks[i + 1].a - marks[i].d)); }
     });
+  }
+  // someone sent to a station by a link lands there, however the page's fonts and pictures settle meanwhile
+  {
+    const k = stops.findIndex(s => '#' + s.id === location.hash); let came = ''; try { came = performance.getEntriesByType('navigation')[0].type; } catch (e) {}
+    if (k > 0 && came === 'navigate') {
+      let on = true; const land = () => { if (on) { measure(); jump(pageY(k)); } }, off = () => { on = false; };
+      ['wheel', 'touchstart', 'pointerdown', 'keydown'].forEach(t => addEventListener(t, off, { once: true, passive: true }));
+      if (document.fonts) document.fonts.ready.then(land); addEventListener('load', () => { land(); setTimeout(land, 500); setTimeout(off, 600); });
+    }
   }
   function resize() {
     // on phones the canvas is as tall as the screen with the address bar away, so the bar sliding in and out doesn't make the view jump

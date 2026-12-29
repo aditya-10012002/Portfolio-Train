@@ -10,14 +10,14 @@ window.AdityaCards = function (o) {
   const cols = stops.map(s => s.querySelector('.col')), btns = stops.map(s => s.querySelector('.fold')), words = stops.map(s => s.querySelector('.words')), tucks = [...document.querySelectorAll('.stop [data-tuck]')];
   const small = matchMedia('(max-width: 900px), (max-aspect-ratio: 9/10)'), side = matchMedia('(max-width: 960px) and (min-aspect-ratio: 9/10)');
   const EASE = 'cubic-bezier(.2,.75,.25,1)', SEARCH = 'onbeforematch' in root;      // SEARCH: the browser's own "find on page" can look into folded words
-  let here = 0, between = false, foot = -1, kept = null, came = 'navigate';
+  let here = 0, away = false, ducked = false, read = [0, 0], foot = -1, kept = null, came = 'navigate';
   try { kept = sessionStorage.getItem('aditya-line-words'); came = performance.getEntriesByType('navigation')[0].type; } catch (e) {}
   const sent = came === 'navigate' && stops.some((s, i) => i && '#' + s.id === location.hash);          // someone sent to a station wants its words
   let folded = kept ? kept === 'folded' : small.matches && !sent;
   const sheet = () => small.matches, board = () => folded || small.matches, cl = (c, on) => root.classList.toggle(c, on);
 
   function dress() {
-    cl('cards', true); cl('sheet', sheet()); cl('side', sheet() && side.matches); cl('board', board()); cl('folded', folded); cl('tucked', folded || (sheet() && between));
+    cl('cards', true); cl('sheet', sheet()); cl('side', sheet() && side.matches); cl('board', board()); cl('folded', folded); cl('tucked', folded || (sheet() && ducked));
     tucks.forEach(e => { if (folded) e.setAttribute('hidden', SEARCH ? 'until-found' : ''); else e.removeAttribute('hidden'); });
     btns.forEach(b => { b.hidden = false; b.setAttribute('aria-expanded', String(!folded)); b.firstElementChild.textContent = folded ? 'Read' : 'Fold'; b.setAttribute('aria-label', `${folded ? 'Read' : 'Fold'}: ${b.dataset.name}`); });
   }
@@ -33,10 +33,10 @@ window.AdityaCards = function (o) {
   /* fold or open. The page gets longer or shorter by it, so it is moved along to stay at the same place on the line */
   function set(f, to) {
     if (f === folded) return;
-    const at = o.place(), c = cols[here], w = words[here], a = c.getBoundingClientRect(), h = w.offsetHeight; folded = f;
+    const at = o.place(), c = cols[here], w = words[here], a = c.getBoundingClientRect(), h = w.offsetHeight; folded = f; ducked = false;
     try { sessionStorage.setItem('aditya-line-words', f ? 'folded' : 'open'); } catch (e) {}
     dress(); o.relayout(); o.restore(at); w.scrollTop = 0; size();
-    if (to && !f) { if (sheet()) w.scrollTop = Math.max(0, to.getBoundingClientRect().top - w.getBoundingClientRect().top - 12); else to.scrollIntoView({ block: 'center', behavior: 'instant' }); }
+    if (to && !f) { if (sheet()) w.scrollTop = Math.max(0, to.getBoundingClientRect().top - w.getBoundingClientRect().top - 12); else o.reveal(to); }
     if (sheet()) grow(w, h);
     else if (!reduce && c.animate) {
       const b = c.getBoundingClientRect();
@@ -60,13 +60,14 @@ window.AdityaCards = function (o) {
 
   // p: where the page is, cp: where the train is (both in stations)
   function update(p, cp) {
-    const h = ((Math.round(p) % N) + N) % N, d = Math.abs(((cp - h + N * 1.5) % N + N) % N - N / 2), away = Math.abs(p - Math.round(p)) > 0.02 || d > 0.1;
-    if (h === here && away === between) return;
-    const w = words[h], duck = away !== between && sheet() && !folded, was = duck ? w.offsetHeight : 0, act = document.activeElement;
-    if (h !== here) { stops[here].classList.remove('here'); stops[h].classList.add('here'); here = h; w.scrollTop = 0; }
-    if (away !== between) {
-      between = away; cl('between', away);
-      if (duck) { if (away && act && act.closest && act.closest('[data-tuck]')) btns[h].focus({ preventScroll: true }); cl('tucked', away); grow(w, was); }
+    const h = ((Math.round(p) % N) + N) % N, d = Math.abs(((cp - h + N * 1.5) % N + N) % N - N / 2), off = Math.abs(p - Math.round(p)) > 0.02 || d > 0.1;
+    if (h === here && off === away) return;
+    const w = words[h], duck = off !== away && sheet() && !folded && off !== ducked, was = duck ? w.offsetHeight : 0, act = document.activeElement;
+    if (h !== here) { stops[here].classList.remove('here'); stops[h].classList.add('here'); here = h; if (!off) w.scrollTop = 0; }
+    if (off !== away) { away = off; cl('between', off); }
+    if (duck) {
+      if (off) { read = [h, w.scrollTop]; if (act && act.closest && act.closest('[data-tuck]')) btns[h].focus({ preventScroll: true }); }
+      ducked = off; cl('tucked', off); w.scrollTop = !off && read[0] === h ? read[1] : 0; grow(w, was);        // back where they came from, it is open where they were reading
     }
     size();
   }
