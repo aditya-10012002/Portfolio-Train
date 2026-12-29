@@ -471,7 +471,7 @@ html:not(.walking) .dock.aside:not(.open):not(:has(:focus-visible)){opacity:0;vi
   .stop{perspective:1500px;perspective-origin:62% 46%}
   .col{transform-style:preserve-3d;transform-origin:38% 50%}
   .sign{transform:translateZ(26px)}
-  .hero-pic{transform:translateZ(64px) rotate(7deg)}
+  .hero-pic{transform:translate3d(12px,0,64px) rotate(7deg)}
   .news{transform:translateZ(-22px)}
   .note{transform:translateZ(10px)}
 }

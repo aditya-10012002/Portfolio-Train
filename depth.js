@@ -98,13 +98,13 @@ window.AdityaDepth = function (T, o) {
   brMat.onBeforeCompile = sh => { Object.assign(sh.uniforms, BU); sh.vertexShader = 'attribute vec2 aB; uniform float uBT, uBW;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n  { float a = uBT * 1.3 + aB.y; transformed += vec3(sin(a) * 0.5, sin(a * 1.7 + 1.0) * 0.55, cos(a * 0.8)) * aB.x * uBW; }'); };
   { const f = brMat.onBeforeCompile; brMat.onBeforeCompile = sh => { f(sh); sh.fragmentShader = sh.fragmentShader.replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\n  reflectedLight.indirectDiffuse *= 1.9;'); }; }      // thin things let the light through
   brMat.customProgramCacheKey = () => 'branch';
-  const brMesh = [], feet = []; let brKey = '', stations = null, white = false;
+  const brMesh = [], brCast = [], feet = [], knob = new T.IcosahedronGeometry(1, 0).attributes.position, castMat = new T.MeshBasicMaterial({ colorWrite: false, depthWrite: false }); let brKey = '', stations = null, white = false;
   function branches(se, snow) {
     white = snow > (white ? 0.15 : 0.3); const season = se === 'winter' && !white ? 'bare' : se;
     const key = season + (tall ? 't' : 'w'); if (!stations || key === brKey) return; brKey = key;
     const c = new T.Color(), pal = BC[season], set = tall ? TALL : WIDE; let seed = 7; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
     BR.forEach((q, i) => {
-      if (!q) return; const pos = [], col = [], bend = [], [kind, D, v0, up] = q, st = stations[i], [a, r, y, lx, ly, lz] = set[i].at, C = Math.cos(st.a), S = Math.sin(st.a);
+      if (!q) return; const pos = [], col = [], bend = [], cast = [], [kind, D, v0, up] = q, st = stations[i], [a, r, y, lx, ly, lz] = set[i].at, C = Math.cos(st.a), S = Math.sin(st.a);
       const cx = Math.cos(a * RAD) * r, cz = Math.sin(a * RAD) * r, F = [lx - cx, ly - y, lz - cz], fl = Math.hypot(...F), f = F.map(n => n / fl), R = [-f[2], 0, f[0]], rl = Math.hypot(...R); R[0] /= rl; R[2] /= rl;
       const U = [-f[1] * f[0], 1 - f[1] * f[1], -f[1] * f[2]], ul = Math.hypot(...U); U.forEach((n, k) => { U[k] = n / ul; });
       // a point u to the right, w up and d ahead of the lens, in the world
@@ -121,6 +121,8 @@ window.AdityaDepth = function (T, o) {
         const hex = pal[kind][Math.floor(rnd() * pal[kind].length)], g = pal.snow ? (rnd() - 0.5) * 0.7 : rnd() * TAU, t = pal.snow ? -0.5 : (rnd() - 0.5) * 1.6, w = size * (pal.snow ? 0.24 : kind === 'blossom' ? 0.62 : 0.4), X = [Math.cos(g), Math.sin(g) * Math.cos(t), Math.sin(g) * Math.sin(t)], Yv = [-Math.sin(g), Math.cos(g) * Math.cos(t), Math.cos(g) * Math.sin(t)], at = (m, n, z) => [O[0] + X[0] * m + Yv[0] * n, O[1] + X[1] * m + Yv[1] * n, O[2] + X[2] * m + Yv[2] * n + z];
         const A = at(-size * 0.5, 0, 0), B = at(size * 0.5, 0, 0), k = 0.86 + rnd() * 0.22; tri(A, at(0, w, 0.04), B, hex, k, 0.035, ph); tri(A, B, at(0, -w, 0.04), hex, k * 0.86, 0.035, ph);
       };
+      // what the shadow is made of: a few round clumps and the trunk. Hundreds of single leaves would only make a ragged stain of it
+      const clump = (O, r) => { if (!pal.snow && season !== 'bare') for (let k = 0; k < knob.count; k++) cast.push(...W([O[0] + knob.getX(k) * r, O[1] + knob.getY(k) * r * 0.8, O[2] + knob.getZ(k) * r])); };
       // a bough from A to B: it droops at the end, twigs hang from it, and the leaves from them
       const bark = kind === 'maple' ? '#5d4036' : '#54423a';
       const bough = (A0, B0, r0, K, twigs, many, size, len0, id) => {
@@ -131,14 +133,14 @@ window.AdityaDepth = function (T, o) {
             const e = rnd(), O = P0.map((n, q2) => n + (P1[q2] - n) * e), len = len0 * (0.6 + rnd()), dir = pal.snow ? -0.1 - rnd() * 1.2 : -0.5 - rnd() * 1.9, E = [O[0] + Math.cos(dir) * len * 0.9, O[1] + Math.sin(dir) * len * (pal.snow ? 0.7 : 1), O[2] + (rnd() - 0.5) * len * 1.2], ph = id * 3 + k + m; stick(O, 0.022, E, 0.007, bark, 0.02, ph);
             const nL = Math.round(many * pal.n); for (let z = 0; z < nL; z++) { const w = (z + rnd()) / nL, Q = O.map((n, q2) => n + (E[q2] - n) * w), sp = pal.snow ? 0.015 : size * 0.8; leaf([Q[0] + (rnd() - 0.5) * sp * 2, Q[1] + (rnd() - 0.5) * sp + (pal.snow ? 0.03 : 0), Q[2] + (rnd() - 0.5) * sp * 2], size * (0.75 + rnd() * 0.6), ph); }
           }
-          P0 = P1;
+          if (k > 1 && (size < 0.2 || k % 2 === 0)) clump([P1[0], P1[1] - len0 * 0.35, P1[2]], len0 * (0.42 + rnd() * 0.3)); P0 = P1;
         }
       };
       const near = kind === 'blossom' && !pal.snow ? 0.13 : 0.17, root = [v0 + 3.6, up + 1.0, D - 0.6], fork = clear([root[0] + 0.25, root[1] - 0.9, root[2] + 0.1], 6.8), top = clear([root[0] - 0.1, root[1] + 1.2, root[2] + 0.3], 6.2);
       bough(root, [v0 + 0.05, up + 0.25, D], 0.085, 7, pal.snow ? 3 : 4, 12, near, 0.55, i);
       // the rest of the tree stands just outside the picture, and shows once the camera has moved on
       const w0 = W(fork), foot = o.ground(w0[0], w0[2]) - 0.3, H = (w0[1] - foot) / Math.max(0.6, U[1]), low = clear([fork[0] + 0.75, fork[1] - H, fork[2] + 0.1], 7.1);
-      const wide = u => 0.17 + 0.09 * (1 - u) + 0.13 * Math.pow(1 - u, 6); let P = low; for (let k = 1; k <= 9; k++) { const u = k / 9, Q = low.map((n, m) => n + (fork[m] - n) * u); Q[0] += Math.sin(u * Math.PI * 1.5) * 0.16 * (1 - u * u); stick(P, wide(u - 1 / 9), Q, wide(u), bark, 0, 0, 7); P = Q; }
+      const wide = u => 0.17 + 0.09 * (1 - u) + 0.13 * Math.pow(1 - u, 6); const trunk0 = pos.length; let P = low; for (let k = 1; k <= 9; k++) { const u = k / 9, Q = low.map((n, m) => n + (fork[m] - n) * u); Q[0] += Math.sin(u * Math.PI * 1.5) * 0.16 * (1 - u * u); stick(P, wide(u - 1 / 9), Q, wide(u), bark, 0, 0, 7); P = Q; } cast.push(...pos.slice(trunk0));
       stick(fork, 0.16, root, 0.1, bark, 0.002, 0, 5); stick(fork, 0.15, top, 0.09, bark, 0.004, 0, 5);
       // its crown spreads every way, but never down into the picture
       const crown = 10; for (let k = 0; k < crown; k++) {
@@ -147,7 +149,8 @@ window.AdityaDepth = function (T, o) {
       }
       feet[i] = W(low);
       const g = new T.BufferGeometry(); g.setAttribute('position', new T.Float32BufferAttribute(pos, 3)); g.setAttribute('color', new T.Float32BufferAttribute(col, 3)); g.setAttribute('aB', new T.Float32BufferAttribute(bend, 2)); g.computeVertexNormals(); g.computeBoundingSphere();
-      if (brMesh[i]) { brMesh[i].geometry.dispose(); brMesh[i].geometry = g; } else { const m = brMesh[i] = new T.Mesh(g, brMat); m.castShadow = !mobile; m.renderOrder = -2; scene.add(m); }
+      if (brMesh[i]) { brMesh[i].geometry.dispose(); brMesh[i].geometry = g; } else { const m = brMesh[i] = new T.Mesh(g, brMat); m.renderOrder = -2; scene.add(m); }
+      if (!mobile) { const h = new T.BufferGeometry(); h.setAttribute('position', new T.Float32BufferAttribute(cast, 3)); h.computeBoundingSphere(); if (brCast[i]) { brCast[i].geometry.dispose(); brCast[i].geometry = h; } else { const m = brCast[i] = new T.Mesh(h, castMat); m.castShadow = true; scene.add(m); } }
     });
   }
 
@@ -219,7 +222,7 @@ window.AdityaDepth = function (T, o) {
 
   // e: out (is this the view from outside?), camera, hor, top, season, day, sea (0 … 1: how near the seaside station is), trains (are the cars drawn?)
   function update(e) {
-    ridges.visible = e.out; branches(e.season, e.snow); { brMesh.forEach(m => { m.visible = e.out; }); BU.uBT.value = reduce ? 0 : e.t; BU.uBW.value = e.wind; }
+    ridges.visible = e.out; branches(e.season, e.snow); { brMesh.forEach(m => { m.visible = e.out; }); brCast.forEach(m => { m.visible = e.out; }); BU.uBT.value = reduce ? 0 : e.t; BU.uBW.value = e.wind; }
     if (e.out) {
       ridges.position.set(e.camera.position.x * 0.93 + 12, 0, e.camera.position.z * 0.9);
       RU.uHor.value.copy(e.hor); RU.uTone.value.copy(tone.set(LAND[e.season]).lerp(snowed, Math.min(1, e.snow * 1.5))).multiplyScalar(0.22 + 0.78 * e.day).lerp(e.top, 0.38); RU.uLow.value = 1 - 0.45 * e.sea;
