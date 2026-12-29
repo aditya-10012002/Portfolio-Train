@@ -658,10 +658,11 @@ if (!renderer) {
 
   /* --- Writing: lighthouse, paper boats, paper planes --- */
   {
-    const x = seaX - 9, z = zf(x) - 30;
+    const x = seaX - 18, z = zf(x) - 30;
     const LB = Batch();
     LB.add(new T.DodecahedronGeometry(5, 0), '#8c8276', x, -1.5, z, 0, 0, 0, 1.3, 0.6, 1);
     for (let k = 0; k < 5; k++) LB.add(new T.CylinderGeometry(1.25 - k * 0.12, 1.37 - k * 0.12, 2.2, 14), k % 2 ? '#c0392b' : '#f6f1e6', x, 1.6 + k * 2.2, z);
+    LB.add(new T.CylinderGeometry(1.12, 0.95, 0.5, 14), '#2f3a37', x, 11.75, z);      // the gallery under the lamp
     const lampM = new T.MeshStandardMaterial({ color: '#fff3c4', emissive: '#ffd36b', emissiveIntensity: 1 }); lampMats.push(lampM);
     const lamp = new T.Mesh(new T.CylinderGeometry(0.75, 0.75, 1.2, 10), lampM); lamp.position.set(x, 12.6, z); scene.add(lamp);
     LB.add(new T.ConeGeometry(1.1, 1.2, 10), '#2f3a37', x, 13.8, z);
@@ -671,7 +672,7 @@ if (!renderer) {
   const paperM = new T.MeshStandardMaterial({ color: '#fbf7ec', side: T.DoubleSide, flatShading: true });
   const triGeo = arr => { const g = new T.BufferGeometry(); g.setAttribute('position', new T.Float32BufferAttribute(arr, 3)); g.computeVertexNormals(); return g; };
   const boatG = triGeo([-1, 0, 0, 1, 0, 0, 0, 0.9, 0, -1, 0, 0, 0, -0.35, 0.35, 1, 0, 0, -1, 0, 0, 1, 0, 0, 0, -0.35, -0.35]);
-  const boats = [[seaX + 9, -22], [seaX + 2, -40], [seaX - 20, -48]].map(([x, dz]) => { const b = new T.Mesh(boatG, paperM); b.position.set(x, -0.2, zf(x) + dz); b.scale.setScalar(1.4); b.castShadow = true; scene.add(b); return b; });
+  const boats = [[seaX + 9, -22], [seaX + 2, -40], [seaX - 4, -52]].map(([x, dz]) => { const b = new T.Mesh(boatG, paperM); b.position.set(x, -0.2, zf(x) + dz); b.scale.setScalar(1.4); b.castShadow = true; scene.add(b); return b; });
   const planeG = triGeo([0, 0, -1.2, 0, 0, 1, -0.9, 0.05, 0.8, 0, 0, -1.2, 0.9, 0.05, 0.8, 0, 0, 1, 0, 0, -1.2, 0, -0.35, 0.8, 0, 0, 1]);
   const planes = [0, 1, 2].map(k => { const p = new T.Mesh(planeG, paperM); p.castShadow = true; p.userData.k = k; scene.add(p); return p; });
 
