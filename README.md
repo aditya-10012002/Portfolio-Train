@@ -37,6 +37,10 @@ On a first visit the mist lifts and the train comes in to Departure. The first s
   </tr>
 </table>
 
+### A world with depth
+
+From outside, the camera stands low at the train's shoulder, and every station has its own angle. A tree leans into the corner of the picture close to the lens, the train and the platform sit in the middle, and the hills fade back in layers of haze. Move the pointer and the near things slide past the far ones. The signs and cards of the page are boards with an edge and a shadow, and they turn a degree or two with the world. Ideas came from reading open three.js scenes such as [folio-2025](https://github.com/brunosimon/folio-2025) and [sakura-crossing](https://github.com/Kenton-GMI/sakura-crossing); the code and the models here are all its own.
+
 ### Light, sky and a window seat
 
 The line runs on Hyderabad time. The sun and the moon stand where they stand over the city at this minute, with the moon's real phase, so a visitor in the morning and one at midnight see two different railways. Lamps come on at dusk, windows light up, and the lighthouse turns. The clock in the corner shows any other hour of the day.
@@ -101,6 +105,7 @@ Plain HTML, CSS and JavaScript with three.js r128 (vendored in `vendor/`, MIT li
 - `index.html`: all the content
 - `style.css`: the paper and ticket look
 - `main.js`: the 3D world, the station board, the driver's view and the sound of the train itself
+- `depth.js`: the outside view: the camera, the near trees, the haze, the far hills and the shade where things meet the ground
 - `train.js`: the train, with its lit windows and the riders inside
 - `nature.js`: the seasons, the weather, the trees and the grass
 - `sights.js`: the bridge and the river, the tunnel, the level crossing and the express

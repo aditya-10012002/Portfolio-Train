@@ -592,7 +592,7 @@ if (!renderer) {
   // what the train passes between stations: the second track's express, a level crossing, a bridge, a tunnel (sights.js)
   const uAt = s => (((s % L) + L) % L) / L;
   const sights = window.AdityaSights(T, { scene, Batch: () => Batch(0.22), batchMat, groundMat, glow, plan, curve, L, uAt, sOfX, reduce, waterU });
-  const depth = window.AdityaDepth(T, { scene, N, reduce, mobile, ground: (x, z) => Math.max(height(x, z), plan.inHill(x, z, 3) ? plan.moundTop(x, z) : -9) });      // what makes the outside view deep (depth.js)
+  const depth = window.AdityaDepth(T, { scene, N, reduce, mobile, side: (x, z) => { const d = dzf(x), l = Math.hypot(1, d); return [(z - zf(x)) / l, -d / l, 1 / l]; }, ground: (x, z) => Math.max(height(x, z), plan.inHill(x, z, 3) ? plan.moundTop(x, z) : -9) });      // what makes the outside view deep (depth.js)
   painted.push(...sights.hillPaint); sights.hillPaint.forEach(m => { m.renderOrder = 3; }); bed.renderOrder = 2;
   const places = window.AdityaSound({ audio: () => audio, on: soundOn });      // the sound of each place (sound.js)
   // the seasons, the weather, the woods and the grass (nature.js)
