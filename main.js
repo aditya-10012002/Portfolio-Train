@@ -657,8 +657,9 @@ if (!renderer) {
   beacon.position.set(bigX, 44.2, bigZ); scene.add(beacon);
 
   /* --- Writing: lighthouse, paper boats, paper planes --- */
+  let lighthouse = null;      // it has two rocks: one where the window seat and the cab look, one where the outside view looks
   {
-    const x = seaX - 18, z = zf(x) - 30;
+    const x = seaX + 12, z = zf(x) - 30;
     const LB = Batch();
     LB.add(new T.DodecahedronGeometry(5, 0), '#8c8276', x, -1.5, z, 0, 0, 0, 1.3, 0.6, 1);
     for (let k = 0; k < 5; k++) LB.add(new T.CylinderGeometry(1.25 - k * 0.12, 1.37 - k * 0.12, 2.2, 14), k % 2 ? '#c0392b' : '#f6f1e6', x, 1.6 + k * 2.2, z);
@@ -666,8 +667,8 @@ if (!renderer) {
     const lampM = new T.MeshStandardMaterial({ color: '#fff3c4', emissive: '#ffd36b', emissiveIntensity: 1 }); lampMats.push(lampM);
     const lamp = new T.Mesh(new T.CylinderGeometry(0.75, 0.75, 1.2, 10), lampM); lamp.position.set(x, 12.6, z); scene.add(lamp);
     LB.add(new T.ConeGeometry(1.1, 1.2, 10), '#2f3a37', x, 13.8, z);
-    scene.add(LB.mesh());
-    glow.halo(x, 12.6, z, 11, '#ffe39a', 1); glow.beam(x, 12.7, z);
+    const tower = LB.mesh(), dx = -30, dz = zf(x + dx) - zf(x), hi = glow.halo(x, 12.6, z, 11, '#ffe39a', 1); scene.add(tower); glow.beam(x, 12.7, z);
+    let was = false; lighthouse = out => { if (out === was) return; was = out; const a = out ? dx : 0, b = out ? dz : 0; tower.position.set(a, 0, b); lamp.position.set(x + a, 12.6, z + b); glow.move(hi, x + a, 12.6, z + b); glow.beamAt(x + a, 12.7, z + b); };
   }
   const paperM = new T.MeshStandardMaterial({ color: '#fbf7ec', side: T.DoubleSide, flatShading: true });
   const triGeo = arr => { const g = new T.BufferGeometry(); g.setAttribute('position', new T.Float32BufferAttribute(arr, 3)); g.computeVertexNormals(); return g; };
@@ -1602,7 +1603,7 @@ if (!renderer) {
       }
     }
     beacon.visible = Math.sin(t * 3) > 0.2;
-    bhU.uTime.value = t; bhU.uA.value = weight(cp, 3, 1); bh.position.x = outside ? 3 * SP - 20 + 32 * smooth(0, 1, cp > 3 ? 1 : cp > 2.98 ? readK() : 0) : bhX; bh.lookAt(camera.position); bh.visible = bhU.uA.value > 0.01;
+    lighthouse(outside); bhU.uTime.value = t; bhU.uA.value = weight(cp, 3, 1); bh.position.x = outside ? 3 * SP - 20 + 32 * smooth(0, 1, cp > 3 ? 1 : cp > 2.98 ? readK() : 0) : bhX; bh.lookAt(camera.position); bh.visible = bhU.uA.value > 0.01;
     petU.uTime.value = t; petU.uA.value = weight(cp, 5, 0.8) * 0.9; petals.visible = petU.uA.value > 0.01;
 
     // living details

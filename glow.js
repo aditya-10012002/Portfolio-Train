@@ -133,5 +133,6 @@ window.AdityaGlow = function (T, o) {
     }
     steamM.geometry.attributes.aP.needsUpdate = steamM.geometry.attributes.aI.needsUpdate = true;
   }
-  return { pool, halo, pane, beam, spill, build, move, update, steam, steamU };
+  const beamAt = (x, y, z) => { if (beamM) beamM.position.set(x, y, z); };
+  return { pool, halo, pane, beam, beamAt, spill, build, move, update, steam, steamU };
 };
