@@ -40,7 +40,7 @@ window.AdityaDepth = function (T, o) {
     [116, 21, 5.6, 4, 3.0, -3, 46, 0, 0], [70, 18, 2.9, 1, 4.0, -3, 50, 0, 0], [84, 28, 16, 3, 2.5, -1, 44, 0, 0], [122, 22, 6.2, 5, 3.4, -5, 46, 0, 0],
     [62, 22, 6.6, 1, 3.4, -5, 46, 0, 0], [122, 21, 4.6, 5, 5.0, -5, 48, 0, 0], [100, 24, 9, 2, 3.4, -2, 44, 0, 0]
   ];
-  const OPEN = [13, 25, 2.6, -9, 3.0, 0, 34, 0, 0];        // the first seconds: low on the line, the headlamp coming out of the mist
+  const OPEN = [45, 21, 2.2, -5, 3.4, -1.5, 42, 0, 0];     // the first seconds: low in the grass beside the line; as the train pulls in, the camera rises over the platform
   const REACH = 250;                                       // by here the haze is complete, so nothing beyond is drawn (the far ranges, the clouds and the big mountain are their own affair)
   const pose = new Float64Array(9), want = new Float64Array(9), tmp = new Float64Array(9);
   const put = (out, a) => { for (let i = 0; i < 9; i++) out[i] = a[i]; return out; }, blend = (out, b, k) => { for (let i = 0; i < 9; i++) out[i] += (b[i] - out[i]) * k; return out; };
@@ -59,7 +59,7 @@ window.AdityaDepth = function (T, o) {
      mx, my (the pointer, -0.5 … 0.5), read (0 … 1: how far through a station's words the visitor is), first, opening (null, or 1 … 0 as the train comes in) */
   function camera(e) {
     const i = ((Math.floor(e.cp + 1e-4) % N) + N) % N, f = clamp(0, 1, e.cp - Math.floor(e.cp + 1e-4));
-    if (e.opening !== null) { station(want, 0, 0); blend(want, OPEN, smooth(0, 1, e.opening)); }
+    if (e.opening !== null) { station(want, 0, 0); blend(want, OPEN, smooth(0, 0.42, e.opening)); }
     else {
       station(want, i, f < 0.02 ? e.read : 1);
       if (f > 0) {
