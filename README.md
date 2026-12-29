@@ -43,6 +43,10 @@ The line runs on the visitor's own time. Someone opening it in Tokyo gets Tokyo'
 
 The city is a rough guess from the connection (Cloudflare reads it on the server, so there is no permission pop-up), and nothing about a visitor is stored. Until it is known, or if it never is, the browser's time zone sets the clock and the sky.
 
+![The same moment in four cities: sunset in Tokyo, a rainy dawn in London, a snowy night in New York and a green summer evening in Sydney](docs/screenshots/cities.jpg)
+
+<sub>One moment in late December, seen by four visitors (sample weather).</sub>
+
 ![A day passes outside the window seat: dawn over Mount Fuji and the lighthouse, noon, sunset, then night with the lamps lit](docs/screenshots/day.gif)
 
 <table>
