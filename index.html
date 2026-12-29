@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Aditya Kumar Sharma</title>
-<meta name="claude:search" content="A personal portfolio site built with three.js, where a cream and red retro train runs through a small 3D world as the visitor scrolls: a town, a campus, a city, project billboards under a black hole, a lighthouse by the sea and Mount Fuji. The sky follows Hyderabad's sun and moon. Station signs, paper tickets and photos tell the owner's work, projects and hobbies. Visitors can take a window seat, ride in the driver's cab or walk through five themed coaches. An interactive developer portfolio with a Showa retro look.">
+<meta name="claude:search" content="A personal portfolio site built with three.js, where a cream and red retro train runs through a small 3D world as the visitor scrolls: a town, a campus, a city, project billboards under a black hole, a lighthouse by the sea and Mount Fuji. The sun, the season and the weather are those of the visitor's own city. Station signs, paper tickets and photos tell the owner's work, projects and hobbies. Visitors can take a window seat, ride in the driver's cab or walk through five themed coaches. An interactive developer portfolio with a Showa retro look.">
 <meta name="description" content="Aditya Kumar Sharma is a software engineer in Hyderabad who builds agentic AI, black hole simulators and tools for exam applicants, writes, photographs Japan and is learning Japanese.">
 <meta name="theme-color" content="#f2e8d5">
 <meta property="og:type" content="website">
@@ -30,7 +30,7 @@
 <body>
 <canvas id="view" aria-hidden="true"></canvas>
 <div class="mist" id="mist" aria-hidden="true"></div>
-<script>{ const h = new Date(Date.now() + 198e5).getUTCHours(); document.documentElement.dataset.hour = h < 5 || h > 18 ? 'night' : h < 7 || h > 16 ? 'low' : 'day'; }</script>
+<script src="place.js"></script>
 <div class="tunnel" id="tunnel" aria-hidden="true"></div>
 <div class="doors" id="doors" aria-hidden="true"><i></i><i></i></div>
 <div class="walkui" id="walkui" hidden>
@@ -50,15 +50,17 @@
   <button class="pill" id="seatbtn" type="button" title="Sit by the window and watch the world go by" hidden><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><rect x="3.5" y="4" width="17" height="14" rx="2.5" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M3.5 14.5 9 10l3.6 3 3-2.4 4.9 3.9M2 21h20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg><span>Window seat</span></button>
   <div class="hour">
     <div class="hourbox" id="hourbox" hidden>
-      <label for="hourr">The light follows Hyderabad's sun and moon. Look at another hour:</label>
+      <p id="placel" role="status"></p>
+      <label for="hourr">The line follows your own sun, season and weather. Look at another hour:</label>
       <input type="range" id="hourr" min="0" max="1439" step="5" value="720">
-      <div class="hours"><button type="button" data-m="385">Dawn</button><button type="button" data-m="750">Midday</button><button type="button" data-m="1055">Sunset</button><button type="button" data-m="1290">Night</button></div>
-      <p id="skyl">The seasons turn with the calendar, and the line makes its own weather:</p>
+      <div class="hours"><button type="button" data-m="dawn">Dawn</button><button type="button" data-m="noon">Midday</button><button type="button" data-m="dusk">Sunset</button><button type="button" data-m="night">Night</button></div>
+      <p id="skyl">Or at another season and another sky:</p>
       <div class="hours" role="group" aria-labelledby="skyl"><button type="button" data-se="spring">Spring</button><button type="button" data-se="summer">Summer</button><button type="button" data-se="autumn">Autumn</button><button type="button" data-se="winter">Winter</button></div>
       <div class="hours two" role="group" aria-labelledby="skyl"><button type="button" data-sk="clear">Clear</button><button type="button" data-sk="cloud">Cloudy</button><button type="button" data-sk="wet" id="wetbtn">Rain</button></div>
       <button type="button" id="hournow" hidden>Back to now</button>
+      <small><span id="placec" hidden>Weather based on data from <a href="https://www.met.no/en" target="_blank" rel="noopener">MET Norway</a> (<a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a>). </span><span id="placef" hidden>Your place is a rough guess from the connection, and nothing about you is kept. </span>The small photographer lives on Hyderabad time.</small>
     </div>
-    <button class="pill" id="hourbtn" type="button" aria-expanded="false" aria-controls="hourbox" title="See the line at another hour, in another season"><i aria-hidden="true"></i><span id="hourt">in Hyderabad</span></button>
+    <button class="pill" id="hourbtn" type="button" aria-expanded="false" aria-controls="hourbox" title="See the line at another hour, in another season"><i aria-hidden="true"></i><span id="hourt">Your time</span></button>
   </div>
 </div>
 

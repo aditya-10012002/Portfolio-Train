@@ -374,6 +374,12 @@
       [[0, 'ja', 'また来ようね。', 'Let\'s come again.'], [1, 'ja', '今度は寄り道もしよう。', 'Next time, let\'s take a detour too.']]
     ]
   ];
+  // the first chat at Departure is about the weather, so it goes by the weather there is
+  const SMALLTALK = {
+    wet: [[0, 'ja', 'よく降りますね。', 'It\'s really coming down.'], [1, 'ja', '雨の日の電車もいいものですよ。', 'A train in the rain is nice too.'], [0, 'en', 'True. Listen to it on the roof.']],
+    snow: [[0, 'ja', '雪ですね。', 'It\'s snowing.'], [1, 'ja', 'きれいですね。足もとに気をつけて。', 'Beautiful. Mind your step.'], [0, 'en', 'At least the train is warm.']],
+    cloud: [[0, 'ja', '今日は曇りですね。', 'Cloudy today.'], [1, 'ja', '写真にはちょうどいい光ですよ。', 'The light is just right for photos.'], [0, 'en', 'Then I brought the right camera.']]
+  };
   const SOLO = {
     cat: [['ja', 'ねこちゃん、おいで。', 'Here, kitty.'], ['en', 'Hello, station cat.'], ['hi', 'अरे, बिल्ली रानी!', 'Hey there, little cat!'], ['ja', 'かわいい…', 'So cute…']],
     train: [['ja', '電車が来た！', 'The train is here!'], ['en', 'Here it comes.'], ['hi', 'ट्रेन आ गई!', 'The train is here!'], ['en', 'Right on time.']],
@@ -453,6 +459,15 @@
       const t = vendTex(b, a), m = new T.MeshStandardMaterial({ map: t, emissive: '#ffffff', emissiveMap: t, emissiveIntensity: 0.3, roughness: 0.5 }); glowMats.push([m, 0.25, 0.9]); return m;
     });
     let clockHands = [0, 0, 0];                // hours, minutes, seconds, as turns
+    // whose time it is: the visitor's city under the hands, on two lines or smaller letters when it is long
+    const clockName = g => {
+      const words = (o.clock.where() || '').toUpperCase().split(/[\s-]+/), room = [104, 84], font = n => { g.font = `700 ${n}px "IBM Plex Sans", sans-serif`; };
+      if (!words[0]) return;
+      let lines = [words.join(' ')], n = 21; font(n);
+      if (words.length > 1 && g.measureText(lines[0]).width > room[0]) { let k = 1, best = 1e9; for (let i = 1; i < words.length; i++) { const w = Math.max(g.measureText(words.slice(0, i).join(' ')).width, g.measureText(words.slice(i).join(' ')).width * 1.2); if (w < best) { best = w; k = i; } } lines = [words.slice(0, k).join(' '), words.slice(k).join(' ')]; }
+      while (n > 11 && lines.some((l, i) => g.measureText(l).width > room[i])) font(--n);
+      lines.forEach((l, i) => g.fillText(l, 128, (lines.length > 1 ? 168 : 176) + i * (n + 1), room[i] + 4));
+    };
     const drawClock = (g) => {
       g.clearRect(0, 0, 256, 256);
       g.fillStyle = '#fbf8f0'; g.beginPath(); g.arc(128, 128, 124, 0, TAU); g.fill();
@@ -461,7 +476,7 @@
         const a = k / 60 * TAU, big = k % 5 === 0, r0 = big ? 92 : 102;
         g.lineWidth = big ? 8 : 3; g.beginPath(); g.moveTo(128 + Math.cos(a) * r0, 128 + Math.sin(a) * r0); g.lineTo(128 + Math.cos(a) * 110, 128 + Math.sin(a) * 110); g.stroke();
       }
-      g.fillStyle = '#1c1a17'; g.font = '700 22px "IBM Plex Sans", sans-serif'; g.textAlign = 'center'; g.fillText('IST', 128, 178);
+      g.fillStyle = '#1c1a17'; g.textAlign = 'center'; clockName(g);
       const hand = (turn, len, w, c) => { const a = turn * TAU - Math.PI / 2; g.strokeStyle = c; g.lineWidth = w; g.lineCap = 'round'; g.beginPath(); g.moveTo(128 - Math.cos(a) * 14, 128 - Math.sin(a) * 14); g.lineTo(128 + Math.cos(a) * len, 128 + Math.sin(a) * len); g.stroke(); };
       hand(clockHands[0], 58, 11, '#1c1a17'); hand(clockHands[1], 88, 7, '#1c1a17'); hand(clockHands[2], 96, 3, '#c8432c');
       g.fillStyle = '#1c1a17'; g.beginPath(); g.arc(128, 128, 8, 0, TAU); g.fill();
@@ -847,13 +862,13 @@
       walkTo(man, x, z, () => { man.state = 'idle'; man.t = 3 + rand() * 6; man.faceT = rand() < 0.5 ? 0.25 * (rand() - 0.5) : rand() * TAU; if (rand() < 0.3) { man.arm = 'phone'; man.P.hold('phone'); } });
     }
     /* ---------- the small Aditya with a camera ----------
-       He keeps a made-up timetable of his own, on the line's clock: a station for each part of the day. There he walks
+       He keeps a made-up timetable of his own, on Hyderabad time wherever the visitor is: a station for each part of the day. There he walks
        about, finds something to photograph, and takes the picture; main.js then shows one of the site's own photos. */
     const MEDAY = [[0, 3], [90, 6], [345, 5], [510, 1], [570, 2], [1080, 4], [1200, 3]], MEOFF = [[0, 3], [90, 6], [345, 5], [600, 1], [840, 0], [1020, 4], [1200, 3]];   // minutes since midnight, and the station
     const LINES = { hello: [['en', 'Hi, it\'s me. Tap me for a photo.']], frame: [['en', 'Hold still…'], ['ja', 'いい光だ。', 'Nice light.'], ['hi', 'बस एक फ़ोटो।', 'Just one photo.'], ['ja', 'はい、チーズ。', 'Say cheese.']] };
     let me = null, meWait = 0, meHello = false, meAsk = false, meShot = -99, meSeen = 0;
     function meStation() {
-      const c = o.clock, m = c.minutes(), d = new Date(c.ms() + 330 * 60000).getUTCDay(), tab = d === 0 || d === 6 ? MEOFF : MEDAY;
+      const c = o.clock, m = c.home(), d = new Date(c.ms() + 330 * 60000).getUTCDay(), tab = d === 0 || d === 6 ? MEOFF : MEDAY;
       let st = tab[0][1]; for (const [a, k] of tab) if (m >= a) st = k; return st;
     }
     function meArrive(st, already) {
@@ -1325,7 +1340,7 @@
           let b = null, bd = 1e9;
           free.forEach(m => { if (m === a) return; const dd = Math.hypot(m.x - a.x, m.z - a.z) + (m.seat && a.seat ? -1 : 0); if (dd < bd) { bd = dd; b = m; } });
           if (b) {
-            const pool = CHATS[st.i], lines = pool[Math.floor(rand() * pool.length)];
+            const pool = CHATS[st.i]; let lines = pool[Math.floor(rand() * pool.length)]; if (lines === CHATS[0][0]) lines = s.lights > 0.8 && s.sky !== 'snow' ? pool[1] : SMALLTALK[s.sky] || lines;
             a.partner = b; b.partner = a;
             const sideBySide = a.seat && b.seat && Math.abs(a.seat.z - b.seat.z) < 0.3 && Math.hypot(a.x - b.x, a.z - b.z) < 1.2;
             const startTalk = () => { if (!st.chat) return; };
@@ -1438,7 +1453,7 @@
         if (st === cur || st.camD < 75) stepStation(st, dt, t, s);
         else if (Math.abs(st.d) < 110) lightOnly(st, s);
       });
-      // clocks: the line's own time (Indian time, unless a visitor is looking at another hour), once a second
+      // clocks: the line's time, which is the visitor's (or the hour they are looking at), once a second
       const sec = new Date().getUTCSeconds(), shownMin = Math.floor(o.clock.minutes());
       if (sec !== clockSec || shownMin !== clockMin) {
         clockSec = sec; clockMin = shownMin;

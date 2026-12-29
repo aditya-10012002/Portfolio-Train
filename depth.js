@@ -91,14 +91,16 @@ window.AdityaDepth = function (T, o) {
     spring: { blossom: ['#f7c4d4', '#f3a9c1', '#fbdde6', '#f1b5c8'], leaf: ['#a8cf62', '#8fbf55', '#bcd97a'], maple: ['#b9cf62', '#a3c257', '#c98a4a'], n: 1 },
     summer: { blossom: ['#6fa84e', '#5d9645', '#83b75a'], leaf: ['#5f9a47', '#4f893f', '#77ad55'], maple: ['#6da24c', '#5b9244', '#80b058'], n: 0.9 },
     autumn: { blossom: ['#d98a3e', '#c96a35', '#e2a94c'], leaf: ['#d9a13c', '#c98634', '#e6bd55'], maple: ['#cf3a26', '#e0552d', '#b52a24', '#e8853a'], n: 0.85 },
-    winter: { blossom: ['#eef3fb', '#dde6f5'], leaf: ['#eef3fb', '#dde6f5'], maple: ['#eef3fb', '#dde6f5'], n: 0.34, snow: true }
+    winter: { blossom: ['#eef3fb', '#dde6f5'], leaf: ['#eef3fb', '#dde6f5'], maple: ['#eef3fb', '#dde6f5'], n: 0.34, snow: true },
+    bare: { blossom: ['#8a6e60', '#9c7f70'], leaf: ['#8a6e60', '#9c7f70'], maple: ['#8a5f4c', '#9c7060'], n: 0.16 }                // a winter without snow: buds
   };
   const BU = { uBT: { value: 0 }, uBW: { value: 1 } }, brMat = new T.MeshStandardMaterial({ vertexColors: true, flatShading: true, roughness: 0.95, side: T.DoubleSide });
   brMat.onBeforeCompile = sh => { Object.assign(sh.uniforms, BU); sh.vertexShader = 'attribute vec2 aB; uniform float uBT, uBW;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n  { float a = uBT * 1.3 + aB.y; transformed += vec3(sin(a) * 0.5, sin(a * 1.7 + 1.0) * 0.55, cos(a * 0.8)) * aB.x * uBW; }'); };
   { const f = brMat.onBeforeCompile; brMat.onBeforeCompile = sh => { f(sh); sh.fragmentShader = sh.fragmentShader.replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\n  reflectedLight.indirectDiffuse *= 1.9;'); }; }      // thin things let the light through
   brMat.customProgramCacheKey = () => 'branch';
-  const brMesh = [], feet = []; let brKey = '', stations = null;
-  function branches(season) {
+  const brMesh = [], feet = []; let brKey = '', stations = null, white = false;
+  function branches(se, snow) {
+    white = snow > (white ? 0.15 : 0.3); const season = se === 'winter' && !white ? 'bare' : se;
     const key = season + (tall ? 't' : 'w'); if (!stations || key === brKey) return; brKey = key;
     const c = new T.Color(), pal = BC[season], set = tall ? TALL : WIDE; let seed = 7; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
     BR.forEach((q, i) => {
@@ -213,14 +215,14 @@ window.AdityaDepth = function (T, o) {
     dir.lerp(want3, k).normalize();
     if (k < 1) { night3.set(0.66, 0.58, 0.36).normalize(); dir.lerp(night3, 1 - k).normalize(); }
   }
-  const want3 = new T.Vector3(), night3 = new T.Vector3(), LAND = { spring: '#5f7f6d', summer: '#4d7165', autumn: '#7d7466', winter: '#7f8fae' }, tone = new T.Color();
+  const want3 = new T.Vector3(), night3 = new T.Vector3(), LAND = { spring: '#5f7f6d', summer: '#4d7165', autumn: '#7d7466', winter: '#857f66' }, tone = new T.Color(), snowed = new T.Color('#7f8fae');
 
   // e: out (is this the view from outside?), camera, hor, top, season, day, sea (0 … 1: how near the seaside station is), trains (are the cars drawn?)
   function update(e) {
-    ridges.visible = e.out; branches(e.season); { brMesh.forEach(m => { m.visible = e.out; }); BU.uBT.value = reduce ? 0 : e.t; BU.uBW.value = e.wind; }
+    ridges.visible = e.out; branches(e.season, e.snow); { brMesh.forEach(m => { m.visible = e.out; }); BU.uBT.value = reduce ? 0 : e.t; BU.uBW.value = e.wind; }
     if (e.out) {
       ridges.position.set(e.camera.position.x * 0.93 + 12, 0, e.camera.position.z * 0.9);
-      RU.uHor.value.copy(e.hor); RU.uTone.value.copy(tone.set(LAND[e.season])).multiplyScalar(0.22 + 0.78 * e.day).lerp(e.top, 0.38); RU.uLow.value = 1 - 0.45 * e.sea;
+      RU.uHor.value.copy(e.hor); RU.uTone.value.copy(tone.set(LAND[e.season]).lerp(snowed, Math.min(1, e.snow * 1.5))).multiplyScalar(0.22 + 0.78 * e.day).lerp(e.top, 0.38); RU.uLow.value = 1 - 0.45 * e.sea;
     }
     if (carShade) { carShade.visible = e.trains; if (e.trains) { carShade.userData.cars.forEach((g, i) => carShade.setMatrixAt(i, g.matrix)); carShade.instanceMatrix.needsUpdate = true; } }
   }

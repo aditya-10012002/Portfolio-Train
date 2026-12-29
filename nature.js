@@ -1,7 +1,8 @@
 /* Aditya Line: the seasons, the weather, and everything that moves in the wind.
-   Seasons turn with the calendar: blossom and flowers in spring, deep green in summer, red and gold in autumn, bare
-   branches and snow in winter. The weather is the line's own, made up here and the same for every visitor in the same
-   few hours; nothing is asked of any weather service. Visitors can look at another season or another sky.
+   Seasons: blossom and flowers in spring, deep green in summer, red and gold in autumn, bare branches in winter. Which one
+   it is, and the weather, are those of the place the visitor is in (place.js): rain where it rains, snow only where it snows
+   or lies. When that weather can't be had the line makes up its own, three hours at a time. Visitors can look at another
+   season or another sky.
    Trees and grass are merged into one mesh per stretch of line, so many kinds of tree cost no more to draw than one,
    and the graphics card bends them in the wind. */
 window.AdityaNature = function (T, o) {
@@ -347,24 +348,34 @@ window.AdityaNature = function (T, o) {
 
   /* ---------- the calendar and the sky's plan ---------- */
   const SEASONS = ['spring', 'summer', 'autumn', 'winter'];
-  const now = () => new Date(Date.now() + 330 * 60000);       // Hyderabad
-  const seasonNow = () => { const m = now().getUTCMonth(); return m < 2 || m === 11 ? 'winter' : m < 5 ? 'spring' : m < 8 ? 'summer' : 'autumn'; };
+  const PL = window.AdityaPlace, seasonNow = () => PL.season(PL.now);
   const ODDS = { winter: [0.42, 0.14], spring: [0.18, 0.2], summer: [0.34, 0.18], autumn: [0.17, 0.2] };
-  function skyNow() {                                        // three hours at a time, the same for everyone
-    const b = Math.floor((Date.now() + 330 * 60000) / 108e5), h = Math.abs(Math.sin(b * 127.1 + 11.7) * 43758.5453) % 1, [wet, grey] = ODDS[seasonNow()];
+  function skyNow() {                                        // three hours at a time
+    if (PL.state === 'asking') return 'clear';
+    const b = Math.floor((Date.now() + PL.offset(PL.now.tz) * 60000) / 108e5), h = Math.abs(Math.sin(b * 127.1 + 11.7) * 43758.5453) % 1, [wet, grey] = ODDS[seasonNow()];
     return h < wet ? 'wet' : h < wet + grey ? 'cloud' : 'clear';
   }
   let pickedSeason = null, pickedSky = null, checked = -99;
-  const S = { season: 'winter', sky: 'clear', rain: 0, snow: 0, leaves: 0, petals: 0, gloom: 0, wind: 1, wet: 0, cover: 0 };
+  const S = { season: 'winter', sky: 'clear', rain: 0, snow: 0, leaves: 0, petals: 0, gloom: 0, wind: 1, wet: 0, cover: 0, fog: 0, icy: false, warm: false };      // icy: what falls is snow
   const aim = {};
   function plan() {
-    const se = pickedSeason || seasonNow(), sk = pickedSky || skyNow(), wet = sk === 'wet', w = se === 'winter';
-    S.season = se; S.sky = sk;
+    // the weather outside the visitor's own window, unless they are looking at another
+    const real = PL.now.wx && !pickedSeason && !pickedSky ? PL.sky(PL.now.wx) : null, T0 = PL.now.wx ? PL.now.wx.t : PL.usual(PL.now);
+    const se = pickedSeason || seasonNow(), sk = pickedSky || (real || PL.now.wx ? (real || PL.sky(PL.now.wx)).sky : skyNow()), wet = sk === 'wet', w = se === 'winter' && (!!pickedSeason || T0 < 2.5);
+    S.season = se; S.sky = sk; S.icy = real ? real.snow > real.rain : w; S.warm = pickedSeason ? se === 'summer' : se === 'summer' && T0 > 21;
+    aim.fog = real ? real.fog : 0;
+    if (real) {
+      const falls = Math.max(real.rain, real.snow);
+      aim.rain = real.rain; aim.snow = real.snow; aim.wet = real.rain ? 0.6 + 0.4 * real.rain : 0; aim.cover = real.lying;
+      aim.leaves = se === 'autumn' ? (wet ? 0.35 : 1) : 0; aim.petals = se === 'spring' ? (wet ? 0.2 : 0.75) : 0;
+      aim.gloom = Math.max(smooth(35, 100, real.cloud) * 0.6, falls ? 0.66 + 0.26 * falls : 0, real.fog * 0.8); aim.wind = Math.min(2, 0.72 + real.wind * 0.1);
+      return;
+    }
     aim.rain = wet && !w ? 1 : 0; aim.snow = wet && w ? 1 : 0;
     aim.leaves = se === 'autumn' ? (wet ? 0.35 : 1) : 0; aim.petals = se === 'spring' ? (wet ? 0.2 : 0.75) : 0;
     aim.gloom = wet ? (w ? 0.8 : 0.92) : sk === 'cloud' ? 0.5 : 0;
     aim.wind = wet ? (w ? 0.8 : 1.7) : sk === 'cloud' ? 1.25 : se === 'autumn' ? 1.2 : 0.95;
-    aim.wet = wet && !w ? 1 : 0; aim.cover = w ? (wet ? 0.94 : 0.66) : 0;
+    aim.wet = wet && !w ? 1 : 0; aim.cover = w ? (wet ? 0.94 : pickedSeason || !PL.now.wx ? 0.66 : PL.sky(PL.now.wx).lying) : 0;
   }
 
   /* ---------- rain: one draw of thin streaks that fall past the camera ---------- */
@@ -415,7 +426,7 @@ window.AdityaNature = function (T, o) {
     const { dt, t, camera } = e;
     if (t - checked > 20 || t < checked) { checked = t; plan(); }
     const k = !started || reduce ? 1 : Math.min(1, dt / (slow ? 9 : 1.6));
-    for (const f of ['rain', 'snow', 'leaves', 'petals', 'gloom', 'wind']) S[f] += (aim[f] - S[f]) * k;
+    for (const f of ['rain', 'snow', 'leaves', 'petals', 'gloom', 'wind', 'fog']) S[f] += (aim[f] - S[f]) * k;
     S.wet += (aim.wet - S.wet) * (started && !reduce ? Math.min(1, dt / (aim.wet > S.wet ? 2.4 : 7)) : 1);
     S.cover += (aim.cover - S.cover) * (started && !reduce ? Math.min(1, dt / (pickedSeason ? 1.8 : 6)) : 1);
     if (!started) camera.getWorldPosition(lastC); started = true;
@@ -455,7 +466,9 @@ window.AdityaNature = function (T, o) {
     U, weathered, S, SEASONS, seasonNow, update,
     // a visitor's own choice (null: back to the calendar and the line's own weather)
     choose(se, sk) { if (se !== undefined) pickedSeason = se; if (sk !== undefined) pickedSky = sk; slow = false; plan(); setTimeout(() => { slow = true; }, 9000); },
-    get chosen() { return pickedSeason !== null || pickedSky !== null; },
+    get chosen() { return pickedSeason !== null || pickedSky !== null; }, get picked() { return [pickedSeason, pickedSky]; },
+    // the visitor's place is known now, or its weather is; at once if nobody has seen the line yet
+    moved(unseen) { plan(); if (unseen) started = false; else { slow = false; setTimeout(() => { slow = true; }, 9000); } },
     begin(near) { plan(); setSeason(S.season, near); },
     rainAmount: () => S.rain, _stats: () => { let v = 0, m = 0; stretches.forEach(s => { if (s.mesh && s.mesh.geometry.attributes.position) { v += s.mesh.geometry.attributes.position.count; m++; } }); return { meshes: m, verts: v, trees: [...stretches.values()].filter(s => s.band !== 'g').reduce((n, s) => n + s.items.length, 0), tufts: gSpots.length }; }
   };
