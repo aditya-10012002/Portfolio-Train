@@ -55,7 +55,7 @@ window.AdityaSound = function (o) {
   ];
   let next = 3, swell = 0, meet = 0;
 
-  /* e: dt, t, cp (where along the line, 0…6), speed 0…1, day 0…1, season, rain, snow, view 'out' | 'cab' | 'coach', open 0…1 (the coach doors),
+  /* e: dt, t, cp (where along the line, 0…6), speed 0…1, day 0…1, season, warm (a summer's day, not just green trees), rain, snow, view 'out' | 'cab' | 'coach', open 0…1 (the coach doors),
      dark 0…1 (in the tunnel), river, express (distances along the line) */
   function update(e) {
     const audio = o.audio(); if (!audio || !o.on() || audio.ctx.state !== 'running') return;
@@ -69,7 +69,7 @@ window.AdityaSound = function (o) {
     set(G.sea, w(4) * (0.025 + wash * 0.085) * quiet, 0.3); G.sea.f.frequency.setTargetAtTime(420 + wash * 900, now, 0.3);
     set(G.city, w(2) * 0.12 * quiet + w(6) * 0.03 * quiet); set(G.crowd, (w(2) * 0.05 + w(6) * 0.045 + w(1) * 0.025) * (0.7 + 0.3 * Math.sin(e.t * 0.9) * Math.sin(e.t * 0.53)) * quiet * (0.45 + 0.55 * e.day));
     set(G.rain, e.rain * 0.026 * (1 - e.dark)); set(G.roof, e.rain * (e.view === 'out' ? 0 : e.view === 'cab' ? 0.03 : 0.045) * (1 - e.dark), 0.3);
-    set(G.cicada, e.season === 'summer' ? e.day * (1 - e.rain) * quiet * 0.02 * (0.55 + 0.45 * Math.sin(e.t * 1.7) * Math.sin(e.t * 0.23)) * (1 - w(2) - w(4) > 0 ? 1 - w(2) - w(4) : 0) : 0, 0.15);
+    set(G.cicada, e.warm ? e.day * (1 - e.rain) * quiet * 0.02 * (0.55 + 0.45 * Math.sin(e.t * 1.7) * Math.sin(e.t * 0.23)) * (1 - w(2) - w(4) > 0 ? 1 - w(2) - w(4) : 0) : 0, 0.15);
     const rv = Math.exp(-((e.river / 22) ** 2)); set(G.river, rv * 0.075 * (1 - e.dark) * (0.85 + 0.15 * Math.sin(e.t * 5)), 0.25);
     set(G.tube, e.dark * (e.view === 'out' ? 0 : 0.10 + 0.22 * e.speed), 0.08);
     // the express: a rush that rises as it comes and drops as it goes

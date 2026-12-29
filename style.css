@@ -284,6 +284,7 @@ main,.foot{transition:opacity .5s,visibility .5s}
 .pill:hover{background:#fffaf0;transform:translateY(-1px)}
 .hour{position:relative}
 #hourbtn{font-variant-numeric:tabular-nums}
+#hourt{overflow:hidden;text-overflow:ellipsis;max-width:min(300px,46vw)}
 #hourbtn i{position:relative;width:18px;height:18px;border-radius:50%;background:#f3a52f;box-shadow:0 0 0 3px rgba(243,165,47,.28);overflow:hidden;flex:none;transition:background .4s}
 #hourbtn.moon i{background:#e9e4cf;box-shadow:0 0 0 1.5px rgba(43,79,142,.55)}
 #hourbtn.moon i::after{content:"";position:absolute;inset:0;border-radius:50%;background:#2b4f8e;transform:translate(-32%,-14%)}
@@ -292,14 +293,17 @@ main,.foot{transition:opacity .5s,visibility .5s}
 .hourbox[hidden]{display:none}
 .hourbox label{font-size:14.5px;line-height:1.45}
 .hourbox input{appearance:none;-webkit-appearance:none;width:100%;height:40px;margin:-9px 0;background:none;cursor:pointer}
-.hourbox input::-webkit-slider-runnable-track{height:14px;border-radius:8px;background:linear-gradient(90deg,#16275c 0,#1f3370 20%,#e9a9a6 26%,#ffd9ae 29%,#8cc4ee 38%,#6fb4ea 52%,#9fcdee 66%,#ffd08a 71%,#f58a5c 75%,#4a4f9a 80%,#16275c 88%);box-shadow:inset 0 0 0 1px rgba(28,26,23,.25)}
-.hourbox input::-moz-range-track{height:14px;border-radius:8px;background:linear-gradient(90deg,#16275c 0,#1f3370 20%,#e9a9a6 26%,#ffd9ae 29%,#8cc4ee 38%,#6fb4ea 52%,#9fcdee 66%,#ffd08a 71%,#f58a5c 75%,#4a4f9a 80%,#16275c 88%);box-shadow:inset 0 0 0 1px rgba(28,26,23,.25)}
+.hourbox input::-webkit-slider-runnable-track{height:14px;border-radius:8px;background:linear-gradient(90deg,var(--day,#16275c,#6fb4ea,#16275c));box-shadow:inset 0 0 0 1px rgba(28,26,23,.25)}
+.hourbox input::-moz-range-track{height:14px;border-radius:8px;background:linear-gradient(90deg,var(--day,#16275c,#6fb4ea,#16275c));box-shadow:inset 0 0 0 1px rgba(28,26,23,.25)}
 .hourbox input::-webkit-slider-thumb{-webkit-appearance:none;width:26px;height:26px;margin-top:-6px;border-radius:50%;background:#fffaf0;border:3px solid var(--red);box-shadow:0 2px 6px rgba(0,0,0,.35);box-sizing:border-box}
 .hourbox input::-moz-range-thumb{width:20px;height:20px;border-radius:50%;background:#fffaf0;border:3px solid var(--red);box-shadow:0 2px 6px rgba(0,0,0,.35)}
 .hours{display:grid;grid-template-columns:repeat(4,1fr);gap:6px}
 .hourbox button{min-height:38px;padding:0 4px;border-radius:999px;border:1.5px solid rgba(28,26,23,.35);background:var(--sign);color:var(--ink);font:600 13px var(--body);cursor:pointer}
 .hours.two{grid-template-columns:repeat(3,1fr)}
 .hourbox p{margin:4px 0 0;font-size:14.5px;line-height:1.45}
+.hourbox #placel{margin:0;font-weight:600}
+.hourbox small{font-size:12.5px;line-height:1.45;color:rgba(28,26,23,.74)}
+.hourbox small a{color:inherit}
 .hourbox button[aria-pressed=true]{background:#e3efe6;border-color:var(--line);color:#14573a}
 #hourbtn.wet i,#hourbtn.snowy i{background:linear-gradient(#a9b8c6,#dbe4ea);box-shadow:0 0 0 1.5px rgba(43,79,142,.55)}
 #hourbtn.wet i::after,#hourbtn.snowy i::after{content:"";position:absolute;inset:0;transform:none;border-radius:0;background:repeating-linear-gradient(105deg,transparent 0 3px,#2b4f8e 3px 4.4px)}
