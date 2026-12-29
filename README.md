@@ -19,7 +19,7 @@ A personal portfolio as a little 3D railway. Scroll and the train runs from stat
   </tr>
   <tr>
     <td><img src="docs/screenshots/st-detours.jpg" alt="Detours station with a red torii and sakura on the hills, photos from Japan and station ink stamps"><br><sub><b>Detours.</b> Photos, Japan and hobbies among the sakura.</sub></td>
-    <td align="center"><img src="docs/screenshots/phone-hero.jpg" width="230" alt="The Departure station on a phone screen"><br><sub><b>On a phone.</b></sub></td>
+    <td align="center"><img src="docs/screenshots/phone-hero.jpg" width="230" alt="The Departure station on a phone: the scene fills the screen, and a strip along the bottom has the name, the three ways to ride and the newest article"><br><sub><b>On a phone.</b></sub></td>
   </tr>
 </table>
 
@@ -39,9 +39,22 @@ On a first visit the mist lifts and the train comes in to Departure. The first s
 
 ### A world with depth
 
-From outside, the camera stands back at the train's shoulder, so the train, the whole platform and the country behind it are all in view, and every station has its own angle. A tree leans into the corner of the picture close to the lens, and the hills fade back in layers of haze. The view leans with the pointer, and a drag turns it all the way round: the backs of the houses, the rice fields across the line, the city seen from behind its towers. On a phone a sideways swipe does it, and on a keyboard the left and right arrow keys. Scroll on and the view comes home as the train moves off. The signs and cards of the page are boards with an edge and a shadow, and they turn a degree or two with the world. Ideas came from reading open three.js scenes such as [folio-2025](https://github.com/brunosimon/folio-2025) and [sakura-crossing](https://github.com/Kenton-GMI/sakura-crossing); the code and the models here are all its own.
+From outside, the train, the whole platform and the country behind it are in view, and every station is framed on its own. A tree leans into the corner of the picture close to the lens, and the hills fade back in layers of haze. The view leans with the pointer, and a drag turns it all the way round: the backs of the houses, the rice fields across the line, the city seen from behind its towers. On a phone a sideways swipe does it, and on a keyboard the left and right arrow keys. Scroll on and the view comes home as the train moves off. The signs and cards of the page are boards with an edge and a shadow, and they turn a degree or two with the world. Ideas came from reading open three.js scenes such as [folio-2025](https://github.com/brunosimon/folio-2025) and [sakura-crossing](https://github.com/Kenton-GMI/sakura-crossing); the code and the models here are all its own.
 
 ![The view turns all the way round the Detours station: Mount Fuji and the sea, the line running off to the Terminus, the rice fields, the backs of the photographs, the lighthouse and the city in the haze, and home again](docs/screenshots/around.gif)
+
+### Words that make room
+
+The words hang from each station's name board. Beside the train they are printed on tracing paper, so what passes behind them still shows through. **Fold** leaves only the board, in the corner, with a short form of what hangs from it: the three ways to ride, the tickets as stubs, the photographs, the links.
+
+On a phone they start folded, as a strip along the bottom, and open into a sheet that stays in the lower part of the screen. The page itself still drives the train, and an open sheet ducks down between stations. Whatever a visitor picks stays that way down the line.
+
+<table>
+  <tr>
+    <td width="66%"><img src="docs/screenshots/folded.jpg" alt="Detours in autumn with the words folded: only a small name board with three prints on it stands in the corner, and the whole train, the torii, the photographs and the sea are in view"><br><sub><b>Folded</b> to the name board.</sub></td>
+    <td><img src="docs/screenshots/phones.jpg" alt="Two phone screens at Origins: folded to a strip along the bottom, and open as a sheet with the train above it"><br><sub><b>On a phone,</b> folded and open.</sub></td>
+  </tr>
+</table>
 
 ### Light, sky and a window seat
 
@@ -116,6 +129,7 @@ Plain HTML, CSS and JavaScript with three.js r128 (vendored in `vendor/`, MIT li
 - `style.css`: the paper and ticket look
 - `main.js`: the 3D world, the station board, the driver's view and the sound of the train itself
 - `depth.js`: the outside view: the camera, the near trees, the haze, the far hills and the shade where things meet the ground
+- `cards.js`: the words beside the train: how they fold to the station's name board, on a computer and on a phone
 - `train.js`: the train, with its lit windows and the riders inside
 - `nature.js`: the seasons, the weather, the trees and the grass
 - `sights.js`: the bridge and the river, the tunnel, the level crossing and the express

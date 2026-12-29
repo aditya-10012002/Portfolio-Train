@@ -519,8 +519,8 @@ html:not(.walking) .dock.aside:not(.open):not(:has(:focus-visible)){opacity:0;vi
 .fold:hover{border-color:var(--line);color:var(--line)}
 .fold svg{transition:transform .3s}
 .folded .fold svg{transform:rotate(180deg)}
-.tucked [data-tuck],[data-tuck][hidden]:not([hidden=until-found]){display:none!important}
-[data-tuck][hidden=until-found]{position:absolute;width:0;height:0;min-height:0;margin:0;padding:0;border:0;overflow:hidden}
+.tucked [data-tuck]:not([hidden=until-found]),[data-tuck][hidden]:not([hidden=until-found]){display:none!important}
+[data-tuck][hidden=until-found]{position:absolute!important;width:0!important;height:0!important;min-height:0!important;margin:0!important;padding:0!important;border:0!important;overflow:hidden!important}      /* nothing to see, but the browser's own search still finds it */
 .cards:not(.board) .fold{position:absolute;right:14px;top:24px}
 .cards:not(.board) .hero .fold{right:auto;left:24px;top:9px;min-height:30px;padding:0 9px 0 11px;font-size:12.5px}      /* his photo is pinned over the other corner */
 @media (min-width:901px){.words{transform-style:preserve-3d}}
@@ -577,7 +577,7 @@ html:not(.walking) .dock.aside:not(.open):not(:has(:focus-visible)){opacity:0;vi
 .tucked .prints .polaroid{padding:4px 4px 9px;box-shadow:0 5px 12px rgba(40,30,20,.3)}.tucked .prints figcaption{display:none}
 .tucked .prints .polaroid:nth-child(2){transform:rotate(2deg)}
 .tucked .social{grid-template-columns:repeat(3,minmax(0,1fr));gap:7px;margin:0 0 12px}
-.tucked .social a{min-height:44px;padding:4px 8px;justify-content:center;text-align:center}.tucked .social b{font-size:13.5px;line-height:1.2}.tucked .social span{font-size:11.5px;line-height:1.2;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tucked .social a{min-height:44px;padding:4px 3px;justify-content:center;text-align:center}.tucked .social b{font-size:13.5px;line-height:1.2}.tucked .social span{font-size:11px;line-height:1.2;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .board .hero-pic{width:74px;left:auto;right:18px;top:-113px;transform:rotate(5deg);padding:5px 5px 3px}.board .hero-pic::before{width:40px;height:14px;margin-left:-20px;top:-7px}.board .hero-pic figcaption{font-size:11.5px;line-height:1.1;padding-top:2px;white-space:nowrap}
 
 /* on a phone it lies along the bottom, and opens upwards */

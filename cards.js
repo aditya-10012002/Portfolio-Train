@@ -64,7 +64,7 @@ window.AdityaCards = function (o) {
     if (h === here && off === away) return;
     const w = words[h], duck = off !== away && sheet() && !folded && off !== ducked, was = duck ? w.offsetHeight : 0, act = document.activeElement;
     if (h !== here) { stops[here].classList.remove('here'); stops[h].classList.add('here'); here = h; if (!off) w.scrollTop = 0; }
-    if (off !== away) { away = off; cl('between', off); }
+    away = off;
     if (duck) {
       if (off) { read = [h, w.scrollTop]; if (act && act.closest && act.closest('[data-tuck]')) btns[h].focus({ preventScroll: true }); }
       ducked = off; cl('tucked', off); w.scrollTop = !off && read[0] === h ? read[1] : 0; grow(w, was);        // back where they came from, it is open where they were reading
