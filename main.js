@@ -1136,7 +1136,7 @@ if (!renderer) {
   /* --- the hour: the line runs on the visitor's own time (place.js), and they can look at another part of the day --- */
   const hourBtn = document.getElementById('hourbtn'), hourBox = document.getElementById('hourbox'), hourT = document.getElementById('hourt'), hourR = document.getElementById('hourr'), hourNow = document.getElementById('hournow'), placeL = document.getElementById('placel'), placeF = document.getElementById('placef'), placeC = document.getElementById('placec');
   const fmt = m => { m = Math.floor(m) % 1440; const h = Math.floor(m / 60); return `${h % 12 || 12}:${String(m % 60).padStart(2, '0')} ${h < 12 ? 'am' : 'pm'}`; };
-  let hourShown = '', meShown = -1, skyShown = '';
+  let hourShown = '', meShown = -1, skyShown = '', moonShown = false;
   const skyBtns = [...document.querySelectorAll('#hourbox [data-se], #hourbox [data-sk]')], wetBtn = document.getElementById('wetbtn');
   function hourUi() {
     const m = sky.clock.minutes(), own = nature.chosen, live = sky.clock.live() && !own, P = place.now, text = sky.clock.live() ? `${fmt(m)}${P.city ? ' in ' + P.city : ', your time'}` : `Showing ${fmt(m)}`;
@@ -1152,9 +1152,10 @@ if (!renderer) {
       if (window.AdityaPeople) window.AdityaPeople.season = nature.S.season;           // scarves in winter, straw hats in summer
     }
     if (text !== hourShown) {
-      hourShown = text; hourT.textContent = text; hourBtn.classList.toggle('moon', sky.out.el < -2); hourBtn.classList.toggle('away', !live); hourNow.hidden = live;
+      hourShown = text; hourT.textContent = text; hourBtn.classList.toggle('away', !live); hourNow.hidden = live;
       if (document.activeElement !== hourR || live) hourR.value = m; hourR.setAttribute('aria-valuetext', fmt(m));
     }
+    const moon = sky.out.el < -2; if (moon !== moonShown) hourBtn.classList.toggle('moon', moonShown = moon);
     // a little camera on the route map, over the station where the small Aditya is
     const k = life ? life.meStation() : -1;
     if (k !== meShown) { meShown = k; routeLinks.forEach((a, i) => { a.classList.toggle('me', i === k); if (i === k) a.title = 'The small photographer is at this station'; else a.removeAttribute('title'); }); }

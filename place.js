@@ -78,15 +78,20 @@ window.AdityaPlace = (() => {
     const word = !wet ? SAY[s] || (cloud > 70 ? 'cloudy' : cloud > 30 ? 'partly cloudy' : 'clear') : (heavy ? 'heavy ' : light ? 'light ' : '') + (/sleet/.test(s) ? 'sleet' : /snow/.test(s) ? 'snow' : 'rain') + (/showers/.test(s) ? ' showers' : '');
     return { sky: wet ? 'wet' : cloud > 62 || fog ? 'cloud' : 'clear', rain, snow, fog, cloud, wind, lying: snow && wx.t < 1.5 ? Math.max(lying, 0.3 + snow * 0.5) : lying, words: word + (thunder ? ', thunder' : '') };
   }
+  // only numbers get in; a forecast without a temperature is no forecast
+  function tidy(wx) {
+    const n = v => (typeof v === 'number' && isFinite(v) ? v : null);
+    return wx && n(wx.t) !== null ? { t: wx.t, cloud: n(wx.cloud), wind: n(wx.wind), sym: typeof wx.sym === 'string' ? wx.sym : '', mean: n(wx.mean), snow: n(wx.snow) } : null;
+  }
   const degrees = p => (p.wx && typeof p.wx.t === 'number' ? (/^(US|LR|BS|BZ|KY|PW|FM|MH)$/.test(p.country || '') ? Math.round(p.wx.t * 1.8 + 32) + '°F' : Math.round(p.wx.t) + '°C').replace(/^-0/, '0').replace('-', '\u2212') : '');
 
   /* ---------- the place shown now ----------
      state: 'asking' until the server has answered, then 'known', or 'unknown' when it can't say */
   const P = {
     HOME, now: guess(), state: 'asking', offset, sunAt, usual, warmth, season, calendar, sky, degrees,
-    set(p, state = 'known') { P.now = p; P.state = state; tint(); dispatchEvent(new CustomEvent('aditya-place', { detail: p })); }
+    set(p, state = 'known') { P.now = Object.assign({}, p, { wx: tidy(p.wx) }); P.state = state; dispatchEvent(new CustomEvent('aditya-place', { detail: p })); }
   };
-  // the mist takes the colour of the hour before anything else is drawn
+  // the mist takes the colour of the hour before anything else is drawn (and keeps it: changing it while it hangs there would show)
   function tint() { const e = sunAt(Date.now(), P.now.lat, P.now.lon).el / RAD; document.documentElement.dataset.hour = e < -7 ? 'night' : e < 10 ? 'low' : 'day'; }
   tint();
 
