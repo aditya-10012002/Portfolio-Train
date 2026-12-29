@@ -201,8 +201,8 @@ window.AdityaDepth = function (T, o) {
     });
     const g = new T.BufferGeometry(); g.setAttribute('position', new T.Float32BufferAttribute(p, 3)); g.setAttribute('aR', new T.Float32BufferAttribute(a, 2));
     const m = new T.Mesh(g, new T.ShaderMaterial({
-      uniforms: RU, side: T.DoubleSide,
-      vertexShader: 'attribute vec2 aR; varying float vY, vK; uniform float uLow; void main(){ vec3 q = position; if (q.y > 0.0) q.y *= uLow; vY = q.y; vK = aR.x; vec4 g = projectionMatrix * modelViewMatrix * vec4(q, 1.0); gl_Position = g.xyww; }',
+      uniforms: RU, side: T.DoubleSide, depthWrite: false,       // painted far to near, so they never fight over who is in front
+      vertexShader: 'attribute vec2 aR; varying float vY, vK; uniform float uLow; void main(){ vec3 q = position; if (q.y > 0.0) q.y *= uLow; vY = q.y; vK = aR.x; vec4 g = projectionMatrix * modelViewMatrix * vec4(q, 1.0); gl_Position = vec4(g.xy, g.w * 0.99999, g.w); }',
       fragmentShader: `varying float vY, vK; uniform vec3 uHor, uTone;
         void main(){ float far = 0.50 + vK * 0.17; vec3 c = mix(uTone, uHor, far); gl_FragColor = vec4(mix(uHor, c, smoothstep(-2.0, 13.0 + vK * 7.0, vY)), 1.0); }`
     }));
