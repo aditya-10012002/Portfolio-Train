@@ -83,6 +83,49 @@ window.AdityaDepth = function (T, o) {
     c.fov = pose[6]; c.near = 0.8; c.far = REACH + 2; c.updateProjectionMatrix(); c.projectionMatrix.elements[8] = -ox; c.projectionMatrix.elements[9] = -oy; c.projectionMatrixInverse.copy(c.projectionMatrix).invert();
   }
 
+  /* ---------- a branch near the lens at most stations ----------
+     it hangs into the top corner of the picture and slides against everything behind it as the camera moves. Blossom, leaves, red maple
+     or bare twigs with snow on them, by the season. All of them are one small mesh, set out from each station's own framing */
+  const BR = [['blossom', 6.4, 0.5, 1.5], ['leaf', 6.6, 0.5, 1.7], null, null, ['leaf', 6.6, 0.55, 1.6], ['blossom', 6.4, 0.4, 1.9], ['maple', 6.6, 0.55, 1.6]];
+  const BC = {
+    spring: { blossom: ['#f7c4d4', '#f3a9c1', '#fbdde6', '#f1b5c8'], leaf: ['#a8cf62', '#8fbf55', '#bcd97a'], maple: ['#b9cf62', '#a3c257', '#c98a4a'], n: 1 },
+    summer: { blossom: ['#6fa84e', '#5d9645', '#83b75a'], leaf: ['#5f9a47', '#4f893f', '#77ad55'], maple: ['#6da24c', '#5b9244', '#80b058'], n: 0.9 },
+    autumn: { blossom: ['#d98a3e', '#c96a35', '#e2a94c'], leaf: ['#d9a13c', '#c98634', '#e6bd55'], maple: ['#cf3a26', '#e0552d', '#b52a24', '#e8853a'], n: 0.85 },
+    winter: { blossom: ['#eef3fb', '#dde6f5'], leaf: ['#eef3fb', '#dde6f5'], maple: ['#eef3fb', '#dde6f5'], n: 0.34, snow: true }
+  };
+  const BU = { uBT: { value: 0 }, uBW: { value: 1 } }, brMat = new T.MeshStandardMaterial({ vertexColors: true, flatShading: true, roughness: 0.95, side: T.DoubleSide });
+  brMat.onBeforeCompile = sh => { Object.assign(sh.uniforms, BU); sh.vertexShader = 'attribute vec2 aB; uniform float uBT, uBW;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n  { float a = uBT * 1.3 + aB.y; transformed += vec3(sin(a) * 0.5, sin(a * 1.7 + 1.0) * 0.55, cos(a * 0.8)) * aB.x * uBW; }'); };
+  { const f = brMat.onBeforeCompile; brMat.onBeforeCompile = sh => { f(sh); sh.fragmentShader = sh.fragmentShader.replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\n  reflectedLight.indirectDiffuse *= 1.9;'); }; }      // thin things let the light through
+  brMat.customProgramCacheKey = () => 'branch';
+  let brMesh = null, brKey = '', stations = null;
+  function branches(season) {
+    const key = season + (tall ? 't' : 'w'); if (!stations || key === brKey) return; brKey = key;
+    const pos = [], col = [], bend = [], c = new T.Color(), pal = BC[season]; let seed = 7; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+    const set = tall ? TALL : WIDE;
+    BR.forEach((q, i) => {
+      if (!q) return; const [kind, D, v0, up] = q, st = stations[i], [a, r, y, lx, ly, lz] = set[i].at, C = Math.cos(st.a), S = Math.sin(st.a);
+      const cx = Math.cos(a * RAD) * r, cz = Math.sin(a * RAD) * r, F = [lx - cx, ly - y, lz - cz], fl = Math.hypot(...F), f = F.map(n => n / fl), R = [-f[2], 0, f[0]], rl = Math.hypot(...R); R[0] /= rl; R[2] /= rl;
+      const U = [-f[1] * f[0], 1 - f[1] * f[1], -f[1] * f[2]], ul = Math.hypot(...U); U.forEach((n, k) => { U[k] = n / ul; });
+      // a point u to the right, w up and d ahead of the lens, in the world
+      const W = p => { const X = cx + f[0] * p[2] + R[0] * p[0] + U[0] * p[1], Y = y + f[1] * p[2] + U[1] * p[1], Z = cz + f[2] * p[2] + R[2] * p[0] + U[2] * p[1]; return [st.x + X * C + Z * S, Y, st.z - X * S + Z * C]; };
+      const tri = (A, B, E, hex, k, sway, ph) => { c.set(hex).multiplyScalar(k); for (const V of [A, B, E]) { pos.push(...W(V)); col.push(Math.min(1, c.r), Math.min(1, c.g), Math.min(1, c.b)); bend.push(sway, ph); } };
+      const stick = (A, ra, B, rb, hex, s, ph) => { const dx = B[0] - A[0], dy = B[1] - A[1], l = Math.hypot(dx, dy) || 1, nx = -dy / l, ny = dx / l, P = (O, rr, k) => { const g = k / 3 * TAU + 0.5; return [O[0] + nx * Math.cos(g) * rr, O[1] + ny * Math.cos(g) * rr, O[2] + Math.sin(g) * rr]; }; for (let k = 0; k < 3; k++) { const p1 = P(A, ra, k), p2 = P(A, ra, k + 1), p3 = P(B, rb, k), p4 = P(B, rb, k + 1); tri(p1, p2, p3, hex, 1, s, ph); tri(p2, p4, p3, hex, 1, s, ph); } };
+      const leaf = (O, size, ph) => {                      // two bent halves: a leaf, a petal, or a lump of snow on the twig
+        const hex = pal[kind][Math.floor(rnd() * pal[kind].length)], g = pal.snow ? (rnd() - 0.5) * 0.5 : rnd() * TAU, t = pal.snow ? 0.2 : (rnd() - 0.5) * 1.6, w = size * (pal.snow ? 0.42 : kind === 'blossom' ? 0.62 : 0.4), X = [Math.cos(g), Math.sin(g) * Math.cos(t), Math.sin(g) * Math.sin(t)], Yv = [-Math.sin(g), Math.cos(g) * Math.cos(t), Math.cos(g) * Math.sin(t)], at = (m, n, z) => [O[0] + X[0] * m + Yv[0] * n, O[1] + X[1] * m + Yv[1] * n, O[2] + X[2] * m + Yv[2] * n + z];
+        const A = at(-size * 0.5, 0, 0), B = at(size * 0.5, 0, 0), k = 0.86 + rnd() * 0.22; tri(A, at(0, w, 0.04), B, hex, k, 0.035, ph); tri(A, B, at(0, -w, 0.04), hex, k * 0.86, 0.035, ph);
+      };
+      // the bough comes in from outside the picture; twigs hang from it, and the leaves from them
+      const bark = kind === 'maple' ? '#5d4036' : '#54423a', knots = []; let P0 = [v0 + 3.6, up + 1.1, D + 0.9];
+      for (let k = 1; k <= 7; k++) { const u = k / 7, P1 = [v0 + 3.6 - 3.5 * u, up + 1.1 - 0.55 * u + Math.sin(u * 5 + i) * 0.1 - (u > 0.7 ? (u - 0.7) * 0.9 : 0), D + 0.9 - 0.9 * u]; stick(P0, 0.085 * (1.12 - u), P1, 0.085 * (1.12 - u - 1 / 7), bark, 0.012 * u, i); knots.push([P0, P1, u]); P0 = P1; }
+      knots.forEach(([A, B, u], k) => { for (let m = 0; m < 3; m++) {
+        const e = rnd(), O = A.map((n, q2) => n + (B[q2] - n) * e), len = 0.35 + rnd() * 0.6, dir = -0.5 - rnd() * 1.9, E = [O[0] + Math.cos(dir) * len * 0.9, O[1] + Math.sin(dir) * len, O[2] + (rnd() - 0.5) * 0.7], ph = i * 3 + k + m; stick(O, 0.022, E, 0.007, bark, 0.02, ph);
+        const nL = Math.round(11 * pal.n); for (let z = 0; z < nL; z++) { const w = (z + rnd()) / nL, Q = O.map((n, q2) => n + (E[q2] - n) * w), sp = pal.snow ? 0.02 : 0.13; leaf([Q[0] + (rnd() - 0.5) * sp * 2, Q[1] + (rnd() - 0.5) * sp + (pal.snow ? 0.035 : 0), Q[2] + (rnd() - 0.5) * sp * 2], (kind === 'blossom' && !pal.snow ? 0.13 : 0.17) * (0.75 + rnd() * 0.6), ph); }
+      } });
+    });
+    const g = new T.BufferGeometry(); g.setAttribute('position', new T.Float32BufferAttribute(pos, 3)); g.setAttribute('color', new T.Float32BufferAttribute(col, 3)); g.setAttribute('aB', new T.Float32BufferAttribute(bend, 2)); g.computeVertexNormals();
+    if (brMesh) { brMesh.geometry.dispose(); brMesh.geometry = g; } else { brMesh = new T.Mesh(g, brMat); brMesh.frustumCulled = false; brMesh.renderOrder = -2; scene.add(brMesh); }
+  }
+
   /* ---------- shade: where things meet the ground ----------
      one draw for everything that stands still, one for the cars. Each patch darkens what is under it and fades with distance */
   const sp = [], su = [], sh = [];
@@ -106,7 +149,8 @@ window.AdityaDepth = function (T, o) {
   }
   const shadeGeo = (p, u, h) => { const g = new T.BufferGeometry(); g.setAttribute('position', new T.Float32BufferAttribute(p, 3)); g.setAttribute('aU', new T.Float32BufferAttribute(u, 2)); g.setAttribute('aH', new T.Float32BufferAttribute(h, 4)); return g; };
   let carShade = null, still = null;
-  function build(cars, len) {
+  function build(cars, len, st) {
+    stations = st;
     // in stretches of the line, so only those in view are drawn
     const by = new Map(); for (let i = 0; i < sp.length; i += 18) { const k = Math.floor(sp[i] / 70); if (!by.has(k)) by.set(k, []); by.get(k).push(i / 18); }
     still = [...by.values()].map(list => {
@@ -150,7 +194,7 @@ window.AdityaDepth = function (T, o) {
 
   // e: out (is this the view from outside?), camera, hor, top, season, day, sea (0 … 1: how near the seaside station is), trains (are the cars drawn?)
   function update(e) {
-    ridges.visible = e.out;
+    ridges.visible = e.out; branches(e.season); if (brMesh) { brMesh.visible = e.out; BU.uBT.value = reduce ? 0 : e.t; BU.uBW.value = e.wind; }
     if (e.out) {
       ridges.position.set(e.camera.position.x * 0.93 + 12, 0, e.camera.position.z * 0.9);
       RU.uHor.value.copy(e.hor); RU.uTone.value.copy(tone.set(LAND[e.season])).multiplyScalar(0.22 + 0.78 * e.day).lerp(e.top, 0.38); RU.uLow.value = 1 - 0.45 * e.sea;
@@ -176,7 +220,31 @@ window.AdityaDepth = function (T, o) {
     return true;
   }
 
-  return { camera, measure, pose, shade, sees, farOff, build, light, update, ridges, get tall() { return tall; } };
+  /* ---------- focus: the lens is sharp round the train and softens toward the edges, as it does on a small thing seen from close by ----------
+     only on larger screens running at full quality. The finished picture is copied and its rim drawn again, blurred */
+  const FU = { uP: { value: null }, uC: { value: new T.Vector4(0, 0, 1, 1) }, uR: { value: new T.Vector2() } };
+  let foTex = null, foScene = null, foCam = null;
+  function focus(renderer, cam) {
+    const cv = renderer.domElement, w = cv.width, h = cv.height;
+    if (!foTex || foTex.image.width !== w || foTex.image.height !== h) {
+      if (foTex) foTex.dispose(); foTex = new T.DataTexture(null, w, h, T.RGBFormat); foTex.minFilter = foTex.magFilter = T.LinearFilter; foTex.generateMipmaps = false; foTex.needsUpdate = true; FU.uP.value = foTex;
+    }
+    if (!foScene) {
+      foScene = new T.Scene(); foCam = new T.Camera(); const g = new T.BufferGeometry(); g.setAttribute('position', new T.Float32BufferAttribute([-1, -1, 0, 3, -1, 0, -1, 3, 0], 3));
+      const m = new T.Mesh(g, new T.ShaderMaterial({ uniforms: FU, depthTest: false, depthWrite: false,
+        vertexShader: 'varying vec2 vN; void main(){ vN = position.xy; gl_Position = vec4(position.xy, 0.0, 1.0); }',
+        fragmentShader: `varying vec2 vN; uniform sampler2D uP; uniform vec4 uC; uniform vec2 uR;
+          void main(){ vec2 q = (vN - uC.xy) * uC.zw; float k = smoothstep(0.86, 2.1, length(q)); if (k < 0.03) discard;
+            vec2 u = vN * 0.5 + 0.5; vec3 c = texture2D(uP, u).rgb; float a = 0.6;
+            for (int i = 1; i < 13; i++) { a += 2.39996; c += texture2D(uP, u + vec2(cos(a), sin(a)) * sqrt(float(i) / 12.5) * k * uR).rgb; }
+            gl_FragColor = vec4(c / 13.0, 1.0); }` })); m.frustumCulled = false; foScene.add(m);
+    }
+    const e = cam.projectionMatrix.elements; FU.uC.value.set(-e[8] * 0.92, -e[9] - 0.12, cam.aspect * 0.62, 1.3); FU.uR.value.set(h * 0.0085 / w, 0.0085);
+    renderer.copyFramebufferToTexture(zero, foTex); const ac = renderer.autoClear; renderer.autoClear = false; renderer.render(foScene, foCam); renderer.autoClear = ac;
+  }
+  const zero = new T.Vector2();
+
+  return { camera, measure, pose, focus, shade, sees, farOff, build, light, update, ridges, get tall() { return tall; } };
 };
 
 /* haze by height and distance, written into every material that has fog. How thick the mist lies in the low ground travels in the

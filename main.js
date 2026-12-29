@@ -1226,7 +1226,7 @@ if (!renderer) {
       addEventListener('aditya-news', e => life.setNews(e.detail));
     } catch (e) { life = null; console.warn('station life unavailable', e); }
   }
-  glow.build(); depth.build(train, cars.len);
+  glow.build(); depth.build(train, cars.len, stInfo);
   nature.begin(0);
   function setWalkBtn(on, label) {
     walkBtn.setAttribute('aria-pressed', on);
@@ -1538,7 +1538,7 @@ if (!renderer) {
     hemi.color.copy(sk.hs); hemi.groundColor.copy(sk.hg); hemi.intensity = sk.hi;
     scene.fog.color.copy(sk.hor);
     sd.copy(sk.dir); const outside = !walking && !cab; if (outside) depth.light(sd, sky.sunP.H, sk.el, sk.day);
-    depth.update({ out: outside, camera, hor: sk.hor, top: sk.top, season: nature.S.season, day: sk.day, sea: weight(cp, 4, 0.9), trains: train[0].visible });
+    depth.update({ out: outside, camera, hor: sk.hor, top: sk.top, season: nature.S.season, snow: nature.S.cover, t, wind: nature.S.wind, day: sk.day, sea: weight(cp, 4, 0.9), trains: train[0].visible });
     if (cab || walking) sun.target.position.set(eye.x + tg.x * 22, 0, eye.z + tg.z * 22); else sun.target.position.set(tx - 6, 0, tz - 4);
     placeSun(sd);
     waterU.uTime.value = t; waterU.uHor.value.copy(sk.hor); waterU.uTop.value.copy(sk.top); waterU.uAmb.value.copy(seaNight).lerp(white1, sk.day);
@@ -1607,7 +1607,7 @@ if (!renderer) {
       gl.depthRange(0.05, 1); renderer.render(scene, camera);
       gl.depthRange(0, 0.05); C2.layers.set(1); renderer.render(S2, C2);
       gl.depthRange(0, 1); renderer.autoClear = true;
-    } else renderer.render(scene, camera);
+    } else { renderer.render(scene, camera); if (!mobile && !portrait && quality.tier === 0 && !window.__nofocus) depth.focus(renderer, camera); }
     }
 
     // rail clacks, arrival chime (by scrolling or by the station buttons), LED board
