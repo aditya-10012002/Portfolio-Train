@@ -546,16 +546,12 @@ if (!renderer) {
     const signMap = signTexture(s[0], s[1], s[2], ST[(i + N - 1) % N][2], ST[(i + 1) % N][2]);
     const signG = new T.Group(), sign = new T.Mesh(new T.PlaneGeometry(4.4, 1.72), new T.MeshBasicMaterial({ map: signMap }));
     sign.position.set(len * 0.2, 2.2, -2.2); signG.add(sign); g.add(signG);
+    { const back = new T.Mesh(sign.geometry, sign.material); back.position.set(len * 0.2, 2.2, -2.38); back.rotation.y = Math.PI; signG.add(back); }      // and the name on the other side too, for when the view is turned
     signW.push(sign.getWorldPosition(new T.Vector3()));
     const FB = Batch();
     FB.add(new T.BoxGeometry(4.6, 1.9, 0.12), '#2f3a37', len * 0.2, 2.2, -2.29);
     for (let k = -1; k <= 1; k += 2) FB.add(new T.BoxGeometry(0.12, 1.4, 0.12), '#2f3a37', len * 0.2 + k * 1.9, 0.9, -2.3);
     signG.add(FB.mesh());
-    // seen from outside, the name stands on a smaller board at the far end instead, on the back fence, where it hides nobody; it reads from both sides
-    const signO = new T.Group(), OB = Batch(), ox = len / 2 - 1.4, sm = new T.MeshBasicMaterial({ map: signMap });
-    OB.add(new T.BoxGeometry(2.66, 1.12, 0.1), '#2f3a37', 0, 1.86, 0); for (let k = -1; k <= 1; k += 2) OB.add(new T.BoxGeometry(0.1, 2.44, 0.1), '#2f3a37', k * 1.28, 1.2, 0);
-    for (const k of [1, -1]) { const f = new T.Mesh(new T.PlaneGeometry(2.54, 0.992), sm); f.position.set(0, 1.86, k * 0.056); if (k < 0) f.rotation.y = Math.PI; signO.add(f); }
-    signO.add(OB.mesh()); signO.position.set(ox, 0, -8.79); signO.visible = false; g.add(signO);
     g.add(SB.mesh());
     const lm = new T.MeshStandardMaterial({ color: '#ffe2a8', emissive: '#ffb050', emissiveIntensity: 0 }); lampMats.push(lm);
     const LB = Batch();
@@ -572,7 +568,7 @@ if (!renderer) {
     EB.add(new T.IcosahedronGeometry(0.42, 0), i % 2 ? '#e8708a' : '#f0b13a', len * 0.42, 1.45, -4.2, 0, 0, 0, 1.8, 0.7, 0.6);
     const extras = EB.mesh(); g.add(extras);
     scene.add(g);
-    stInfo.push({ x, z, a, len, extras: [extras], signG, signO, signMap, signX: len * 0.2 });
+    stInfo.push({ x, z, a, len, extras: [extras], signG, signMap, signX: len * 0.2 });
   }
   for (let i = 0; i < N; i++) station(i);
 
@@ -1527,7 +1523,7 @@ if (!renderer) {
     walkBtn.addEventListener('click', () => { if (walking) stepOff(); else enterWalk(); });
     addEventListener('keydown', e => { if (e.key === 'Escape' && walking && !seated && !e.defaultPrevented) stepOff(); });
   }
-  let campusMin = -1, lastWalkLed = '', signsFor = -1, dusky = null;
+  let campusMin = -1, lastWalkLed = '', signsWalking = false, dusky = null;
   function walkBoard(cp) {
     let k, t;
     const ci = Math.round(cp), near = Math.abs(cp - ci) < 0.1;
@@ -1596,7 +1592,7 @@ if (!renderer) {
     const cp = sToP(trainS); if (cards && !walking) cards.update(p, cp);
     train.forEach((g, k) => { placeCar(g, trainS - k * 5.6); g.updateMatrix(); });
     // the station name boards: on the platforms, except while you walk the coaches, when they stand beside the cab
-    { const v = walking ? 2 : cab ? 1 : 0; if (signsFor !== v) { signsFor = v; stInfo.forEach(si => { si.signG.visible = v === 1; si.signO.visible = v === 0; }); } }      // beside the driver's cab, or at the far end; in the coaches walk.js has its own
+    if (signsWalking !== walking) { signsWalking = walking; stInfo.forEach(si => { si.signG.visible = !walking; }); }
     if (walking && walk.setSigns) walk.setSigns([
       svcK >= 0 && svcTarget !== null ? { map: stInfo[svcK].signMap, offset: svcTarget - trainS } : null,
       prevSvc ? { map: stInfo[prevSvc.k].signMap, offset: prevSvc.target - trainS, leaving: true } : null
