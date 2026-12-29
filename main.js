@@ -33,6 +33,12 @@ function progress() {
   }
   return N - 1;
 }
+// how far through a station's words the visitor has read (0 … 1): the camera walks slowly round the platform with it
+function readK() {
+  const y = scrollY;
+  for (let i = 0; i < N; i++) if (y <= marks[i].d + 1 || i === N - 1) { const m = marks[i], end = i === N - 1 ? document.documentElement.scrollHeight - innerHeight : m.d; return end - m.a > 160 ? Math.min(1, Math.max(0, (y - m.a) / (end - m.a))) : 0; }
+  return 0;
+}
 let lastLed = '';
 function updateBoard(cp, moving, dir) {
   const here = Math.round(cp) % N;
@@ -213,6 +219,7 @@ if (!renderer) {
   renderer.shadowMap.autoUpdate = false;
   renderer.shadowMap.type = T.PCFSoftShadowMap;
   window.AdityaFilm(T);                              // film-like light on every surface (sky.js)
+  window.AdityaDepth.air(T);                         // haze with height and distance (depth.js)
 
   let petU = null;
   const scene = new T.Scene();
@@ -229,7 +236,8 @@ if (!renderer) {
   const shadowy = m => { m.castShadow = true; m.receiveShadow = true; return m; };
   // many small static parts merged into one mesh, coloured per vertex: one draw call instead of dozens
   const batchMat = std('#ffffff', { vertexColors: true }), batchMatSmooth = new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.5, flatShading: false });
-  function Batch() {
+  // grade: a part's sides darken a little toward the ground, as they would with the light of the sky cut off down there (outside things only)
+  function Batch(grade = 0) {
     const pos = [], nor = [], col = [], uvs = [], m4 = new T.Matrix4(), q = new T.Quaternion(), e = new T.Euler(), v = new T.Vector3(), n = new T.Vector3(), sv = new T.Vector3(), pv = new T.Vector3(), m3 = new T.Matrix3(), c = new T.Color();
     const B = {
       add(geo, color, x = 0, y = 0, z = 0, rx = 0, ry = 0, rz = 0, sx = 1, sy = 1, sz = 1, uvs2) {
@@ -238,10 +246,12 @@ if (!renderer) {
       addM(geo, color, m, uvScale) {            // uvScale: [u, v] to repeat a texture on this part, as texture.repeat would
         const g = geo.index ? geo.toNonIndexed() : geo, P = g.attributes.position, Nn = g.attributes.normal, U = g.attributes.uv;
         m3.getNormalMatrix(m); c.set(color);
+        let y0 = 0, y1 = 0; if (grade) { y0 = 1e9; y1 = -1e9; for (let k = 0; k < P.count; k++) { const y = v.fromBufferAttribute(P, k).applyMatrix4(m).y; if (y < y0) y0 = y; if (y > y1) y1 = y; } }
         for (let k = 0; k < P.count; k++) {
           v.fromBufferAttribute(P, k).applyMatrix4(m); pos.push(v.x, v.y, v.z);
           n.fromBufferAttribute(Nn, k).applyMatrix3(m3).normalize(); nor.push(n.x, n.y, n.z);
-          col.push(c.r, c.g, c.b);
+          const q = grade && y1 - y0 > 0.7 && n.y < 0.9 ? 1 - grade * (1 - (v.y - y0) / (y1 - y0)) : 1;
+          col.push(c.r * q, c.g * q, c.b * q);
           if (U) uvs.push(U.getX(k) * (uvScale ? uvScale[0] : 1), U.getY(k) * (uvScale ? uvScale[1] : 1)); else uvs.push(0, 0);
         }
         if (g !== geo) g.dispose(); geo.dispose();
@@ -441,7 +451,27 @@ if (!renderer) {
     };
     const O2 = plan.OFF;                             // the second track, for trains the other way
     bed = ribbon(2.15, 0.06, '#b9a585', 1, 0, [0, O2], 0.09);
-    ribbon(0.07, 0.32, '#d4d8de', 0.35, 0.6, [-0.62, 0.62, O2 - 0.62, O2 + 0.62]);
+    // close by, the bed is broken stone; further off than a few coaches a stone is smaller than a pixel, and it is one even colour again
+    bed.material.onBeforeCompile = sh => {
+      sh.vertexShader = 'varying vec3 vSt;\n' + sh.vertexShader.replace('#include <project_vertex>', '#include <project_vertex>\n  vSt = vec3(position.x, position.z, -mvPosition.z);');
+      sh.fragmentShader = 'varying vec3 vSt;\n' + sh.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>
+        { float near = smoothstep(46.0, 12.0, vSt.z);
+          if (near > 0.01) { vec2 q = vSt.xy * 3.4; q += vec2(sin(q.y * 0.9 + 1.0), sin(q.x * 1.1)) * 0.4; q += (q.x + q.y) * 0.366; vec2 id = floor(q), f = q - id; float up = step(f.y, f.x), h = fract(sin(dot(id + up * 0.37, vec2(12.9898, 78.233))) * 43758.5453);
+            diffuseColor.rgb *= 1.0 + near * ((h - 0.5) * 0.42 + (up - 0.5) * 0.10); } }`);
+    };
+    // the rails stand up from the sleepers: a bright top and a rusty side each way
+    {
+      const pos = [], nor = [], col = [], idx = [], top = C('#dfe3e8'), side = C('#7d5a48');
+      for (const off of [-0.62, 0.62, O2 - 0.62, O2 + 0.62]) for (const [a, ya, b, yb, nx, ny, c] of [[-0.06, 0.33, 0.06, 0.33, 0, 1, top], [0.06, 0.33, 0.085, 0.22, 1, 0.2, side], [-0.085, 0.22, -0.06, 0.33, -1, 0.2, side]]) for (let k = 0; k <= n; k++) {
+        const p = pts[k], t = tan[k], px = -t.z, pz = t.x, at = pos.length / 3;
+        if (ny < 1 && p.z > 30) continue;                 // nobody comes that near on the way round the back
+        pos.push(p.x + px * (off + a), ya, p.z + pz * (off + a), p.x + px * (off + b), yb, p.z + pz * (off + b));
+        for (let q = 0; q < 2; q++) { nor.push(px * nx, ny, pz * nx); col.push(c.r, c.g, c.b); }
+        if (k > 0 && !(ny < 1 && pts[k - 1].z > 30)) idx.push(at - 2, at - 1, at, at - 1, at + 1, at);
+      }
+      const g = new T.BufferGeometry(); g.setAttribute('position', new T.Float32BufferAttribute(pos, 3)); g.setAttribute('normal', new T.Float32BufferAttribute(nor, 3)); g.setAttribute('color', new T.Float32BufferAttribute(col, 3)); g.setIndex(idx);
+      const m = new T.Mesh(g, new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.4, metalness: 0.45 })); m.receiveShadow = true; scene.add(m);
+    }
     const sleepers = curve.getSpacedPoints(Math.round(L / 0.9));
     // in stretches, so only those near the camera are drawn
     const slG = new T.BoxGeometry(0.42, 0.16, 2.3), PER = 60, m4 = new T.Matrix4(), q = new T.Quaternion(), e = new T.Euler(), s1 = new T.Vector3(1, 1, 1), v = new T.Vector3();
@@ -510,7 +540,7 @@ if (!renderer) {
     const x = i * SP, z = zf(x), a = -Math.atan(dzf(x));
     const g = new T.Group(); g.position.set(x, 0, z); g.rotation.y = a;
     const len = i === N - 1 ? 22 : 18;
-    const SB = Batch();
+    const SB = Batch(0.3);
     SB.add(new T.BoxGeometry(len, 0.9, 3), '#d8cfbd', 0, 0.45, -3.1);
     SB.add(new T.BoxGeometry(len, 0.04, 0.35), '#e9c43a', 0, 0.92, -1.85);
     for (let k = -1; k <= 1; k += 2) SB.add(new T.BoxGeometry(0.22, 3.2, 0.22), '#3c4c46', k * len * 0.3, 2.5, -3.6);
@@ -559,23 +589,24 @@ if (!renderer) {
   }
   // what the train passes between stations: the second track's express, a level crossing, a bridge, a tunnel (sights.js)
   const uAt = s => (((s % L) + L) % L) / L;
-  const sights = window.AdityaSights(T, { scene, Batch, batchMat, groundMat, glow, plan, curve, L, uAt, sOfX, reduce, waterU });
+  const sights = window.AdityaSights(T, { scene, Batch: () => Batch(0.22), batchMat, groundMat, glow, plan, curve, L, uAt, sOfX, reduce, waterU });
+  const depth = window.AdityaDepth(T, { scene, N, reduce, mobile, ground: (x, z) => Math.max(height(x, z), plan.inHill(x, z, 3) ? plan.moundTop(x, z) : -9) });      // what makes the outside view deep (depth.js)
   painted.push(...sights.hillPaint); sights.hillPaint.forEach(m => { m.renderOrder = 3; }); bed.renderOrder = 2;
   const places = window.AdityaSound({ audio: () => audio, on: soundOn });      // the sound of each place (sound.js)
   // the seasons, the weather, the woods and the grass (nature.js)
   const nature = window.AdityaNature(T, {
-    hill: plan.moundTop, hillX: (plan.TUN[0] + plan.TUN[1]) / 2, scene, mobile, reduce, zf, height, lineDist, trackGap, RZ, SP, seaW, trees: treeSpots, sakura: sakuraSpots, free: plan.free, onSeason: paintLand,
+    hill: plan.moundTop, hillX: (plan.TUN[0] + plan.TUN[1]) / 2, scene, mobile, reduce, zf, height, lineDist, trackGap, RZ, SP, seaW, onPlant: (x, z, s) => depth.shade(x, z, 0.5 * s, 0.5 * s, 0, 1.5 * s, 0.62), trees: treeSpots, sakura: sakuraSpots, free: plan.free, onSeason: paintLand,
     onPlatform: (x, z) => { const i = Math.round(x / SP), d = z - zf(x); return i >= 0 && i < N && Math.abs(x - i * SP) < (i === N - 1 ? 12 : 10) && d > -13 && d < 0; }
   });
-  nature.weathered(groundMat, { ripple: true, shine: 0.3 }); nature.weathered(batchMat, { minY: 1.5 }); nature.weathered(bed.material, { amount: 0.6 }); nature.weathered(sleeperMat, { amount: 0.5 });
+  nature.weathered(groundMat, { ripple: true, shine: 0.3 }); nature.weathered(batchMat, { minY: 1.5 }); nature.weathered(bed.material, { amount: 0.6, key: 'bed' }); nature.weathered(sleeperMat, { amount: 0.5 });
   const box = (w, h, d, c, x, y, z, ry = 0) => { const m = shadowy(new T.Mesh(new T.BoxGeometry(w, h, d), typeof c === 'string' ? std(c) : c)); m.position.set(x, y, z); m.rotation.y = ry; scene.add(m); return m; };
 
   /* --- Departure: a little town --- */
-  { const HB = Batch();
+  { const HB = Batch(0.26);
     [[-14, -12, '#efe3cb', '#a8432f'], [-7, -17, '#f6ecd8', '#3f6a57'], [8, -13, '#eadbbf', '#a8432f'], [15, -18, '#f3e9d5', '#46536b'], [23, -12, '#ecdfc6', '#3f6a57'], [-22, -16, '#f1e4cc', '#46536b']].forEach(([dx, dz, wall, roofC]) => {
       const x = dx, z = zf(x) + dz, y = height(x, z);
       HB.add(new T.BoxGeometry(4, 3, 4), wall, x, y + 1.5, z); HB.add(new T.BoxGeometry(4.2, 3, 4.2), '#a79a86', x, y - 1.42, z);   // on a stone footing, down into the slope
-      HB.add(new T.ConeGeometry(3.4, 2, 4), roofC, x, y + 4, z, 0, Math.PI / 4);
+      HB.add(new T.ConeGeometry(3.4, 2, 4), roofC, x, y + 4, z, 0, Math.PI / 4); depth.shade(x, z, 4.2, 4.2, 0, 1.6, 0.8);
       for (const s of [-1, 1]) { glow.pane(x + s * 0.95, y + 1.75, z + 2.02, 0.85, 0.85); glow.pane(x + s * 2.02, y + 1.75, z + 0.6, 0.8, 0.85, s * Math.PI / 2); }
       glow.pool(x, y + 0.12, z + 3.0, 2.2, '#ffa64f', 0.2);
     });
@@ -583,13 +614,13 @@ if (!renderer) {
 
   /* --- Origins: campus with a clock tower --- */
   {
-    const x = SP + 6, z = zf(x) - 20, y = height(x, z), CB = Batch();
+    const x = SP + 6, z = zf(x) - 20, y = height(x, z), CB = Batch(0.26);
     CB.add(new T.BoxGeometry(16, 6, 7), '#c06d50', x, y + 3, z); CB.add(new T.BoxGeometry(16.4, 8, 7.4), '#a79a86', x, y - 3.9, z); CB.add(new T.BoxGeometry(10.4, 8, 6.4), '#a79a86', x - 14, y - 3.9, z + 3);
     CB.add(new T.BoxGeometry(4, 14, 4), '#b5604a', x, y + 7, z + 0.5);
     CB.add(new T.CircleGeometry(1.3, 24), '#fbf6ea', x, y + 11.5, z + 2.55);
     CB.add(new T.BoxGeometry(0.12, 1, 0.05), '#222222', x, y + 11.8, z + 2.6);
     CB.add(new T.ConeGeometry(3.2, 3, 4), '#3f6a57', x, y + 15.5, z + 0.5, 0, Math.PI / 4);
-    CB.add(new T.BoxGeometry(10, 4, 6), '#cc8366', x - 14, y + 2, z + 3);
+    CB.add(new T.BoxGeometry(10, 4, 6), '#cc8366', x - 14, y + 2, z + 3); depth.shade(x, z, 16.4, 7.4, 0, 2, 0.8); depth.shade(x - 14, z + 3, 10.4, 6.4, 0, 2, 0.8);
     for (let r = 0; r < 2; r++) { for (let k = 0; k < 7; k++) if (Math.abs(k - 3) > 0.5) glow.pane(x - 6.3 + k * 2.1, y + 1.7 + r * 2.4, z + 3.52, 1.05, 1.35); for (let k = 0; k < 4; k++) glow.pane(x - 17.3 + k * 2.2, y + 1.15 + r * 1.75, z + 6.02, 1.0, 1.0); }
     for (let r = 0; r < 3; r++) glow.pane(x, y + 2.4 + r * 2.6, z + 2.52, 0.9, 1.4);
     glow.halo(x, y + 11.5, z + 2.9, 4, '#ffe2a0', 0.5);
@@ -605,13 +636,14 @@ if (!renderer) {
   })();
   // all the towers in one mesh: each keeps its own colour (per vertex) and its own window repeat (in its UVs)
   const towerMat = new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.55, metalness: 0.1, flatShading: true, emissive: '#ffc070', emissiveMap: winTex, emissiveIntensity: 0 });
-  const towerMats = [towerMat], TWB = Batch(), RFB = Batch();
+  const towerMats = [towerMat], TWB = Batch(0.34), RFB = Batch();
   const towerCols = ['#e2d6c0', '#a9c0d2', '#d2bea2', '#8aa2b6', '#ece4d3'];
   for (let i = 0; i < 34; i++) {
     const x = cityX - 26 + rand() * 60, z = zf(x) - 16 - rand() * 34;
     const h = 6 + Math.pow(rand(), 1.4) * 24 * smooth(40, 8, Math.abs(x - cityX - 4) + Math.abs(z - zf(x) + 25) * 0.3);
     const w = 3 + rand() * 4, d = 3 + rand() * 4;
     TWB.add(new T.BoxGeometry(w, h, d), towerCols[i % 5], x, h / 2, z, 0, 0, 0, 1, 1, 1, [Math.max(1, w / 4), Math.max(1, h / 8)]);
+    depth.shade(x, z, w, d, 0, 2.4, 0.7);
     if (h > 14) RFB.add(new T.BoxGeometry(w * 0.5, 1.2, d * 0.5), '#7e8a92', x, h + 0.6, z);
   }
   const bigX = cityX + 6, bigZ = zf(cityX + 6) - 26;
@@ -645,11 +677,11 @@ if (!renderer) {
     const FB = Batch();
     FB.add(new T.ConeGeometry(52, 44, 11, 3, true), '#7f88b6', fujiX, 20, fz);
     FB.add(new T.ConeGeometry(17, 14.4, 11, 1, true), '#f6f3f2', fujiX, 35.2, fz + 0.4);
-    scene.add(FB.mesh());
-    const x = fujiX - 10, z = zf(x) - 9, y = height(x, z), red = '#d1442d', TB = Batch();
+    { const m = nature.weathered(std('#ffffff', { vertexColors: true }), { minY: 1.5, key: 'fuji' }); depth.farOff(m, 0.66); const f = FB.mesh(m); f.frustumCulled = false; f.receiveShadow = f.castShadow = false; scene.add(f); }
+    const x = fujiX - 10, z = zf(x) - 9, y = height(x, z), red = '#d1442d', TB = Batch(0.3);
     TB.add(new T.BoxGeometry(0.7, 7, 0.7), red, x - 2.6, y + 3.5, z); TB.add(new T.BoxGeometry(0.7, 7, 0.7), red, x + 2.6, y + 3.5, z);
     TB.add(new T.BoxGeometry(8, 0.6, 0.9), red, x, y + 5.6, z); TB.add(new T.BoxGeometry(8.8, 0.7, 1), '#2b2522', x, y + 7.2, z); TB.add(new T.BoxGeometry(0.5, 1.4, 0.6), red, x, y + 6.3, z);
-    scene.add(TB.mesh());
+    scene.add(TB.mesh()); for (const s of [-1, 1]) depth.shade(x + s * 2.6, z, 0.7, 0.7, 0, 0.9, 0.8);
   }
 
   /* --- images: project billboards at the Workshop, photo prints at Detours --- */
@@ -664,7 +696,7 @@ if (!renderer) {
     g.add(BB.mesh());
     const pic = new T.Mesh(new T.PlaneGeometry(7, 3.94), new T.MeshBasicMaterial({ map: loadTex(src) })); pic.position.set(0, 5.2, 0.16); g.add(pic);
     const lampB = new T.Mesh(new T.BoxGeometry(5, 0.15, 0.4), new T.MeshStandardMaterial({ color: '#333', emissive: '#ffd98a', emissiveIntensity: 0 })); lampB.position.set(0, 7.55, 0.3); g.add(lampB); lampMats.push(lampB.material);
-    scene.add(g);
+    scene.add(g); for (const k of [-1, 1]) depth.shade(x + k * 2.6, z, 0.3, 0.3, 0, 0.8, 0.7);
     glow.halo(x, g.position.y + 7.5, z + 0.7, 3.2, '#ffd98a', 0.45); glow.pool(x, g.position.y + 0.15, z + 1.6, 4, '#ffd08a', 0.2, 2.4);
   });
   const prints = [];
@@ -710,7 +742,7 @@ if (!renderer) {
     const mat = new T.MeshStandardMaterial({ color: '#ffffff', roughness: 1, flatShading: true });
     // a cloud lets light through: its shaded side stays bright
     mat.onBeforeCompile = sh => { sh.fragmentShader = sh.fragmentShader.replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\n  reflectedLight.directDiffuse *= 0.8; reflectedLight.indirectDiffuse *= 1.9;'); };
-    mat.customProgramCacheKey = () => 'cloud';
+    mat.customProgramCacheKey = () => 'cloud'; depth.farOff(mat, 0.42);
     for (let i = 0; i < 18; i++) {
       const x = X0 - 130 + (i + rand()) / 18 * R, far = i % 3 ? 1 : 0, z = far ? -150 - rand() * 95 : -95 - rand() * 40, y = (far ? 46 : 38) + rand() * 24, big = (far ? 1.5 : 0.95) * (0.75 + rand() * 0.6), v = 0.35 + rand() * 0.5, n = 6 + Math.floor(rand() * 4);
       const CB = Batch();
@@ -718,9 +750,9 @@ if (!renderer) {
         const u = n > 1 ? k / (n - 1) * 2 - 1 : 0, r = (3.3 - 1.7 * u * u + rand() * 1.1) * big;
         CB.add(new T.IcosahedronGeometry(1, 1), '#ffffff', u * 9.5 * big + rand() * 1.5, y + r * 0.42 + rand() * 0.8, z + (rand() - 0.5) * 5 * big, rand() * 3, rand() * 3, 0, r * 1.15, r * 0.82, r);
       }
-      const m = CB.mesh(mat, false); m.renderOrder = 4; m.userData = { x: x - (X0 - 130), v }; all.push(m); scene.add(m);
+      const m = CB.mesh(mat, false); m.renderOrder = 4; m.frustumCulled = false; m.userData = { x: x - (X0 - 130), v }; all.push(m); scene.add(m);
     }
-    return { material: mat, drift(t) { all.forEach(m => { m.position.x = (m.userData.x + t * m.userData.v) % R + X0 - 130; }); } };
+    return { material: mat, drift(t) { all.forEach(m => { m.position.x = (m.userData.x + t * m.userData.v) % R + X0 - 130; m.visible = depth.sees(m, camera); }); } };
   })();
   const balloons = [[70, 22, -40, '#cf3f28'], [205, 26, -50, '#2b4f8e'], [330, 20, -30, '#e9b23a']].map(([x, y, z, c]) => {
     const g = new T.Group(), BB = Batch();
@@ -740,7 +772,7 @@ if (!renderer) {
   /* --- the train: a cream and vermilion streamliner with two coaches (train.js) --- */
   const cars = window.AdityaTrain(T, { scene, Batch, reduce }), train = cars.cars;
   let outDoor = 0;
-  const headH = glow.halo(0, 0, 0, 3.4, '#fff0c8', 1), tailH = [glow.halo(0, 0, 0, 1.4, '#ff3b2a', 1), glow.halo(0, 0, 0, 1.4, '#ff3b2a', 1)];
+  const headH = [-1, 1].map(() => glow.halo(0, 0, 0, 2.9, '#fff0c8', 0.8)), tailH = [glow.halo(0, 0, 0, 1.4, '#ff3b2a', 1), glow.halo(0, 0, 0, 1.4, '#ff3b2a', 1)];
   glow.spill(train, 5.2);
 
   /* --- sakura petals at Detours --- */
@@ -780,9 +812,12 @@ if (!renderer) {
     else {
       const inf = stInfo[((Math.round(cp) % N) + N) % N], c = Math.cos(inf.a), s = Math.sin(inf.a), at = (lx, y, lz, v) => v.set(inf.x + lx * c + lz * s, y, inf.z - lx * s + lz * c);
       at(0, 5.6, -3.6, headL.position); at(0, 0, -5.4, headL.target.position);
-      headL.color.set('#ffb765'); headL.angle = 1.25; headL.penumbra = 0.9; headL.distance = 17; headL.intensity = smooth(0.25, 1, lights) * 2.6 * (1 - smooth(0.3, 0.48, near)) * spotK;
+      headL.color.set('#ffb765'); headL.angle = 1.25; headL.penumbra = 0.9; headL.distance = 17; headL.intensity = smooth(0.25, 1, lights) * 2.6 * (1 - smooth(0.3, 0.48, near)) * spotK * (1 - smooth(0.72, 0.96, sky.out.day * (1 - 0.6 * nature.S.gloom)));      // in full daylight nobody would see it
     }
-    if (headL.intensity < 0.01) { headL.angle = 0.02; headL.distance = 0.01; }        // off by day, and then it costs nothing
+    // out by day, it is taken out of the scene altogether: every surface is then drawn without asking about it, which saves a good quarter of the work.
+    // (the first two frames, under the mist, are drawn once each way, so no later change has to wait for a shader)
+    headL.visible = drawn === 1 ? !(headL.intensity >= 0.01) : headL.intensity >= 0.01;
+    if (headL.intensity < 0.01) { headL.angle = 0.02; headL.distance = 0.01; }
   }
   const cm = (c, o = {}) => new T.MeshStandardMaterial(Object.assign({ color: c, roughness: 0.7, metalness: 0.05 }, o));
   const mWall = cm('#8db3a1'), mTrim = cm('#f1e8d2'), mRubber = cm('#23211f', { roughness: 0.9 }), mDashF = cm('#456457'), mDashT = cm('#2c3934', { roughness: 0.95 });
@@ -909,7 +944,7 @@ if (!renderer) {
   }
 
   /* --- resize, pointer --- */
-  const anchor = new T.Vector3(), v3 = new T.Vector3(), sd = new T.Vector3(), look = new T.Vector3(), camPos = new T.Vector3(), lookS = new T.Vector3(), tg = new T.Vector3();
+  const v3 = new T.Vector3(), sd = new T.Vector3(), tg = new T.Vector3();
   let W = 0, H = 0, portrait = false;
   let cab = false, vpx = 0, vpy = 0;                 // driver's view on?  vp: where the line ahead meets the horizon (screen, -1 … 1)
   let seated = false;                                // sitting at a coach window?
@@ -924,6 +959,7 @@ if (!renderer) {
     }
   }
   function applyProj() {
+    camera.near = 0.5; camera.far = 900;            // (outside, the rig brings both in: depth.js)
     if (walking && walk && seated) {                 // in the window seat: the whole screen is the view
       camera.fov = portrait ? 66 : (W <= 900 ? 58 : 54);
       camera.updateProjectionMatrix(); walk.setProjection(camera.projectionMatrix, camera.projectionMatrixInverse);
@@ -936,9 +972,9 @@ if (!renderer) {
       walk.setProjection(camera.projectionMatrix, camera.projectionMatrixInverse);
       return;
     }
-    camera.fov = cab ? (portrait ? 68 : 52) : (portrait ? 55 : 40);
+    if (!cab) return;                                // outside, the camera's own rig sets the lens (depth.js)
+    camera.fov = portrait ? 68 : 52;
     camera.updateProjectionMatrix();
-    if (!cab) return;
     const e = camera.projectionMatrix.elements; e[8] = -vpx; e[9] = -vpy;
     camera.projectionMatrixInverse.copy(camera.projectionMatrix).invert();
     cabCam.projectionMatrix.copy(camera.projectionMatrix); cabCam.projectionMatrixInverse.copy(camera.projectionMatrixInverse);
@@ -951,6 +987,7 @@ if (!renderer) {
     W = w; H = h; portrait = W / H < 0.9;
     renderer.setSize(W, H, false);
     camera.aspect = W / H; computeVp(); applyProj();
+    { const r = q => { const c = document.querySelector(q); return c ? c.getBoundingClientRect().right : W * 0.42; }; depth.measure(W, H, [r('.stop .col'), r('.stop .col.wide')]); }
     measure();
   }
   addEventListener('resize', resize); resize();
@@ -972,7 +1009,7 @@ if (!renderer) {
     opening.on = !reduce && !location.hash && progress() < 0.02 && (dbg ? /[?&]opening/.test(location.search) : !seen);
     if (opening.on) {
       trainS = lastS = S[0] + L - opening.D; loopMode = true;
-      const p = curve.getPointAt(uAt(S[0])), h = curve.getTangentAt(uAt(S[0])), l = Math.hypot(h.x, h.z); opening.x = p.x - 2.8 * h.x / l; opening.z = p.z;
+      const p = curve.getPointAt(uAt(S[0])), h = curve.getTangentAt(uAt(S[0])), l = Math.hypot(h.x, h.z); opening.x = p.x; opening.z = p.z; opening.hx = h.x / l; opening.hz = h.z / l;
     }
   }
   // the visitor moves on before it's over: the train just keeps going
@@ -998,9 +1035,6 @@ if (!renderer) {
   const fine = matchMedia('(pointer: fine)').matches;
   const EYE = -8.5;                                  // the driver's eye, along the line from the train's marker: stopped, the platform and its sign are just ahead
   const eye = new T.Vector3(), fLook = new T.Vector3(), fA = new T.Vector3(), fB = new T.Vector3(), cabE = new T.Euler(0, 0, 0, 'YXZ');
-  // stopped at a station, the camera leans in to here (station-local: camera x, y, z, then where it looks)
-  const LEANW = [-10.5, 10.6, 24, -6, 4.5, -9], LEANP = [0, 13.5, 27, 1.5, -4, -6];
-  let lean2 = 0;
   let fSnap = true, lean = 0, glance = 0, hYaw = 0, hPitch = 0, jolt = 0, joltV = 0, swZ = 0, swZv = 0, swX = 0, swXv = 0, accS = 0, prevVel = 0, needle = 0;
   function setCab(on) {
     cab = on; first = true; fSnap = true;
@@ -1192,7 +1226,7 @@ if (!renderer) {
       addEventListener('aditya-news', e => life.setNews(e.detail));
     } catch (e) { life = null; console.warn('station life unavailable', e); }
   }
-  glow.build();
+  glow.build(); depth.build(train, cars.len);
   nature.begin(0);
   function setWalkBtn(on, label) {
     walkBtn.setAttribute('aria-pressed', on);
@@ -1413,8 +1447,9 @@ if (!renderer) {
 
     // camera: outside the loop's front, a little above; follows the train all the way round
     mouse.x += (mouse.tx - mouse.x) * 0.05; mouse.y += (mouse.ty - mouse.y) * 0.05;
-    const tp = train[0].position, tx = opening.on ? opening.x : tp.x - 2.8 * Math.cos(train[0].rotation.y), tz = opening.on ? opening.z : tp.z;
-    if (opening.on || opening.k < 1) { opening.t += dt; opening.k = opening.on ? Math.min(0.999, smooth(0, 5, opening.t)) : 1; scene.fog.near = 6 + 84 * opening.k; scene.fog.far = 74 + 266 * opening.k; }
+    const tp = train[0].position, tx = opening.on ? opening.x : tp.x, tz = opening.on ? opening.z : tp.z;
+    if (opening.on || opening.k < 1) { opening.t += dt; opening.k = opening.on ? Math.min(0.999, smooth(0, 5, opening.t)) : 1; }
+    { const out = !walking && !cab, k = opening.k; scene.fog.near = 6 + ((out ? 26 : 90) - 6) * k; scene.fog.far = 74 + ((out ? 250 : 340) - 74) * k + (out ? 5000 : 0); }
     // rail joints give the train (and the driver) a small bump
     joltV += (-jolt * 160 - joltV * 12) * dt; jolt += joltV * dt;
     if (walking) {
@@ -1432,25 +1467,9 @@ if (!renderer) {
       camera.position.copy(eye); camera.lookAt(fA);
       camera.rotateY(w.yaw); camera.rotateX(w.pitch); camera.rotateZ(w.roll);
     } else if (!cab) {
-    const orbit = Math.sin(cp * 1.3) * 3, rear = smooth(18, 48, tz);          // on the line round the back
-    if (portrait) { v3.set(tx - 1 + orbit, 15 + speed * 1.5 + rear * 6, tz + 34); look.set(tx + 1, -7 + rear * 5, tz - 6); }
-    else { v3.set(tx - 13 + orbit + mouse.x * 4, 12.5 + speed * 1.5 - mouse.y * 2.5 + rear * 7, tz + 30 + rear * 6); look.set(tx - 9, 4.3, tz - 8 - rear * 10); }
-    // smooth the camera's offset from the train, not its world position, so it never falls behind
-    anchor.set(tx, 0, tz); v3.sub(anchor); look.sub(anchor);
-    // stopped at a station, the camera leans in a little on the platform, where the people are
-    const atSt = opening.on || Math.abs(vel) < 0.6 && Math.abs(cp - Math.round(cp)) < 0.05 && rear < 0.05 && Math.round(cp) % N !== 3;   // not at the Workshop: its tickets cover the screen and the billboards are the view
-    lean2 = reduce ? (atSt ? 1 : 0) : opening.on ? 1 : lean2 + ((atSt ? 1 : 0) - lean2) * Math.min(1, dt * (atSt ? 0.7 : 2.2));
-    if (lean2 > 0.001) {
-      // to a framing set from the station itself, so every platform looks the same however the line curves there
-      const ci = opening.on ? 0 : ((Math.round(cp) % N) + N) % N, sx = ci * SP, sz = zf(sx), a = -Math.atan(dzf(sx)), ca = Math.cos(a), sa = Math.sin(a);
-      const P = portrait ? LEANP : LEANW, at = (lx, y, lz, out) => out.set(sx + lx * ca + lz * sa - anchor.x, y, sz - lx * sa + lz * ca - anchor.z);
-      at(P[0] + mouse.x * 3, P[1] - mouse.y * 1.5, P[2], fA); at(P[3], P[4], P[5], fB);
-      v3.lerp(fA, lean2); look.lerp(fB, lean2);
-    }
-    if (opening.on) { const u = Math.min(1, (S[0] + L - trainS) / opening.D), e = u * u * (3 - 2 * u); v3.x -= 5 * e; v3.y += 4.5 * e; v3.z += 11 * e; look.x -= 6 * e; look.y += 1.5 * e; }      // from a little further back, settling as the train does
-    if (first || reduce) { camPos.copy(v3); lookS.copy(look); } else { const a = 1 - Math.exp(-dt * 5); camPos.lerp(v3, a); lookS.lerp(look, a * 1.2); }
+    const rot = train[0].rotation.y;
+    depth.camera({ camera, dt, t, cp, vel, x: tx, z: tz, hx: opening.on ? opening.hx : Math.cos(rot), hz: opening.on ? opening.hz : -Math.sin(rot), mx: mouse.x, my: mouse.y, read: readK(), first, opening: opening.on ? Math.min(1, (S[0] + L - trainS) / opening.D) : null });
     first = false;
-    camera.position.copy(camPos).add(anchor); camera.lookAt(look.copy(lookS).add(anchor));
     } else {
       // the driver's eye: on the line, looking ahead round the curve
       const se = trainS + EYE;
@@ -1518,8 +1537,9 @@ if (!renderer) {
     sun.color.copy(sk.sun); sun.intensity = sk.si;
     hemi.color.copy(sk.hs); hemi.groundColor.copy(sk.hg); hemi.intensity = sk.hi;
     scene.fog.color.copy(sk.hor);
-    sd.copy(sk.dir);
-    if (cab || walking) sun.target.position.set(eye.x + tg.x * 22, 0, eye.z + tg.z * 22); else sun.target.position.set(tx - 4, 0, tz - 6);
+    sd.copy(sk.dir); const outside = !walking && !cab; if (outside) depth.light(sd, sky.sunP.H, sk.el, sk.day);
+    depth.update({ out: outside, camera, hor: sk.hor, top: sk.top, season: nature.S.season, day: sk.day, sea: weight(cp, 4, 0.9), trains: train[0].visible });
+    if (cab || walking) sun.target.position.set(eye.x + tg.x * 22, 0, eye.z + tg.z * 22); else sun.target.position.set(tx - 6, 0, tz - 4);
     placeSun(sd);
     waterU.uTime.value = t; waterU.uHor.value.copy(sk.hor); waterU.uTop.value.copy(sk.top); waterU.uAmb.value.copy(seaNight).lerp(white1, sk.day);
     if (sk.disc > 0.02) { waterU.uLit.value.copy(sk.sunV); waterU.uLitC.value.copy(sk.sun); waterU.uLitA.value = sk.disc * (0.35 + 0.65 * smooth(30, 6, sk.el)); }
@@ -1568,7 +1588,7 @@ if (!renderer) {
     const loco = train[0], hx = Math.cos(loco.rotation.y), hz = -Math.sin(loco.rotation.y);
     const cx = loco.position.x + hx * 2.2, cz = loco.position.z + hz * 2.2;
     glow.steam(dt, t, loco.visible, cx, cz, hx, hz, speed);
-    glow.move(headH, loco.position.x + hx * 4.1, loco.visible ? 1.87 : -50, loco.position.z + hz * 4.1);
+    headH.forEach((h, i) => { const k = i ? 1 : -1; glow.move(h, loco.position.x + hx * 3.72 - hz * k * 0.74, loco.visible ? 1.5 : -50, loco.position.z + hz * 3.72 + hx * k * 0.74); });
     { const tl = train[train.length - 1], bx = Math.cos(tl.rotation.y), bz = -Math.sin(tl.rotation.y); [-1, 1].forEach((k, i) => glow.move(tailH[i], loco.visible ? tl.position.x - bx * 2.75 - bz * k * 0.6 : 0, loco.visible ? 1.32 : -50, tl.position.z - bz * 2.75 + bx * k * 0.6)); }
     glow.steamU.uLit.value.copy(sk.hor).lerp(white1, 0.55 + 0.2 * sk.day).multiplyScalar(0.8 + 0.2 * sk.day); glow.steamU.uShade.value.copy(sk.top).lerp(sk.hor, 0.6).lerp(white1, 0.12 + 0.2 * sk.day).multiplyScalar(0.88 + 0.07 * sk.day);
     glow.update({ lights, t, reduce, H: canvas.height, proj5: camera.projectionMatrix.elements[5], beam: Math.abs(cp - 4) < 1.7, train: loco.visible });
@@ -1604,7 +1624,7 @@ if (!renderer) {
     } else updateBoard(cp, moving, vel);
     if (dbg) { window.__c2l = (px, pz) => coachToLocal(svcK, px, pz); window.__wsz = () => walking ? walkSignZone() : null; window.__cam3 = camera; if (window.__each) try { window.__each(); } catch (e) { (window.__errs = window.__errs || []).push(String(e)); } }
     liftMist();
-    if (dbg) window.__line = { calls: renderer.info.render.calls, tris: renderer.info.render.triangles, geos: renderer.info.memory.geometries, s: trainS, L, cp, loopMode, cab, walking, stopAt, walk: walk && walking ? walk.debug() : null, life: life ? life.debug() : null, lean2: +lean2.toFixed(2), vel: +vel.toFixed(2), svcK, dwellT: +dwellT.toFixed(1), x: train[0].position.x, z: train[0].position.z, cam: camera.position.toArray().map(v => +v.toFixed(1)), scr: train[0].position.clone().project(camera).toArray().map(v => +v.toFixed(2)) };
+    if (dbg) window.__line = { calls: renderer.info.render.calls, tris: renderer.info.render.triangles, geos: renderer.info.memory.geometries, s: trainS, L, cp, loopMode, cab, walking, stopAt, walk: walk && walking ? walk.debug() : null, life: life ? life.debug() : null, vel: +vel.toFixed(2), svcK, dwellT: +dwellT.toFixed(1), x: train[0].position.x, z: train[0].position.z, cam: camera.position.toArray().map(v => +v.toFixed(1)), scr: train[0].position.clone().project(camera).toArray().map(v => +v.toFixed(2)) };
     requestAnimationFrame(frame);
   }
   { const w = new T.Scene(); sky.skies.forEach(m => w.add(new T.Mesh(sky.dome.geometry, m))); renderer.compile(w, camera); }     // both skies ready, so dusk doesn't hitch

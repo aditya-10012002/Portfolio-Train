@@ -212,7 +212,7 @@ window.AdityaNature = function (T, o) {
     if (!s) { s = { band, x: n * SPAN - 200 + SPAN / 2, z: band === 'b' ? RZ : band === 'm' ? -75 : 0, items: [], mesh: null }; stretches.set(key, s); }
     return s;
   }
-  const plant = (kind, x, y, z, size, v, lo) => stretch(kind, x, z).items.push({ kind, x, y, z, size, v, lo });
+  const plant = (kind, x, y, z, size, v, lo) => { stretch(kind, x, z).items.push({ kind, x, y, z, size, v, lo }); if (o.onPlant) o.onPlant(x, z, size); };
   const free = o.free || (() => true);                       // the river, the road, the tunnel and the tracks stay clear
 
   // the scattered woods: which tree grows where follows the station it is near
