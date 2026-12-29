@@ -250,13 +250,14 @@ window.AdityaDepth = function (T, o) {
       for (let i = 0; i < n; i++) for (const [j, up] of [[i, 0], [i, 1], [i + 1, 0], [i + 1, 0], [i, 1], [i + 1, 1]]) { const v = V(j, up); p.push(...v); a.push(k, up ? 1 : 0); }
     });
     const g = new T.BufferGeometry(); g.setAttribute('position', new T.Float32BufferAttribute(p, 3)); g.setAttribute('aR', new T.Float32BufferAttribute(a, 2));
-    const m = new T.Mesh(g, new T.ShaderMaterial({
-      uniforms: RU, side: T.DoubleSide, depthWrite: false,       // painted far to near, so they never fight over who is in front
-      vertexShader: 'attribute vec2 aR; varying float vY, vK; uniform float uLow; void main(){ vec3 q = position; if (q.y > 0.0) q.y *= uLow; vY = q.y; vK = aR.x; vec4 g = projectionMatrix * modelViewMatrix * vec4(q, 1.0); gl_Position = vec4(g.xy, g.w * 0.99999, g.w); }',
+    const paint = back => new T.ShaderMaterial({
+      uniforms: RU, side: T.DoubleSide, depthWrite: back, colorWrite: !back, defines: { NEAR: back ? '0.99999' : '0.9999' },       // painted far to near, so they never fight over who is in front
+      vertexShader: 'attribute vec2 aR; varying float vY, vK; uniform float uLow; void main(){ vec3 q = position; if (q.y > 0.0) q.y *= uLow; vY = q.y; vK = aR.x; vec4 g = projectionMatrix * modelViewMatrix * vec4(q, 1.0); gl_Position = vec4(g.xy, g.w * NEAR, g.w); }',
       fragmentShader: `varying float vY, vK; uniform vec3 uHor, uTone;
         void main(){ float far = 0.50 + vK * 0.17; vec3 c = mix(uTone, uHor, far); gl_FragColor = vec4(mix(uHor, c, smoothstep(-2.0, 13.0 + vK * 7.0, vY)), 1.0); }`
-    }));
-    m.renderOrder = 5.5; m.frustumCulled = false; m.visible = false; scene.add(m); return m;
+    });
+    const m = new T.Mesh(g, paint(false)), hold = new T.Mesh(g, paint(true));      // their outline is marked first, before the sky is painted, so no sky is worked out behind them
+    m.renderOrder = 5.5; hold.renderOrder = 4.5; m.frustumCulled = hold.frustumCulled = false; m.visible = false; m.add(hold); scene.add(m); return m;
   })();
 
   /* ---------- the sun, kept to one side of the picture (outside view only) ----------

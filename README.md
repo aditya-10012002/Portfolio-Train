@@ -39,7 +39,9 @@ On a first visit the mist lifts and the train comes in to Departure. The first s
 
 ### A world with depth
 
-From outside, the camera stands low at the train's shoulder, and every station has its own angle. A tree leans into the corner of the picture close to the lens, the train and the platform sit in the middle, and the hills fade back in layers of haze. Move the pointer and the near things slide past the far ones. The signs and cards of the page are boards with an edge and a shadow, and they turn a degree or two with the world. Ideas came from reading open three.js scenes such as [folio-2025](https://github.com/brunosimon/folio-2025) and [sakura-crossing](https://github.com/Kenton-GMI/sakura-crossing); the code and the models here are all its own.
+From outside, the camera stands back at the train's shoulder, so the train, the whole platform and the country behind it are all in view, and every station has its own angle. A tree leans into the corner of the picture close to the lens, and the hills fade back in layers of haze. The view leans with the pointer, and a drag turns it all the way round: the backs of the houses, the rice fields across the line, the city seen from behind its towers. On a phone a sideways swipe does it, and on a keyboard the left and right arrow keys. Scroll on and the view comes home as the train moves off. The signs and cards of the page are boards with an edge and a shadow, and they turn a degree or two with the world. Ideas came from reading open three.js scenes such as [folio-2025](https://github.com/brunosimon/folio-2025) and [sakura-crossing](https://github.com/Kenton-GMI/sakura-crossing); the code and the models here are all its own.
+
+![The view turns all the way round the Detours station: Mount Fuji and the sea, the line running off to the Terminus, the rice fields, the backs of the photographs, the lighthouse and the city in the haze, and home again](docs/screenshots/around.gif)
 
 ### Light, sky and a window seat
 
@@ -101,7 +103,7 @@ Every station has its own furniture and its own crowd: vending machines and a sl
 
 <table>
   <tr>
-    <td width="50%"><img src="docs/screenshots/life-writing.jpg" alt="The seaside station under the lighthouse, with people on the platform, a clock, a vending machine and the starter signal past the train's nose"><br><sub><b>By the sea.</b> The camera leans in on the platform while the train waits.</sub></td>
+    <td width="50%"><img src="docs/screenshots/life-writing.jpg" alt="The seaside station under the lighthouse, with people on the platform, a clock, a vending machine and the starter signal past the train's nose"><br><sub><b>By the sea.</b> The lighthouse beam sweeps over the platform after dark.</sub></td>
     <td width="50%"><img src="docs/screenshots/life-cab.jpg" alt="From the driver's cab: the Detours platform with an ekiben stand, a vending machine, a hanging clock and people talking in speech bubbles"><br><sub><b>From the cab.</b> At Detours while the platform talks.</sub></td>
   </tr>
 </table>

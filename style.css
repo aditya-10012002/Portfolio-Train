@@ -348,6 +348,11 @@ html:not(.walking):not(.in-cab):not(.no-gl) .col,html:not(.walking):not(.in-cab)
   .shot{width:128px;top:128px;right:12px}
   .shot .cap{font-size:17px}
 }
+/* on a phone held upright the platform runs off to the right, so his photo lands on the left */
+@media (max-width:900px) and (orientation:portrait){
+  .shot{right:auto;left:12px;transform:rotate(-4deg)}
+  .shot:not(.on){transform:translate(calc(var(--fx,80vw) - 76px),calc(var(--fy,60vh) - 210px)) scale(.12) rotate(14deg)}
+}
 @media (prefers-reduced-motion:reduce){.shot.dev img{animation:none}.shot:not(.on){transform:rotate(4deg)}}
 
 /* the window seat: everything but the view fades */
