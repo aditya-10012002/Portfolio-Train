@@ -248,14 +248,22 @@ window.AdityaDepth = function (T, o) {
       if (foTex) foTex.dispose(); foTex = new T.DataTexture(null, w, h, T.RGBFormat); foTex.minFilter = foTex.magFilter = T.LinearFilter; foTex.generateMipmaps = false; foTex.needsUpdate = true; FU.uP.value = foTex;
     }
     if (!foScene) {
-      foScene = new T.Scene(); foCam = new T.Camera(); const g = new T.BufferGeometry(); g.setAttribute('position', new T.Float32BufferAttribute([-1, -1, 0, 3, -1, 0, -1, 3, 0], 3));
-      const m = new T.Mesh(g, new T.ShaderMaterial({ uniforms: FU, depthTest: false, depthWrite: false,
-        vertexShader: 'varying vec2 vN; void main(){ vN = position.xy; gl_Position = vec4(position.xy, 0.0, 1.0); }',
-        fragmentShader: `varying vec2 vN; uniform sampler2D uP; uniform vec4 uC; uniform vec2 uR;
-          void main(){ vec2 q = (vN - uC.xy) * uC.zw; float k = smoothstep(0.86, 2.1, length(q)); if (k < 0.03) discard;
-            vec2 u = vN * 0.5 + 0.5; vec3 c = texture2D(uP, u).rgb; float a = 0.6;
-            for (int i = 1; i < 13; i++) { a += 2.39996; c += texture2D(uP, u + vec2(cos(a), sin(a)) * sqrt(float(i) / 12.5) * k * uR).rgb; }
-            gl_FragColor = vec4(c / 13.0, 1.0); }` })); m.frustumCulled = false; foScene.add(m);
+      // a ring round the sharp part, so nothing in the middle is touched at all
+      foScene = new T.Scene(); foCam = new T.Camera(); const g = new T.BufferGeometry(), v = [], K = 40; for (let a = 0; a < K; a++) for (const [n, f] of [[a, 0], [a + 1, 1], [a, 1], [a, 0], [a + 1, 0], [a + 1, 1]]) v.push(Math.cos(n / K * TAU), Math.sin(n / K * TAU), f);
+      g.setAttribute('position', new T.Float32BufferAttribute(v, 3));
+      const m = new T.Mesh(g, new T.ShaderMaterial({ uniforms: FU, depthTest: false, depthWrite: false, side: T.DoubleSide,
+        vertexShader: 'varying vec2 vU, vQ; uniform vec4 uC; void main(){ vQ = position.xy * mix(0.97, 5.0, position.z); vec2 n = uC.xy + vQ / uC.zw; vU = n * 0.5 + 0.5; gl_Position = vec4(n, 0.0, 1.0); }',
+        fragmentShader: `varying vec2 vU, vQ; uniform sampler2D uP; uniform vec2 uR;
+          void main(){ vec2 d = uR * smoothstep(0.86, 2.1, length(vQ));
+            vec3 c = texture2D(uP, vU).rgb + texture2D(uP, vU + vec2(0.936, 0.290) * d).rgb
+              + texture2D(uP, vU + vec2(0.243, 0.460) * d).rgb
+              + texture2D(uP, vU + vec2(-0.290, 0.936) * d).rgb
+              + texture2D(uP, vU + vec2(-0.460, 0.243) * d).rgb
+              + texture2D(uP, vU + vec2(-0.936, -0.290) * d).rgb
+              + texture2D(uP, vU + vec2(-0.243, -0.460) * d).rgb
+              + texture2D(uP, vU + vec2(0.290, -0.936) * d).rgb
+              + texture2D(uP, vU + vec2(0.460, -0.243) * d).rgb;
+            gl_FragColor = vec4(c / 9.0, 1.0); }` })); m.frustumCulled = false; foScene.add(m);
     }
     const e = cam.projectionMatrix.elements; FU.uC.value.set(-e[8] * 0.92, -e[9] - 0.12, cam.aspect * 0.62, 1.3); FU.uR.value.set(h * 0.0085 / w, 0.0085);
     renderer.copyFramebufferToTexture(zero, foTex); const ac = renderer.autoClear; renderer.autoClear = false; renderer.render(foScene, foCam); renderer.autoClear = ac;
@@ -272,7 +280,10 @@ window.AdityaDepth = function (T, o) {
     px = mx; py = my; c.style.transform = `rotateY(${(mx * 5).toFixed(2)}deg) rotateX(${(-my * 3.2).toFixed(2)}deg)`;
   }
 
-  return { camera, measure, pose, focus, page, shade, sees, farOff, build, light, update, ridges, feet, get tall() { return tall; } };
+  // surfaces without a highlight, and surfaces no platform lamp ever reaches, are drawn by shaders that leave those out
+  function matte(root) { root.traverse(q => { for (const m of [].concat(q.material || [])) if (m.isMeshStandardMaterial && m.roughness >= 0.78 && !(m.defines && 'MATTE' in m.defines)) { m.defines = Object.assign({}, m.defines, { MATTE: '' }); m.needsUpdate = true; } }); }
+
+  return { camera, measure, matte, pose, focus, page, shade, sees, farOff, build, light, update, ridges, feet, get tall() { return tall; } };
 };
 
 /* haze by height and distance, written into every material that has fog. How thick the mist lies in the low ground travels in the
@@ -291,8 +302,14 @@ window.AdityaDepth.air = function (T) {
         fogDepth *= 1.0 + mist * exp( - max( ( modelMatrix * fw ).y, 0.0 ) * 0.17 ); } }
     #endif
   #endif`;
-  // a lamp that is too far off to reach a pixel is found out before anything else is worked out
-  const P = T.ShaderLib.physical; P.fragmentShader = P.fragmentShader.replace(/(void getSpotDirectLightIrradiance\([\s\S]*?vec3 lVector = [^;]*;)/, '$1\n if ( dot( lVector, lVector ) > spotLight.distance * spotLight.distance ) { directLight.color = directLight.direction = vec3( 0.0 ); directLight.visible = false; return; }');
+  // the one lamp, worked out the short way (its light fades evenly to nothing at its reach): the same picture, and known at once where it can't reach
+  const P = T.ShaderLib.physical; P.fragmentShader = P.fragmentShader.replace(/(void getSpotDirectLightIrradiance\([^{]*\{)[\s\S]*?(\n\t\}\n#endif)/, `$1
+    vec3 lV = spotLight.position - geometry.position; float d2 = dot( lV, lV ), R = spotLight.distance;
+    directLight.color = directLight.direction = vec3( 0.0 ); directLight.visible = false;
+    if ( d2 < R * R ) { float iv = inversesqrt( d2 ); directLight.direction = lV * iv; float ac = dot( directLight.direction, spotLight.direction );
+      directLight.visible = ac > spotLight.coneCos; directLight.color = spotLight.color * ( smoothstep( spotLight.coneCos, spotLight.penumbraCos, ac ) * ( 1.0 - d2 * iv / R ) ); }$2`)
+    // grass, plaster and paint have no highlight, so their shaders don't carry one at all (see matte)
+    .replace(/(if \(material\.specularRoughness < 0\.78\)[^;]*;)/, '\n#ifndef MATTE\n$1\n#endif\n');
   S.fog_fragment = `#ifdef USE_FOG
     #ifdef FOG_EXP2
       float fogFactor = 1.0 - exp( - fogDensity * fogDensity * fogDepth * fogDepth );

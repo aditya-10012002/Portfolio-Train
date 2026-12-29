@@ -1228,7 +1228,7 @@ if (!renderer) {
       addEventListener('aditya-news', e => life.setNews(e.detail));
     } catch (e) { life = null; console.warn('station life unavailable', e); }
   }
-  glow.build(); depth.build(train, cars.len, stInfo);
+  glow.build(); depth.build(train, cars.len, stInfo); depth.matte(scene);
   nature.begin(0);
   function setWalkBtn(on, label) {
     walkBtn.setAttribute('aria-pressed', on);
