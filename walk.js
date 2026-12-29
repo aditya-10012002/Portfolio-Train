@@ -689,7 +689,7 @@ window.AdityaWalk = function (T, opt) {
 
   /* ---------- the window seat: sit down, and the world goes by ---------- */
   const seatOf = i => { const c = SEAT[cars[i].dataset.theme] || SEAT.study; return { i, x: c.x, y: c.y, z: zR(i) - WINS[1] + c.dz, yaw: c.yaw, pitch: c.pitch }; };
-  const kept = k => { if (puss && puss.seat === k) return true; const s = seatList[k], i = Math.max(0, Math.min(NC - 1, Math.floor(-s.z / PITCH))), v = seatOf(i); return Math.abs(s.z - v.z) < 0.75 && Math.sign(s.x) === Math.sign(v.x); };   // riders leave the visitor's own place free
+  const kept = k => { if (puss && puss.seat === k) return true; const s = seatList[k]; if (crew && crew.keeps(s)) return true; const i = Math.max(0, Math.min(NC - 1, Math.floor(-s.z / PITCH))), v = seatOf(i); return Math.abs(s.z - v.z) < 0.75 && Math.sign(s.x) === Math.sign(v.x); };   // riders leave the visitor's own place free
 
   /* ---------- some days the station's cat is on board, asleep on somebody's seat ---------- */
   let puss = null;
@@ -857,7 +857,8 @@ window.AdityaWalk = function (T, opt) {
       // their stop: get up, walk to a door that opens onto the platform, and step out
       P.leaving = true; P.hold(null); P.lunch(false); P.arm = 'none'; P.head.rotation.set(0, 0, 0);
       const doors = platformDoors(seatCoach(P.seat)), sz = P.seat.sp[1];
-      const pick = doors.filter(d => usable.has(d.id)).sort((a, b) => Math.abs(a.z - sz) - Math.abs(b.z - sz))[0]
+      const far = d => Math.abs(d.z - sz) + (Math.abs(d.z - st.z) < 1.5 ? 50 : 0);                  // not the door you're standing at, if there's another
+      const pick = doors.filter(d => usable.has(d.id)).sort((a, b) => far(a) - far(b))[0]
         || doors.sort((a, b) => Math.abs(a.z - sz) - Math.abs(b.z - sz))[0];
       P.door = pick;
       P.trans = { k: 0, sit: false, from: [P.seat.x, P.seat.z], to: P.seat.sp.slice() };
@@ -868,7 +869,17 @@ window.AdityaWalk = function (T, opt) {
   function settle(P) { P.hold(P.arm === 'eat' ? 'sticks' : P.arm === 'phone' ? 'phone' : P.arm === 'hold' ? 'book' : null); P.lunch(P.arm === 'eat'); }
   function dropRider(id, P) { riderGroup.remove(P.root); P.mesh.geometry.dispose(); riderMeshes.delete(id); }
   function sitOpts(P, t) { const b = Math.sin(t * 0.55 + P.seed); return { bite: P.arm === 'eat' ? Math.max(0, b) ** 3 : 0, sit: true, seatY: P.seat.y / P.look.h, seiza: P.seat.seiza, arm: P.arm, t: t + P.seed, cross: P.seed % 3 < 1 }; }
+  // someone walking past you turns a little to one side, and you to the other
+  const inTheWay = P => !st.seat && !st.up && Math.abs(P.root.position.z - st.z) < 2 && Math.abs(P.root.position.x - (P.off || 0)) < 0.6;
+  const passLeft = () => sideDoors.some(d => d.s < 0 && Math.abs(d.z - st.z) < 1.5);        // standing by a door on the platform side: they go by on that side, and you make room on the other
   function riderStep(P, id, dt, t) {
+    const pos = P.root.position; pos.x -= P.off || 0;
+    riderWay(P, id, dt, t);
+    if (!riderMeshes.has(id)) return;
+    const want = P.trans || !inTheWay(P) ? 0 : passLeft() ? Math.min(0, -0.46 - pos.x) : Math.max(0, 0.42 - pos.x);
+    P.off = (P.off || 0) + (want - (P.off || 0)) * Math.min(1, dt * 5); pos.x += P.off;
+  }
+  function riderWay(P, id, dt, t) {
     const PPL = window.AdityaPeople, pos = P.root.position;
     // sitting down or getting up: half a second, from the step beside the seat into it (or back)
     if (P.trans) {
@@ -922,6 +933,8 @@ window.AdityaWalk = function (T, opt) {
     const k = reduce ? 1 : Math.min(1, dt * (P.see ? 5 : 2.2)); h.x += (x - h.x) * k; h.y += (y - h.y) * k; h.z += (z - h.z) * k;
     if (P.look.kid && P.see) P.arms[0].rotation.set(-2.5, 0, -0.3 + Math.sin(t * 10) * 0.3);                                    // the child waves
   }
+  // the conductor (crew.js)
+  const crew = window.AdityaCrew ? window.AdityaCrew(T, { st, scene, cam, reduce, NC, CL, PITCH, zR, zF, angDiff, doors, riders: riderMeshes, canvas, theme: i => cars[i].dataset.theme, quiet: on => { if (on) hideHint(); else if (st.active && !st.seat && st.z > ZMAX - 0.3 && Math.abs(st.yaw) < 0.4) setHint(startHint, 6000); } }) : null;
   let joltNow = 0;
   function poseRiders(t) {
     const PPL = window.AdityaPeople;
@@ -1016,8 +1029,8 @@ window.AdityaWalk = function (T, opt) {
     }
     // doors open as you come near
     doors.forEach(d => {
-      const want = Math.abs(st.z - d.z) < 2.3 ? 1 : 0;
-      if (want && !d.want && opt.onDoor) opt.onDoor();
+      const mine = Math.abs(st.z - d.z) < 2.3, want = mine || crew && crew.nearDoor(d.z) ? 1 : 0;
+      if (want && !d.want && opt.onDoor && Math.abs(st.z - d.z) < 9) opt.onDoor();
       d.want = want;
       d.open = reduce ? want : d.open + (want - d.open) * Math.min(1, dt * 4.5);
       d.g.position.x = d.open * 0.97;
@@ -1040,11 +1053,15 @@ window.AdityaWalk = function (T, opt) {
     doorSt.open = reduce ? doorSt.want : Math.max(0, Math.min(1, doorSt.open + Math.sign(doorSt.want - doorSt.open) * dt * 1.6));
     placeLeaves();
     joltNow = env.acc; poseRiders(st.t); catStep(st.t, dt);
+    if (crew) crew.update(dt);
+    { let l = st.seat || st.up || !crew ? 0 : crew.lean();
+      if (!st.seat && !st.up) for (const P of riderMeshes.values()) if (P.path && inTheWay(P)) l = passLeft() ? 0.32 - st.x : Math.min(l, -0.3 - st.x);
+      st.lean = reduce ? l : (st.lean || 0) + (l - (st.lean || 0)) * Math.min(1, dt * 4); }
     if (living) living.update(dt, st.t, st.z, Math.min(1, 0.72 + env.lights * 0.2 + env.sunI * 0.1));
     let bob = 0;
     if (!reduce && Math.abs(st.v) > 0.2) { st.step += Math.abs(st.v) * dt * 0.9; bob = Math.sin(st.step * TAU) * 0.014 * Math.min(1, Math.abs(st.v) / 1.4); }
     const eyeY = st.seat || st.up ? st.eye : EYE;
-    cam.position.set(st.x, eyeY + bob + (reduce ? 0 : env.jolt * 0.004), st.z);
+    cam.position.set(st.x + (st.lean || 0), eyeY + bob + (reduce ? 0 : env.jolt * 0.004), st.z);
     cam.rotation.set(st.pitch, st.yaw, st.roll);
     // light from the world outside
     cTmp.copy(env.hor).lerp(white, 0.45);
@@ -1086,15 +1103,16 @@ window.AdityaWalk = function (T, opt) {
       st.active = true; Object.assign(st, { z: ZMAX, x: 0, xT: 0, v: 0, yaw: 0, pitch: 0, yawT: 0, pitchT: 0, roll: 0, glide: null, aim: false, still: 0, lookT: -9, glanced: true, gz: ZMAX, cur: -1, car: -1, focus: null, seat: null, up: null, seatK: 0 });
       doors.forEach(d => { d.open = d.want = 0; d.g.position.x = 0; });
       notice = ''; shown = null; card.classList.remove('on'); card.innerHTML = '';
-      ui.hidden = false; setHint(startHint, 9000); loadPrints(); bringCat(true);
+      ui.hidden = false; setHint(startHint, 9000); loadPrints(); bringCat(true); if (crew) crew.enter();
     },
     leave() {
-      setSigns([]); bringCat(false);
+      setSigns([]); bringCat(false); if (crew) crew.leave();
       st.active = false; keys.f = keys.b = keys.l = keys.r = 0; drag.on = false; notice = ''; ui.hidden = true; showCard(null);
       riderMeshes.forEach((P, id) => { if (P.leaving) dropRider(id, P); else if (P.path || P.trans) { P.path = null; P.trans = null; P.root.position.set(P.seat.x, 0, P.seat.z); P.root.rotation.y = P.seat.ry; settle(P); } });
     },
+    crew: () => crew && crew.debug(),
     sit, stand, get seated() { return !!st.seat; }, frontCar: NC - 1,
     get active() { return st.active; },
-    debug: () => ({ riders: riderMeshes.size, moving: [...riderMeshes.values()].filter(P => P.path || P.trans).length, mz: [...riderMeshes.values()].filter(P => P.path || P.trans).map(P => [+P.root.position.x.toFixed(2), +P.root.position.z.toFixed(1), P.leaving ? 'out' : 'in']), door: +doorSt.open.toFixed(2), z: +st.z.toFixed(2), x: +st.x.toFixed(2), yaw: +st.yaw.toFixed(2), pitch: +st.pitch.toFixed(2), cur: st.cur, curName: st.cur >= 0 && stops[st.cur].el ? stops[st.cur].el.querySelector('h3').textContent : '', glide: !!st.glide, focus: st.focus ? (st.focus.cab ? 'cab' : st.focus.el.querySelector('h3').textContent) : null })
+    debug: () => ({ riders: riderMeshes.size, moving: [...riderMeshes.values()].filter(P => P.path || P.trans).length, mz: [...riderMeshes.values()].filter(P => P.path || P.trans).map(P => [+P.root.position.x.toFixed(2), +P.root.position.z.toFixed(1), P.leaving ? 'out' : 'in']), door: +doorSt.open.toFixed(2), z: +st.z.toFixed(2), x: +(st.x + (st.lean || 0)).toFixed(2), yaw: +st.yaw.toFixed(2), pitch: +st.pitch.toFixed(2), cur: st.cur, curName: st.cur >= 0 && stops[st.cur].el ? stops[st.cur].el.querySelector('h3').textContent : '', glide: !!st.glide, focus: st.focus ? (st.focus.cab ? 'cab' : st.focus.el.querySelector('h3').textContent) : null })
   };
 };

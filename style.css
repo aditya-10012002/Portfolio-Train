@@ -354,6 +354,109 @@ html:not(.walking) .dock.aside:not(.open):not(:has(:focus-visible)){opacity:0;vi
 .no-gl .dock{display:none}
 @media (max-width:640px){#seathint{border-radius:14px;bottom:auto;top:max(18px,env(safe-area-inset-top));font-size:14px}}
 @media (prefers-reduced-motion:reduce){.seatui{animation:none}}
-@media (max-width:374px){#seatbtn span{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}}
+@media (max-width:374px),(max-height:480px) and (max-width:780px){#seatbtn span{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}}
 @media (max-width:900px) and (max-height:480px){.whint{top:72px;left:14px;max-width:calc(100% - 330px);transform:translate(0,-6px)}.whint.on{transform:none}}
 @media (max-width:900px){.seated.stir #seathint{opacity:0}}
+
+/* ---------- the opening: mist over the line, lifting as the train comes in ---------- */
+.mist{--m:234,238,240;position:fixed;inset:-6% -6% -4%;z-index:1;pointer-events:none;background:
+  radial-gradient(60% 34% at 24% 62%,rgba(var(--m),.95),rgba(var(--m),0)),radial-gradient(70% 30% at 78% 70%,rgba(var(--m),.95),rgba(var(--m),0)),
+  linear-gradient(rgba(var(--m),.72),rgba(var(--m),1) 46%,rgba(var(--m),1) 78%,rgba(var(--m),.86))}
+[data-hour=low] .mist{--m:244,224,206}
+[data-hour=night] .mist{--m:52,62,98}
+@keyframes clear{to{opacity:0;visibility:hidden}}      /* and by itself, should the 3D never start */
+.mist{animation:clear .8s 9s forwards}
+.mist.up{opacity:0;transform:translateY(-7%) scale(1.09);transition:opacity 2.4s cubic-bezier(.3,.1,.4,1),transform 4s ease-out}
+.mist.quick{opacity:0;transition:opacity .5s}
+.no-gl .mist{display:none}
+@media (prefers-reduced-motion:no-preference){
+  .hero .paper,.hero .news,.hero-pic{animation:rise .8s .12s cubic-bezier(.2,.7,.3,1) backwards}
+  .hero .news{animation-delay:.3s}
+  .hero-pic{animation-name:drop;animation-delay:.45s}
+}
+@keyframes rise{from{opacity:0;transform:translateY(16px)}}
+@keyframes drop{from{opacity:0;transform:translateY(-22px) rotate(13deg)}}
+
+/* three ways to ride, as platform tickets */
+.paper .pick{margin-bottom:10px}
+.ways{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:8px;margin:0 0 12px}
+.way{display:grid;justify-items:start;align-content:start;gap:1px;padding:10px 11px 11px;border:1.5px solid rgba(28,26,23,.42);border-radius:8px;background:var(--sign);color:var(--ink);font:500 12.5px/1.3 var(--body);text-align:left;text-decoration:none;cursor:pointer;transition:transform .2s,border-color .2s}
+.way[hidden]{display:none}
+.way svg{width:24px;height:24px;margin-bottom:4px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+.way b{font:700 14.5px/1.2 var(--body)}
+.way span{color:var(--mute)}
+.way:hover{transform:translateY(-2px);border-color:var(--line)}
+.way.go{background:var(--red);border-color:var(--red);color:#fff}
+.way.go span{color:#ffe9e0}
+.paper .also{font-size:15px;line-height:1.5}
+.paper .also a{color:inherit;font-weight:600;text-decoration-color:var(--red);text-decoration-thickness:2px;text-underline-offset:3px}
+
+/* the departure board: what's new */
+.news{border-radius:6px;background:#0e0d0c;border:2px solid #2a2a26;box-shadow:0 10px 30px rgba(0,0,0,.4),inset 0 0 14px #000;padding:9px 14px 7px;color:var(--led)}
+.nh{display:flex;align-items:baseline;gap:9px;font:400 14px "DotGothic16",monospace;color:#7fe37a}
+.nh span{font-size:15px}
+.news ul{list-style:none;margin:0;padding:0}
+.news li+li{border-top:1px solid #262420}
+.news a{display:grid;grid-template-columns:8.4em minmax(0,1fr) auto;gap:2px 10px;align-items:baseline;min-height:36px;padding:7px 0 6px;text-decoration:none;font:400 15px/1.35 "DotGothic16",monospace;color:var(--led)}
+.news b{font-weight:400;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;text-wrap:balance}
+.news .nk{color:#c9c3b4}
+.news time{color:#c9c3b4;font-size:13.5px;white-space:nowrap}
+.news a:hover b,.news a:focus-visible b{text-decoration:underline;text-underline-offset:3px}
+.news .fresh .nk::before{content:"新着";margin-right:.4em;padding:0 4px;background:#7fe37a;color:#0e0d0c}
+@media (prefers-reduced-motion:no-preference){.news .roll b{animation:roll .9s steps(18) backwards}}
+@keyframes roll{from{clip-path:inset(0 100% 0 0)}to{clip-path:inset(0)}}
+
+/* the express: the short version, for someone in a hurry */
+.xp{position:fixed;inset:0;z-index:20;display:flex;align-items:center;padding:70px clamp(14px,4vw,64px) 20px;background:linear-gradient(90deg,rgba(20,24,38,.62),rgba(20,24,38,.16) 70%);overflow:auto;overscroll-behavior:contain}
+.xp[hidden]{display:none}
+.xpc{width:min(600px,100%);margin:auto 0;border-radius:8px;overflow:clip;background:var(--paper);color:var(--ink);box-shadow:0 22px 60px rgba(8,10,24,.55);outline:0}
+.xpc>header{position:relative;padding:14px 60px 12px 20px;background:#2a3d70;color:#f6eedb;border-bottom:4px solid #d9a93c}
+.xpc>header p{margin:0;font:700 13px var(--jp);letter-spacing:.3em;color:#f0cf7e}
+.xpc h2{font:700 clamp(19px,2.4vw,23px)/1.25 var(--jp)}
+.xpx{position:absolute;right:8px;top:8px;width:44px;height:44px;border:0;border-radius:50%;background:none;color:inherit;font:400 28px/1 var(--body);cursor:pointer}
+.xpx:hover{background:rgba(255,255,255,.14)}
+.xpl{position:relative;display:flex;justify-content:space-between;margin:20px 34px 4px;height:12px}
+.xpl::before{content:"";position:absolute;left:0;right:0;top:5px;height:2px;background:#2a3d70}
+.xpl i{position:relative;width:12px;height:12px;border-radius:50%;background:var(--paper);border:3px solid #2a3d70}
+.xpl svg{position:absolute;left:-27px;top:-13px;width:54px;height:14px;fill:#2a3d70}
+.xpl .w{fill:#ffd591}.xpl .g{fill:none;stroke:#d9a93c;stroke-width:1.2}
+.xp dl{margin:0;padding:8px 20px 2px}
+.xp dl div{display:grid;grid-template-columns:92px minmax(0,1fr);gap:2px 12px;padding:9px 0;border-bottom:1px dashed #b9ad94}
+.xp dl div:last-child{border-bottom:0}
+.xp dt{font:700 13.5px/1.6 var(--jp);color:#2a3d70}
+.xp dd{margin:0;font-size:15px;line-height:1.5}
+.xp dd a{font-weight:600;text-decoration-color:#d9a93c;text-decoration-thickness:2px;text-underline-offset:3px}
+.xpb{display:flex;flex-wrap:wrap;gap:8px;margin:0;padding:6px 20px 18px}
+.xpb .btn{min-height:44px;padding:0 18px;font-size:15.5px}
+@media (prefers-reduced-motion:no-preference){
+  .xp{animation:seatin .3s}.xpc{animation:rise .45s cubic-bezier(.2,.7,.3,1)}
+  .xpl svg{animation:run 30s linear forwards}
+  .xp dl div{animation:called 6s backwards}
+  .xp dl div:nth-child(2){animation-delay:6s}.xp dl div:nth-child(3){animation-delay:12s}.xp dl div:nth-child(4){animation-delay:18s}.xp dl div:nth-child(5){animation-delay:24s}
+}
+@keyframes run{to{left:calc(100% - 27px)}}
+@keyframes called{0%,100%{background:none;box-shadow:none}6%,88%{background:rgba(217,169,60,.2);box-shadow:-10px 0 0 rgba(217,169,60,.2),10px 0 0 rgba(217,169,60,.2)}}
+@media (max-width:640px){
+  /* the three ways to ride belong on a phone's first screen, even with the browser's bars showing */
+  .hero{padding-top:max(30svh,232px)}
+  .hero-pic{width:86px;top:-124px}.hero-pic figcaption{font-size:15px;line-height:1.05}
+  .hero .paper{padding:14px 15px 15px}.hero .lede{font-size:17px;line-height:1.42;margin-bottom:9px}
+  .paper .pick{font-size:15.5px;margin-bottom:8px}.pick span{display:none}
+  .way{padding:8px 9px 9px}.way svg{width:22px;height:22px;margin-bottom:2px}.way b{font-size:13.5px}.way span{font-size:12px}
+  .news a{grid-template-columns:minmax(0,1fr) auto}.news .nk{grid-column:1}.news time{grid-column:2;grid-row:1}.news b{grid-column:1/-1}
+  .xp{padding:64px 12px 14px}
+  .xp dl div{grid-template-columns:minmax(0,1fr)}.xp dl{padding-top:4px}.xp dl div{padding:7px 0}
+  .xpl{margin:20px 40px 2px}
+}
+@media (max-height:480px){
+  .xp{padding-top:12px;align-items:flex-start}
+  /* a phone on its side: the same three ways, on the first screen */
+  .hero{align-items:flex-start;padding-top:70px}
+  .hero .col{width:min(540px,100%,max(350px,calc(100vw - 392px)));gap:8px}      /* leaves room for the window seat and the clock beside it */
+  .hero .sign{padding-top:5px}.hero .big{font-size:32px;line-height:1.1}.hero .kana{font-size:11.5px}.hero .band{padding-top:5px;padding-bottom:5px}
+  .hero-pic{width:88px;top:52px;right:-82px}
+  .hero .paper{padding:9px 16px 12px}.hero .lede{font-size:15.5px;line-height:1.4;margin-bottom:5px}
+  .paper .pick{font-size:14.5px;margin-bottom:6px}.pick span{display:none}
+  .way{grid-template-columns:auto minmax(0,1fr);column-gap:9px;padding:7px 10px}.way{align-items:center}.way svg{margin:0}.way b{font-size:13.5px}.way span{display:none}
+}
+@media (max-height:480px) and (max-width:740px){.hero .way svg{display:none}.hero .way{padding:6px 9px}.hero .lede{font-size:14px;line-height:1.36}}

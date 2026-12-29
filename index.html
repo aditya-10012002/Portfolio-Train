@@ -29,6 +29,8 @@
 </head>
 <body>
 <canvas id="view" aria-hidden="true"></canvas>
+<div class="mist" id="mist" aria-hidden="true"></div>
+<script>{ const h = new Date(Date.now() + 198e5).getUTCHours(); document.documentElement.dataset.hour = h < 5 || h > 18 ? 'night' : h < 7 || h > 16 ? 'low' : 'day'; }</script>
 <div class="tunnel" id="tunnel" aria-hidden="true"></div>
 <div class="doors" id="doors" aria-hidden="true"><i></i><i></i></div>
 <div class="walkui" id="walkui" hidden>
@@ -59,6 +61,21 @@
     <button class="pill" id="hourbtn" type="button" aria-expanded="false" aria-controls="hourbox" title="See the line at another hour, in another season"><i aria-hidden="true"></i><span id="hourt">in Hyderabad</span></button>
   </div>
 </div>
+
+<section class="xp" id="express" role="dialog" aria-modal="true" aria-labelledby="xph" hidden>
+  <div class="xpc" tabindex="-1">
+    <header><p lang="ja">特急</p><h2 id="xph">Aditya Kumar Sharma, in 30 seconds</h2><button type="button" class="xpx" data-express-close aria-label="Close the express">×</button></header>
+    <div class="xpl" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><svg viewBox="0 0 54 14"><path d="M1 12V5q0-3 3-3h34q9 0 15 8 .6 2-1.5 2z"/><path class="w" d="M6 5h5v3H6zM14 5h5v3h-5zM22 5h5v3h-5zM30 5h5v3h-5zM39 5q4 .6 7 3h-7z"/><path class="g" d="M1 9.6h50"/></svg></div>
+    <dl>
+      <div><dt>Now</dt><dd>Senior Software Engineer at Wells Fargo in Hyderabad, on scalable architecture and agentic AI systems.</dd></div>
+      <div><dt>Before</dt><dd>Joined as a summer intern in 2022, full-time since July 2023: Java back ends, Spring and Angular.</dd></div>
+      <div><dt>Built</dt><dd><a href="https://lightbend.adityakr1001.workers.dev/" target="_blank" rel="noopener">Lightbend</a>, a black hole traced live in the browser. <a href="https://uploadsaathi.in" target="_blank" rel="noopener">UploadSaathi</a>, photo and PDF rules for 139 Indian exams and forms. <a href="https://github.com/aditya-10012002/hikari-downloads" target="_blank" rel="noopener">Hikari</a>, a photo editor for Windows and Android.</dd></div>
+      <div><dt>Works with</dt><dd>Python, LangChain, RAG, Gemini API, Java, Spring, Angular, React, Next.js, FastAPI, MongoDB, three.js</dd></div>
+      <div><dt>Also</dt><dd>B.Tech in Computer Science, NIT Warangal, 2023. NLP paper on IEEE Xplore, 2023. Japanese at about N4.</dd></div>
+    </dl>
+    <p class="xpb"><a class="btn" href="#top" data-express-close>Back to the train</a><a class="btn ghost" href="https://www.linkedin.com/in/aditya1001/" target="_blank" rel="noopener">LinkedIn</a><a class="btn ghost" href="https://github.com/aditya-10012002" target="_blank" rel="noopener">GitHub</a></p>
+  </div>
+</section>
 
 <header class="cab">
   <div class="led" role="status" aria-live="polite">
@@ -91,9 +108,21 @@
       </div>
       <div class="paper">
         <p class="lede">I'm a software engineer in Hyderabad. I build agentic AI at Wells Fargo, black hole simulators at night, and my Japanese one kanji at a time.</p>
-        <p><a href="#top" data-seat>Take a window seat</a>. This train stops at everything I care about, and the view changes as you scroll.</p>
-        <a class="btn" href="#about">Board the train</a>
+        <p class="pick"><span>This train stops at everything I care about. </span>Pick how you ride:</p>
+        <div class="ways">
+          <a class="way go" href="#about"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 16V7.5Q5 4 8.5 4h7Q19 4 19 7.5V16q0 2-2 2H7q-2 0-2-2zM5 11.5h14M12 4v7.5M8 21l1.5-3M16 21l-1.5-3"/><circle cx="8.5" cy="15" r=".6"/><circle cx="15.5" cy="15" r=".6"/></svg><b>Board the train</b><span>scroll, stop by stop</span></a>
+          <button class="way" type="button" data-ride="cab" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5.5h16l-1.6 8H5.6zM11 13.5 10 19M13 13.5l1 5.5M9 17h6"/></svg><b>Driver's view</b><span>from the cab</span></button>
+          <button class="way" type="button" data-ride="walk" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="13" cy="4.2" r="1.6"/><path d="M12.6 7.6 10.8 13l2.6 2.4.9 5.2M10.8 13l-1.6 3.2-2.7 4.3M11.9 9.2 8.4 10.6 7.4 13.4M12.2 8.8l2.4 2.6 3 .6"/></svg><b>Walk the coaches</b><span>meet the riders</span></button>
+        </div>
+        <p class="also"><span data-needs-seat hidden>Or <a href="#top" data-seat>take a window seat</a> and just watch. </span>In a hurry? <a href="#express" data-express>The express</a> takes 30 seconds.</p>
       </div>
+      <section class="news" id="news" aria-labelledby="newsh">
+        <h2 class="nh" id="newsh"><span lang="ja">発車標</span> Latest departures</h2>
+        <ul id="newsl">
+          <li><a href="https://medium.com/@adityakr1001/when-the-crowd-shows-up-for-the-prize-not-the-passion-9cd95dc3990e" target="_blank" rel="noopener"><span class="nk">Newest post</span><b>When the Crowd Shows Up for the Prize, Not the Passion</b><time datetime="2025-09-03">3 Sep 2025</time></a></li>
+          <li><a href="https://github.com/aditya-10012002/hikari-downloads" target="_blank" rel="noopener"><span class="nk">Workshop</span><b>Hikari</b><time datetime="2026-12-23">23 Dec 2026</time></a></li>
+        </ul>
+      </section>
     </div>
   </section>
 
@@ -602,7 +631,9 @@
 <script src="sights.js"></script>
 <script src="train.js"></script>
 <script src="sound.js"></script>
+<script src="crew.js"></script>
 <script src="walk.js"></script>
 <script src="main.js"></script>
+<script src="board.js"></script>
 </body>
 </html>

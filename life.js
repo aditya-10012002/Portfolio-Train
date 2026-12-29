@@ -155,6 +155,12 @@
     if (L.kind === 'suit') { box(0.1, 0.3, 0.01, '#f4f1ea', 0, 1.24, 0.106); box(0.035, 0.24, 0.012, ['#c8432c', '#2b4f8e', '#3f6a57'][Math.floor(L.voice * 7) % 3], 0, 1.22, 0.112); }
     if (L.kind === 'uniform') box(0.36, 0.05, 0.215, '#f4f1ea', 0, 1.32, 0.0);
     if (L.kind === 'jacket') { box(0.37, 0.5, 0.215, L.bottom, 0, 1.13, -0.002); box(0.12, 0.5, 0.01, L.top, 0, 1.13, 0.108); }
+    const crew = L.kind === 'crew';                                            // the conductor: a double-breasted jacket, white gloves and a peaked cap
+    if (crew) {
+      box(0.1, 0.13, 0.01, '#f7f4ec', 0, 1.325, 0.111); box(0.032, 0.12, 0.012, '#8f2f27', 0, 1.32, 0.114);
+      for (const sx of [-1, 1]) { box(0.05, 0.17, 0.012, '#1b2745', sx * 0.045, 1.28, 0.112, 0, 0, sx * -0.42); for (let y = 0; y < 3; y++) box(0.022, 0.022, 0.012, '#e2b84c', sx * 0.06, 1.15 - y * 0.09, 0.109); box(0.12, 0.014, 0.16, '#e2b84c', sx * 0.15, 1.396, 0); }
+      box(0.37, 0.1, 0.216, L.top, 0, 0.9, 0); box(0.06, 0.035, 0.008, '#e2b84c', 0.1, 1.24, 0.109);
+    }
     if (longTop) B.add(new T.CylinderGeometry(0.19, L.kind === 'dress' ? 0.27 : 0.22, L.kind === 'dress' ? 0.42 : 0.3, 8), L.top, 0, L.kind === 'dress' ? 0.7 : 0.76, 0);
     box(0.33, 0.14, 0.2, L.bottom, 0, 0.86, 0);
     if (L.scarf) { box(0.2, 0.09, 0.19, L.scarf, 0, 1.4, 0.0); box(0.08, 0.26, 0.035, L.scarf, 0.06, 1.26, 0.118, 0, 0, 0.1); }
@@ -168,6 +174,7 @@
     if (L.glasses) box(0.2, 0.012, 0.01, '#1c1a17', 0, 1.56, 0.126);
     }
     if (L.hat === 'cap') { B.add(new T.SphereGeometry(0.138, 10, 6, 0, TAU, 0, Math.PI * 0.5), L.hatC, 0, 1.57, 0); box(0.18, 0.02, 0.12, L.hatC, 0, 1.585, 0.14); }
+    if (L.hat === 'peak') { B.add(new T.CylinderGeometry(0.17, 0.142, 0.075, 14), L.hatC, 0, 1.672, -0.004, 0.07); B.add(new T.CylinderGeometry(0.144, 0.14, 0.05, 14), '#8f2f27', 0, 1.614, 0, 0.05); B.add(new T.CylinderGeometry(0.146, 0.146, 0.01, 14), '#e2b84c', 0, 1.634, 0, 0.05); B.add(new T.CylinderGeometry(0.15, 0.17, 0.014, 12, 1, false, -1.1, 2.2), '#14161c', 0, 1.588, 0.028, 0.24); box(0.045, 0.04, 0.012, '#e2b84c', 0, 1.655, 0.158, -0.2); }
     if (L.hat === 'straw') { B.add(new T.CylinderGeometry(0.26, 0.26, 0.02, 12), '#e6cf8f', 0, 1.62, 0); B.add(new T.CylinderGeometry(0.12, 0.14, 0.1, 10), '#e6cf8f', 0, 1.67, 0); box(0.29, 0.025, 0.29, '#c8432c', 0, 1.64, 0, 0, Math.PI / 4); }
     if (L.hat === 'beanie') B.add(new T.SphereGeometry(0.14, 10, 6, 0, TAU, 0, Math.PI * 0.55), L.hatC, 0, 1.56, -0.005);
     if (L.bun) B.add(new T.IcosahedronGeometry(0.06, 0), L.hair, 0, 1.66, -0.09);
@@ -185,7 +192,7 @@
         for (const y of [0.08, 0.2]) box(0.118, 0.012, 0.128, '#a98a4b', sx * 0.245, 1.36 - y, 0);
         box(0.08, 0.24, 0.085, L.skin, sx * 0.245, 1.36 - 0.4, 0); box(0.085, 0.09, 0.09, L.skin, sx * 0.245, 1.36 - 0.54, 0);
         if (k === 1) box(0.092, 0.035, 0.098, '#c9ccce', sx * 0.245, 1.36 - 0.47, 0);
-      } else { box(0.1, 0.5, 0.11, L.kind === 'jacket' ? L.bottom : L.top, sx * 0.245, 1.36 - 0.24, 0); box(0.085, 0.1, 0.09, L.skin, sx * 0.245, 1.36 - 0.53, 0); }
+      } else { box(0.1, 0.5, 0.11, L.kind === 'jacket' ? L.bottom : L.top, sx * 0.245, 1.36 - 0.24, 0); box(0.085, 0.1, 0.09, crew ? '#f7f4ec' : L.skin, sx * 0.245, 1.36 - 0.53, 0); if (crew) box(0.106, 0.02, 0.116, '#e2b84c', sx * 0.245, 1.36 - 0.44, 0); }
     }
     const mesh = new T.SkinnedMesh(B.geometry(), bodyMat(T));
     mesh.add(bones[0]); mesh.updateMatrixWorld(true); mesh.bind(new T.Skeleton(bones));
@@ -274,6 +281,12 @@
     // the first arm is the right one (at -x): a positive z turns it in; the left one turns in with a negative z
     aR.rotation.set(rx, 0, rz); aL.rotation.set(lx, 0, -lz);
   }
+  // a bow from the hips, on top of a standing pose: the legs stay where they are
+  function bow(P, k) {
+    const a = 0.62 * k, [L, R] = P.legs;
+    P.body.rotation.x = a; P.body.position.z = -0.85 * Math.sin(a) * 0.92; P.body.position.y = 0.85 * (1 - Math.cos(a));
+    L.hip.rotation.x = R.hip.rotation.x = -a; P.head.rotation.x = 0.18 * k;
+  }
   // halfway between two poses: for sitting down and getting up smoothly
   function snapPose(P) {
     const [L, R] = P.legs, [aR, aL] = P.arms, b = P.body;
@@ -306,7 +319,7 @@
     { reg: 3, habit: 'read', kind: 'jacket', skin: '#f1caa5', hair: '#3b2c20', top: '#c9a56b', bottom: '#4d7c8a', shoe: '#6b4a3a', hat: 'beanie', hatC: '#e9b23a', bag: 'back', bagC: '#5b4636', glasses: false, long: true, h: 1.0, w: 0.95, umb: 3, voice: 1.1 },
     { reg: 4, habit: 'window', kid: true, kind: 'casual', skin: '#c48a5f', hair: '#1b1612', top: '#f2ead8', bottom: '#2b4f8e', shoe: '#f2ead8', hat: 'cap', hatC: '#f0c22c', bag: 'back', bagC: '#c8432c', glasses: false, long: false, h: 0.72, w: 0.8, umb: 2, voice: 1.5 }
   ];
-  window.AdityaPeople = { ME, REGULARS, make: makePerson, makeCat, pose, blendPose, setOpacity, randomLook, Batch, season: '' };
+  window.AdityaPeople = { ME, REGULARS, make: makePerson, makeCat, pose, bow, blendPose, setOpacity, randomLook, Batch, season: '' };
 
   /* ---------- the lines people say: per station, in English, Japanese and Hindi ---------- */
   // each chat is a list of [speaker 0|1, language, words, English if the words aren't English]
@@ -463,6 +476,21 @@
     // the emissive on signs follows a separate map: give each its own map as emissiveMap
     const finishSign = m => { m.emissiveMap = m.map; glowMats.push([m, 0.1, 0.55]); return m; };
 
+    // the news board on Departure, redrawn only when the words change
+    const newsC = document.createElement('canvas'); newsC.width = 1024; newsC.height = 219;
+    const newsTex = new T.CanvasTexture(newsC); newsTex.anisotropy = 4;
+    const newsMat = new T.MeshStandardMaterial({ map: newsTex, emissiveMap: newsTex, emissive: '#ffffff', emissiveIntensity: 0.5, roughness: 0.7 }); glowMats.push([newsMat, 0.55, 0.95]);
+    let news = [];
+    function drawNews() {
+      const g = newsC.getContext('2d'), F = '"DotGothic16", monospace';
+      g.fillStyle = '#100d0b'; g.fillRect(0, 0, 1024, 219); g.textBaseline = 'middle';
+      const put = (txt, x, y, size, col, max, right) => { g.font = `400 ${size}px ${F}`; g.fillStyle = col; let s = txt; while (s.length > 3 && g.measureText(s).width > max) s = s.slice(0, -2).trimEnd() + '…'; g.textAlign = right ? 'right' : 'left'; g.fillText(s, x, y); };
+      put('発車標  Latest departures', 26, 34, 34, '#7fe37a', 900);
+      news.slice(0, 2).forEach((r, k) => { put(r.text, 26, 96 + k * 72, 54, '#ff9b30', 972); });
+      newsTex.needsUpdate = true;
+    }
+    drawNews(); if (document.fonts) document.fonts.ready.then(drawNews);
+
     /* ---------- a station's furniture ---------- */
     const ST = [];
     let lamp = null;                         // puts a pool of light on the platform of the station being built
@@ -600,6 +628,9 @@
         uses.push(vending(B, g, P(1.2), -8.25, 0), vending(B, g, P(2.0), -8.25, 1));
         bins(B, P(3.2), -8.3); plant(B, P(4.6), -8.25); plant(B, P(-3.6), -8.25); plant(B, P(5.4), -8.25);
         addClock(B, g, P(-0.4), 3.3, -3.2, 0.36, 0.42);
+        // under the canopy hangs a board with what's new: the newest post and the latest project (board.js sends the words)
+        const nb = new T.Mesh(new T.PlaneGeometry(2.9, 0.62), newsMat); nb.position.set(P(-2.4), 3.38, -3.25); g.add(nb);
+        B.add(new T.BoxGeometry(3, 0.72, 0.1), '#1c1a17', P(-2.4), 3.38, -3.31);
       } else if (i === 1) {   // a campus town in India: a chai stall, steel benches, a big clock on a post, a water tap
         uses.push(stall(B, g, P(1.6), -8.1, 'chai'));
         seats.push(...bench(B, P(-1.8), -8.0, 2.0, 'steel'), ...bench(B, P(4.4), -8.0, 1.6, 'steel'));
@@ -858,6 +889,34 @@
       P.head.rotation.x = man.nod; P.head.rotation.y = man.state === 'idle' ? Math.sin(t * 0.45 + 1) * 0.5 : 0;
     }
     let tNow = 0, raining = false;
+
+    /* ---------- small reactions: the pointer (or a tap) is a passer-by they notice ---------- */
+    const ptr = { x: 0, y: 0, t: -9, tap: false, on: false }, pRay = new T.Raycaster(), pO = new T.Vector3(), pD = new T.Vector3(), pV = new T.Vector3(), pM = new T.Matrix4(), pXY = new T.Vector2();
+    // how far to turn the head to look at whoever is watching
+    function seeYaw(st, man) { const a = Math.atan2(pO.x - man.x, pO.z - man.z) - man.face; return Math.max(-1.15, Math.min(1.15, Math.atan2(Math.sin(a), Math.cos(a)))); }
+    function react(st, dt, t, s) {
+      if (!st || s.walking || (!ptr.tap && t - ptr.t > 1.2) || st.camD > 75) return;
+      const tap = ptr.tap; ptr.tap = false; ptr.t = Math.max(ptr.t, tap ? t : -9);
+      s.camera.updateMatrixWorld(); pRay.setFromCamera(pXY.set(ptr.x, ptr.y), s.camera);
+      pM.copy(st.g.matrixWorld).invert(); pO.copy(pRay.ray.origin).applyMatrix4(pM); pD.copy(pRay.ray.direction).transformDirection(pM);
+      const off = (x, y, z) => { pV.set(x - pO.x, y - pO.y, z - pO.z); const k = pV.dot(pD); return Math.sqrt(Math.max(0, pV.lengthSq() - k * k)); };       // how close the pointer comes to a spot
+      let who = null, wd = tap ? 0.9 : 0.8;
+      st.people.forEach(m => { if (m.me || m.train || m.offPlat || m.trans || m.state === 'gone') return; const q = off(m.x, H + 0.95, m.z); if (q < wd) { wd = q; who = m; } });
+      if (who) { who.see = Math.max(who.see || 0, 1.5); if (tap && !who.partner && (who.state === 'idle' || who.state === 'sit') && who.arm === 'none') { who.see = 2.2; who.wave = 1.7; } }
+      // the cat has a stretch
+      const c = st.cat; if (!c.away && c.g.visible && c.state !== 'stretch' && c.state !== 'walk' && !(c.calm > t) && off(c.g.position.x, H + 0.2, c.g.position.z) < (tap ? 0.7 : 0.42)) { c.state = 'stretch'; c.t = 2.6; c.calm = t + 9; }
+      // the pigeons hop out of the way, or fly up and settle further off
+      if (st.pigeonAway || pD.y > -0.02) return;
+      const k = (H + 0.1 - pO.y) / pD.y, px = pO.x + pD.x * k, pz = pO.z + pD.z * k; let heard = false;
+      st.pigeons.forEach(p => {
+        if (p.state !== 'peck' || p.hop > 0) return;
+        const dx = p.g.position.x - px, dz = p.g.position.z - pz, q = Math.hypot(dx, dz) || 0.01; if (q > (tap ? 1.7 : 1)) return;
+        const far = tap || q < 0.3, go = far ? 2.4 + rand() * 1.8 : 0.45 + rand() * 0.3, a = Math.atan2(dx, dz) + (rand() - 0.5) * 0.9, L = st.len / 2 - 0.5;
+        let nx = p.g.position.x + Math.sin(a) * go, nz = p.g.position.z + Math.cos(a) * go * 0.8; if (Math.abs(nx) > L) nx = p.g.position.x - Math.sin(a) * go; if (nz > -2.3 || nz < -8.1) nz = p.g.position.z - Math.cos(a) * go * 0.8;
+        p.from = [p.g.position.x, p.g.position.z]; p.home.set(Math.max(-L, Math.min(L, nx)), H, Math.max(-8.1, Math.min(-2.3, nz))); p.hopD = p.hop = far ? 0.9 + rand() * 0.3 : 0.26; p.up2 = far ? 1.3 + rand() * 0.5 : 0.14; p.g.rotation.y = Math.atan2(p.home.x - p.from[0], p.home.z - p.from[1]);
+        if (tap && !heard) { heard = true; flutter(); }
+      });
+    }
     function meStep(dt, t, s) {
       tNow = t; meWait -= dt;
       const want = meStation();
@@ -1084,7 +1143,9 @@
         const talking = man.bubble && man.state === 'chat';
         pose(P, { walk: walkAmt, phase: man.phase, arm: talking ? 'talk' : walkAmt && man.arm !== 'phone' ? (man.P.holding === 'can' || man.P.holding === 'cup' ? 'hold' : 'none') : man.arm, t, crouch: man.state === 'cat' ? 0.55 : 0 });
         if (man.state === 'cat') P.arms[0].rotation.x = -0.9 + Math.sin(t * 3) * 0.12;
-        if (!man.me) { const h = P.head.rotation, k = Math.min(1, dt * 4), down = man.arm === 'phone' && !walkAmt ? 0.42 : man.arm === 'hold' && P.holding === 'book' ? 0.35 : man.state === 'cat' ? 0.4 : 0; h.x += (down - h.x) * k; h.y += ((down || walkAmt || man.state === 'chat' ? 0 : Math.sin(t * 0.5 + man.id * 1.9) * 0.55) - h.y) * k; }
+        if (!man.me) { const h = P.head.rotation, k = Math.min(1, dt * 4), down = man.arm === 'phone' && !walkAmt ? 0.42 : man.arm === 'hold' && P.holding === 'book' ? 0.35 : man.state === 'cat' ? 0.4 : 0; const see = man.see > 0; if (see) man.see -= dt;
+          h.x += ((see ? -0.24 : down) - h.x) * k; h.y += ((see ? seeYaw(st, man) : down || walkAmt || man.state === 'chat' ? 0 : Math.sin(t * 0.5 + man.id * 1.9) * 0.55) - h.y) * k * (see ? 1.6 : 1);
+          if (man.wave > 0) { man.wave -= dt; const u = Math.min(1, man.wave * 3, (1.7 - man.wave) * 4); P.arms[1].rotation.x += -2.5 * u; P.arms[1].rotation.z += (0.3 + Math.sin(t * 9) * 0.3) * u; } }
         if (man.me) mePose(man, dt, t, walkAmt);
       }
       // rain: whoever stands out from under the canopy has an umbrella up
@@ -1303,6 +1364,10 @@
             const up = u > 0.15 && Math.sin(t * 34 + k) > 0; p.up.visible = up; p.down.visible = !up;
             if (u <= 0) { p.state = 'peck'; p.t = 1; p.g.rotation.x = 0; p.up.visible = false; p.down.visible = true; }
           } else {
+            if (p.hop > 0) {                                  // out of the pointer's way: a hop, or a short flight
+              p.hop = Math.max(0, p.hop - dt); const u = 1 - p.hop / p.hopD, fly = p.up2 > 1, up = fly && p.hop > 0.08 && Math.sin(t * 38 + k) > 0;
+              p.g.position.set(p.from[0] + (p.home.x - p.from[0]) * u, H + 4 * u * (1 - u) * p.up2, p.from[1] + (p.home.z - p.from[1]) * u); p.g.rotation.x = fly ? -0.2 : 0; p.up.visible = up; p.down.visible = !up; p.t = Math.max(p.t, 0.6); return;
+            }
             // peck, look around, hop
             const pk = Math.max(0, Math.sin(t * 6 + k * 2)) ;
             p.g.rotation.x = pk * 0.45;
@@ -1328,6 +1393,10 @@
         if (dd < 0.05) { c.state = rand() < 0.5 ? 'lie' : 'sit'; c.t = 6 + rand() * 10; }
         else { const v = Math.min(dd, 0.35 * dt); c.g.position.x += dx / dd * v; c.g.position.z += dz / dd * v; c.g.rotation.y = Math.atan2(dx, dz); c.legs.forEach((l, k) => { l.rotation.x = Math.sin(t * 10 + (k % 2 ? 0 : Math.PI) + (k > 1 ? Math.PI : 0)) * 0.6; }); }
         c.lie += (0 - c.lie) * Math.min(1, dt * 4);
+      } else if (c.state === 'stretch') {                     // paws out, chest down, tail up; then a sit and a look round
+        const u = Math.min(1, (2.6 - c.t) * 2.2, c.t * 2.6), e = u * u * (3 - 2 * u); c.lie += (0 - c.lie) * Math.min(1, dt * 6); c.str = e;
+        c.legs[0].rotation.x = c.legs[1].rotation.x = -1.05 * e; c.legs[2].rotation.x = c.legs[3].rotation.x = 0.28 * e; c.head.rotation.x = -0.5 * e; c.head.rotation.y = 0; c.tail.rotation.x = -0.1; c.tail.rotation.z = Math.sin(t * 5) * 0.16;
+        if (c.t < 0) { c.state = 'sit'; c.t = 5 + rand() * 5; c.str = 0; }
       } else {
         c.legs.forEach(l => { l.rotation.x = 0; });
         const want = c.state === 'lie' ? 1 : 0;
@@ -1339,9 +1408,10 @@
           else { c.state = c.state === 'sit' ? 'lie' : 'sit'; c.t = 5 + rand() * 8; }
         }
       }
-      c.body.rotation.x = c.state === 'sit' ? -0.35 * (1 - c.lie) : 0;
+      const sr = c.state === 'stretch' ? c.str || 0 : 0;
+      c.body.rotation.x = c.state === 'sit' ? -0.35 * (1 - c.lie) : 0.36 * sr;
       c.body.position.y = 0.15 - c.lie * 0.06;
-      c.head.position.y = 0.26 - c.lie * 0.12;
+      c.head.position.y = 0.26 - c.lie * 0.12 - sr * 0.1; c.head.position.z = 0.19 + sr * 0.05;
     }
 
     function update(dt, t, s) {
@@ -1362,7 +1432,7 @@
       let bt = null, bdd = 1e9;
       ST.forEach(st => { const ad = Math.abs(st.d + (s.vel > 0.5 ? 8 : s.vel < -0.5 ? -8 : 0)); if (ad < bdd) { bdd = ad; bt = st; } });
       cur = bdd < 70 ? bt : best; near = !!cur && cur.camD < 80 && !s.walking;
-      meStep(dt, t, s); regStep(dt, cur);
+      meStep(dt, t, s); regStep(dt, cur); if (ptr.on) react(cur, dt, t, s);
       // signals run near the train; people and animals only where someone can see them
       ST.forEach(st => {
         if (st === cur || st.camD < 75) stepStation(st, dt, t, s);
@@ -1419,6 +1489,11 @@
       // the station's cat goes along for a ride (and comes home when the visitor gets off)
       catAboard(on) { if (on) { const st = cur || ST[0]; st.cat.away = true; st.cat.g.visible = false; return st.cat.colors; } ST.forEach(st => { st.cat.away = false; st.cat.g.visible = true; }); return null; },
       me: () => me && { station: me.st.i, state: me.state, x: me.x, z: me.z, root: me.P.root },
+      // where the pointer is, in the view (-1 … 1); tap: a click or a finger
+      pointer(x, y, tap) { ptr.x = x; ptr.y = y; ptr.t = tNow; ptr.on = true; if (tap) ptr.tap = true; },
+      _react: () => ({ see: cur && cur.people.filter(m => m.see > 0).length, wave: cur && cur.people.filter(m => m.wave > 0).length, cat: cur && cur.cat.state, hop: cur && cur.pigeons.filter(p => p.hop > 0).length }),
+      _where(kind) { const st = cur, m = kind === 'cat' ? st.cat.g : kind === 'pigeon' ? st.pigeons[0].g : (st.people.find(q => !q.me && q.state === 'idle' && q.arm === 'none' && !q.partner) || st.people.find(q => !q.me)).P.root, q = m.getWorldPosition(new T.Vector3()); return [q.x, q.y, q.z]; },
+      _spot(kind, camera) { const q = new T.Vector3(...this._where(kind)); q.y += kind === 'person' ? 0.8 : 0.15; q.project(camera); return [(q.x + 1) / 2 * innerWidth, (1 - q.y) / 2 * canvasEl.clientHeight]; },      // tests only
       meStation, tapAt: meTap, meAt: mePoint,
       riders: () => riders.slice(),
       // a rider who walked out of a coach door you were watching: they carry on, on the platform outside it
@@ -1431,6 +1506,7 @@
       // whether the train's doors stand open at the station it is at: open once it has stood a moment, shut when told or moving
       doorsOpen: s => !!(cur && cur.opened && cur.stoppedNow && !(s && s.shut)),
       _people: () => ST.map(st => st.people.map(m => ({ id: m.id, st: st.i, x: m.x, z: m.z, w: m.P.root.getWorldPosition(new T.Vector3()).toArray(), state: m.state, train: !!m.train, offPlat: !!m.offPlat, fade: !!m.fadeOut, appear: m.appear, k: m.k, vis: m.P.root.visible }))),
+      setNews(rows) { news = rows || []; drawNews(); },
       debug: () => ({ riders: riders.length, stations: ST.map(st => ({ i: st.i, people: st.people.length, d: +st.d.toFixed(1), home: st.home.aspect, start: st.start.aspect, dwell: +st.dwell.toFixed(1), chat: !!st.chat })), cur: cur && cur.i, near, ppl: cur ? cur.people.map(m => [m.state[0] + (m.train ? 'T' : '') + (m.offPlat ? 'O' : '') + (m.fadeOut ? 'F' : ''), +m.x.toFixed(2), +m.z.toFixed(2), +m.appear.toFixed(2), +m.k.toFixed(2), m.P.root.visible ? 1 : 0]) : [] })
     };
   };

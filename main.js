@@ -21,6 +21,7 @@ function measure() {
     const t = s.offsetTop, h = s.offsetHeight, m = Math.min(h, vh) / 2;
     return { a: t + m - vh / 2 - 110, d: Math.max(t + m - vh / 2 - 110, t + h - m - vh / 2 - 20) };
   });
+  if (marks[0]) marks[0].d = Math.max(marks[0].d, 4);          // at the top of the page, the train is exactly at Departure
 }
 function progress() {
   const y = scrollY;
@@ -964,6 +965,27 @@ if (!renderer) {
   let runV = 0;
   let trainS = Sx(progress()), lastS = trainS, dist = 0, prevT = performance.now(), joint = 0, wasMoving = false, still = 0, first = true;
   let loopMode = false, lastP = progress(), pStill = 0;
+  /* --- the opening shot: the mist lifts, and the train comes in to Departure. Once a visit, and only from the top of the page --- */
+  const mist = document.getElementById('mist'), opening = { on: false, t: 0, D: 66, k: 1, x: 0, z: 0 };
+  {
+    let seen = false; try { seen = !!sessionStorage.getItem('aditya-line-opened'); sessionStorage.setItem('aditya-line-opened', '1'); } catch (e) {}
+    opening.on = !reduce && !location.hash && progress() < 0.02 && (dbg ? /[?&]opening/.test(location.search) : !seen);
+    if (opening.on) {
+      trainS = lastS = S[0] + L - opening.D; loopMode = true;
+      const p = curve.getPointAt(uAt(S[0])), h = curve.getTangentAt(uAt(S[0])), l = Math.hypot(h.x, h.z); opening.x = p.x - 2.8 * h.x / l; opening.z = p.z;
+    }
+  }
+  // the visitor moves on before it's over: the train just keeps going
+  function endOpening() {
+    if (!opening.on) return;
+    opening.on = false;
+    if (loopMode && trainS > S[0] + L / 2) { trainS -= L; lastS -= L; loopMode = false; }
+  }
+  let drawn = 0;
+  function liftMist() {
+    if (!mist || drawn > 2 || ++drawn < 3) return;                    // a couple of frames first, while the shaders settle
+    mist.classList.add(opening.on ? 'up' : 'quick'); setTimeout(() => mist.remove(), opening.on ? 4200 : 700);
+  }
   document.addEventListener('click', e => {
     const a = e.target.closest && e.target.closest('a[href^="#"]');
     if (!a) return;
@@ -986,6 +1008,7 @@ if (!renderer) {
     applyProj();
     root.classList.toggle('in-cab', on);
     if (viewBtn) { viewBtn.setAttribute('aria-pressed', on); viewBtn.querySelector('span').textContent = on ? 'Outside view' : "Driver's view"; }
+    document.querySelectorAll('[data-ride=cab]').forEach(b => { b.setAttribute('aria-pressed', on); b.querySelector('b').textContent = on ? 'Outside view' : "Driver's view"; b.querySelector('span').textContent = on ? 'leave the cab' : 'from the cab'; });
   }
   let switching = false;
   function toggleView() {
@@ -1001,13 +1024,16 @@ if (!renderer) {
     setTimeout(() => { setCab(to); tunnel.classList.remove('shut'); switching = false; }, 400);
   }
   if (viewBtn) {
-    viewBtn.hidden = false;
+    viewBtn.hidden = false; document.querySelectorAll('[data-ride=cab]').forEach(b => { b.hidden = false; });
     try { if (!localStorage.getItem('aditya-line-cab-seen')) viewBtn.classList.add('new'); } catch (e) {}
     viewBtn.addEventListener('click', toggleView);
     addEventListener('keydown', e => {
-      if ((e.key === 'v' || e.key === 'V') && !walking && !e.metaKey && !e.ctrlKey && !e.altKey && !(e.target.closest && e.target.closest('input, textarea, select, [contenteditable]'))) toggleView();
+      if ((e.key === 'v' || e.key === 'V') && !walking && !root.classList.contains('xp-on') && !e.metaKey && !e.ctrlKey && !e.altKey && !(e.target.closest && e.target.closest('input, textarea, select, [contenteditable]'))) toggleView();
     });
   }
+  // the tickets on the first screen, and the express: its real one comes by on the second track
+  document.querySelectorAll('[data-ride]').forEach(b => { const to = document.getElementById(b.dataset.ride === 'cab' ? 'viewbtn' : 'walkbtn'); if (to) b.addEventListener('click', () => to.click()); });
+  addEventListener('aditya-express', () => { if (!reduce) sights.express.call(); });
   function placeCar(g, s) {
     const u = (((s % L) + L) % L) / L;
     curve.getPointAt(u, v3); curve.getTangentAt(u, tg);
@@ -1048,10 +1074,11 @@ if (!renderer) {
     walk.doorPoints().forEach(d => {
       // stood at the platform: exactly where the world shows it; coming in: where it will be when the train stops
       const q = dwellT >= 0 ? coachToLocal(k, d.x, d.z) : { x: walk.offset() + (p.z - d.z), z: d.x - p.x };
-      if (Math.abs(q.x) <= inf.len / 2 - 0.7) { out.push({ id: d.id, x: q.x, z: q.z }); ids.add(d.id); }
+      if (Math.abs(q.x) <= inf.len / 2 - 0.7) { out.push({ id: d.id, x: q.x, z: q.z, near: Math.abs(d.z - p.z) < 1.5 }); ids.add(d.id); }
     });
     walk.setUsable(ids);
-    return out;
+    const free = out.filter(d => !d.near);                      // nobody boards through the door you're standing at, if there's another
+    return free.length ? free : out;
   }
   const walkEnv = { hor: new T.Color('#ffe4bf'), sunC: new T.Color('#ffffff'), sunI: 1, sunDir: new T.Vector3(0, 1, 0), lights: 0, lat: 0, jolt: 0, joltV: 0, acc: 0, heading: 0 };
   if (window.AdityaWalk && walkBtn) {
@@ -1091,11 +1118,18 @@ if (!renderer) {
   if (shotEl) { shotEl.addEventListener('click', putAway); addEventListener('scroll', () => { if (shotEl.classList.contains('on') && overWords()) putAway(); }, { passive: true }); }
   // tap him (in the scene, not on the words) and he takes one for you
   const onScene = e => e.target === canvas || (e.target.closest && e.target.closest('main') && !e.target.closest('.col'));
-  addEventListener('click', e => { if (life && !walking && onScene(e)) life.tapAt(e.clientX, e.clientY, { camera }); });
+  const ndc = e => [e.clientX / W * 2 - 1, 1 - e.clientY / H * 2];
+  // (iPhones send no click for a tap on the open scene, so a finger's tap is read from the touch itself)
+  let downAt = null, fingerT = -1e4;
+  const tapped = e => { if (life && !walking && onScene(e) && !life.tapAt(e.clientX, e.clientY, { camera })) life.pointer(...ndc(e), true); };
+  addEventListener('click', e => { if (performance.now() - fingerT > 700) tapped(e); });
+  addEventListener('pointerdown', e => { downAt = e.pointerType === 'touch' && e.isPrimary ? [e.clientX, e.clientY, e.timeStamp] : null; }, { passive: true });
+  addEventListener('pointerup', e => { if (downAt && Math.hypot(e.clientX - downAt[0], e.clientY - downAt[1]) < 12 && e.timeStamp - downAt[2] < 500) { fingerT = performance.now(); tapped(e); } downAt = null; }, { passive: true });
   let hovT = 0;
   addEventListener('pointermove', e => {
     if (!life || walking || e.pointerType === 'touch' || e.timeStamp - hovT < 80) return; hovT = e.timeStamp;
-    const q = onScene(e) && life.meAt(camera); root.classList.toggle('on-me', !!q && Math.hypot(q.x - e.clientX, q.y - e.clientY) < q.r);
+    const open = onScene(e); if (open) life.pointer(...ndc(e), false);
+    const q = open && life.meAt(camera); root.classList.toggle('on-me', !!q && Math.hypot(q.x - e.clientX, q.y - e.clientY) < q.r);
   }, { passive: true });
 
   /* --- the hour: the line runs on Hyderabad time, and visitors can look at another part of the day --- */
@@ -1154,6 +1188,8 @@ if (!renderer) {
       });
       stInfo.forEach(s => s.extras.forEach(m => { m.visible = false; }));
       if (dbg) window.__life = life;
+      if (window.AdityaNews) life.setNews(window.AdityaNews);
+      addEventListener('aditya-news', e => life.setNews(e.detail));
     } catch (e) { life = null; console.warn('station life unavailable', e); }
   }
   glow.build();
@@ -1200,6 +1236,7 @@ if (!renderer) {
   // into the coaches: the train is yours to walk through (or to sit in) and keeps its own timetable
   function board() {
       if (cab) setCab(false);
+      opening.on = false;
       walking = true; stopTarget = null; stopAt = -1; arrivedT = 0; loopMode = false; chimeT = -1; doorsClosing = false; prevSvc = null;
       const off = trainS - lastS; trainS = ((trainS % L) + L) % L; lastS = trainS - off;
       runV = Math.min(runV, 20);
@@ -1241,7 +1278,7 @@ if (!renderer) {
   function stir() { if (!seated) return; root.classList.add('stir'); clearTimeout(stirT); stirT = setTimeout(() => { if (!hourBox || hourBox.hidden) root.classList.remove('stir'); else stir(); }, 2600); }
   function sayStation(k) { if (!seated) return; seatLine.textContent = names[k]; seatLine.classList.add('on'); clearTimeout(lineT); lineT = setTimeout(() => seatLine.classList.remove('on'), 6000); }
   if (walk && seatBtn) {
-    seatBtn.hidden = false;
+    seatBtn.hidden = false; document.querySelectorAll('[data-needs-seat]').forEach(b => { b.hidden = false; });
     try { if (!localStorage.getItem('aditya-line-seat-seen')) seatBtn.classList.add('new'); } catch (e) {}
     seatBtn.addEventListener('click', () => { if (seated) leaveSeat(); else enterSeat(); });
     document.querySelectorAll('[data-seat]').forEach(a => a.addEventListener('click', e => { e.preventDefault(); enterSeat(); }));
@@ -1290,7 +1327,7 @@ if (!renderer) {
     setTimeout(() => { go(); tunnel.classList.remove('shut'); switching = false; }, 400);
   }
   if (walk) {
-    walkBtn.hidden = false;
+    walkBtn.hidden = false; document.querySelectorAll('[data-ride=walk]').forEach(b => { b.hidden = false; });
     try { if (!localStorage.getItem('aditya-line-walk-seen')) walkBtn.classList.add('new'); } catch (e) {}
     walkBtn.addEventListener('click', () => { if (walking) stepOff(); else enterWalk(); });
     addEventListener('keydown', e => { if (e.key === 'Escape' && walking && !seated && !e.defaultPrevented) stepOff(); });
@@ -1343,6 +1380,7 @@ if (!renderer) {
     } else {
     let target = loopMode ? S[0] + L : Sx(p);
     if (!loopMode && trainS > L) trainS -= L;
+    if (opening.on && p > 0.12) { endOpening(); target = Sx(p); }
     let step = (target - trainS) * (reduce ? 1 : 1 - Math.exp(-dt * 2.6));
     if (loopMode) step = Math.max(step, Math.min(target - trainS, 6 * dt));
     const maxV = reduce ? 1e9 : 110 * dt;
@@ -1352,10 +1390,11 @@ if (!renderer) {
       const want = step / dt;
       if (Math.sign(want) === Math.sign(runV) && Math.abs(want) <= Math.abs(runV)) runV = want;     // easing off or arriving
       else runV += Math.max(-ACC * dt, Math.min(ACC * dt, want - runV));                           // speeding up, from a stop too
+      if (opening.on) runV = Math.min(27, Math.sqrt(11 * Math.max(0, target - trainS)) + 0.3);     // braking all the way in
       step = runV * dt;
     }
     trainS += step;
-    if (loopMode && trainS >= S[0] + L - 0.05) { trainS = S[0]; lastS -= L; loopMode = false; }
+    if (loopMode && trainS >= S[0] + L - 0.05) { trainS = S[0]; lastS -= L; loopMode = false; opening.on = false; }
     }
     const vel = (trainS - lastS) / Math.max(dt, 1e-3); lastS = trainS; dist += Math.abs(vel * dt);
     const speed = Math.min(1, Math.abs(vel) / 40);
@@ -1374,7 +1413,8 @@ if (!renderer) {
 
     // camera: outside the loop's front, a little above; follows the train all the way round
     mouse.x += (mouse.tx - mouse.x) * 0.05; mouse.y += (mouse.ty - mouse.y) * 0.05;
-    const tp = train[0].position, tx = tp.x - 2.8 * Math.cos(train[0].rotation.y), tz = tp.z;
+    const tp = train[0].position, tx = opening.on ? opening.x : tp.x - 2.8 * Math.cos(train[0].rotation.y), tz = opening.on ? opening.z : tp.z;
+    if (opening.on || opening.k < 1) { opening.t += dt; opening.k = opening.on ? Math.min(0.999, smooth(0, 5, opening.t)) : 1; scene.fog.near = 6 + 84 * opening.k; scene.fog.far = 74 + 266 * opening.k; }
     // rail joints give the train (and the driver) a small bump
     joltV += (-jolt * 160 - joltV * 12) * dt; jolt += joltV * dt;
     if (walking) {
@@ -1398,15 +1438,16 @@ if (!renderer) {
     // smooth the camera's offset from the train, not its world position, so it never falls behind
     anchor.set(tx, 0, tz); v3.sub(anchor); look.sub(anchor);
     // stopped at a station, the camera leans in a little on the platform, where the people are
-    const atSt = Math.abs(vel) < 0.6 && Math.abs(cp - Math.round(cp)) < 0.05 && rear < 0.05 && Math.round(cp) % N !== 3;   // not at the Workshop: its tickets cover the screen and the billboards are the view
-    lean2 = reduce ? (atSt ? 1 : 0) : lean2 + ((atSt ? 1 : 0) - lean2) * Math.min(1, dt * (atSt ? 0.7 : 2.2));
+    const atSt = opening.on || Math.abs(vel) < 0.6 && Math.abs(cp - Math.round(cp)) < 0.05 && rear < 0.05 && Math.round(cp) % N !== 3;   // not at the Workshop: its tickets cover the screen and the billboards are the view
+    lean2 = reduce ? (atSt ? 1 : 0) : opening.on ? 1 : lean2 + ((atSt ? 1 : 0) - lean2) * Math.min(1, dt * (atSt ? 0.7 : 2.2));
     if (lean2 > 0.001) {
       // to a framing set from the station itself, so every platform looks the same however the line curves there
-      const ci = ((Math.round(cp) % N) + N) % N, sx = ci * SP, sz = zf(sx), a = -Math.atan(dzf(sx)), ca = Math.cos(a), sa = Math.sin(a);
+      const ci = opening.on ? 0 : ((Math.round(cp) % N) + N) % N, sx = ci * SP, sz = zf(sx), a = -Math.atan(dzf(sx)), ca = Math.cos(a), sa = Math.sin(a);
       const P = portrait ? LEANP : LEANW, at = (lx, y, lz, out) => out.set(sx + lx * ca + lz * sa - anchor.x, y, sz - lx * sa + lz * ca - anchor.z);
       at(P[0] + mouse.x * 3, P[1] - mouse.y * 1.5, P[2], fA); at(P[3], P[4], P[5], fB);
       v3.lerp(fA, lean2); look.lerp(fB, lean2);
     }
+    if (opening.on) { const u = Math.min(1, (S[0] + L - trainS) / opening.D), e = u * u * (3 - 2 * u); v3.x -= 5 * e; v3.y += 4.5 * e; v3.z += 11 * e; look.x -= 6 * e; look.y += 1.5 * e; }      // from a little further back, settling as the train does
     if (first || reduce) { camPos.copy(v3); lookS.copy(look); } else { const a = 1 - Math.exp(-dt * 5); camPos.lerp(v3, a); lookS.lerp(look, a * 1.2); }
     first = false;
     camera.position.copy(camPos).add(anchor); camera.lookAt(look.copy(lookS).add(anchor));
@@ -1472,7 +1513,7 @@ if (!renderer) {
 
     // light and colour: the hour in Hyderabad, and the station's mood
     sky.clock.tick(dt);
-    const sk = sky.update(cp, t);
+    const sk = sky.update(opening.on ? 0 : cp, t);
     if (hourBtn) hourUi();
     sun.color.copy(sk.sun); sun.intensity = sk.si;
     hemi.color.copy(sk.hs); hemi.groundColor.copy(sk.hg); hemi.intensity = sk.hi;
@@ -1562,6 +1603,7 @@ if (!renderer) {
       else arrivedT = 0;
     } else updateBoard(cp, moving, vel);
     if (dbg) { window.__c2l = (px, pz) => coachToLocal(svcK, px, pz); window.__wsz = () => walking ? walkSignZone() : null; window.__cam3 = camera; if (window.__each) try { window.__each(); } catch (e) { (window.__errs = window.__errs || []).push(String(e)); } }
+    liftMist();
     if (dbg) window.__line = { calls: renderer.info.render.calls, tris: renderer.info.render.triangles, geos: renderer.info.memory.geometries, s: trainS, L, cp, loopMode, cab, walking, stopAt, walk: walk && walking ? walk.debug() : null, life: life ? life.debug() : null, lean2: +lean2.toFixed(2), vel: +vel.toFixed(2), svcK, dwellT: +dwellT.toFixed(1), x: train[0].position.x, z: train[0].position.z, cam: camera.position.toArray().map(v => +v.toFixed(1)), scr: train[0].position.clone().project(camera).toArray().map(v => +v.toFixed(2)) };
     requestAnimationFrame(frame);
   }
