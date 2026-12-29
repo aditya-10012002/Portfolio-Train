@@ -818,9 +818,18 @@ if (!renderer) {
       headL.color.set('#ffb765'); headL.angle = 1.25; headL.penumbra = 0.9; headL.distance = 17; headL.intensity = smooth(0.25, 1, lights) * 2.6 * (1 - smooth(0.3, 0.48, near)) * spotK * (1 - smooth(0.72, 0.96, sky.out.day * (1 - 0.6 * nature.S.gloom)));      // in full daylight nobody would see it
     }
     // out by day, it is taken out of the scene altogether: every surface is then drawn without asking about it, which saves a good quarter of the work.
-    // (the first two frames, under the mist, are drawn once each way, so no later change has to wait for a shader)
-    headL.visible = drawn === 1 ? !(headL.intensity >= 0.01) : headL.intensity >= 0.01;
+    // (the shaders for the other case are made ready bit by bit once the page has settled: see ready)
+    headL.visible = headL.intensity >= 0.01;
     if (headL.intensity < 0.01) { headL.angle = 0.02; headL.distance = 0.01; }
+  }
+  // one surface every few frames, so that when the lamps next go on or off nothing has to wait
+  const bench = new T.Scene(); let todo = null, turn = 0;
+  function ready() {
+    if (turn++ % 5 || (todo && !todo.length)) return;
+    if (!todo) { const seen = new Set(); todo = []; scene.traverse(o => { if (o.isMesh && o.material && o.material.isMeshStandardMaterial) { const k = o.material.uuid + !!o.isInstancedMesh; if (!seen.has(k)) { seen.add(k); todo.push(o); } } }); }
+    const t0 = Date.now(), was = headL.visible, lamps = scene.children.filter(l => l.isLight); headL.visible = !was; bench.fog = scene.fog;
+    do { const o = todo.shift(); bench.children = lamps.concat({ material: o.material, isInstancedMesh: o.isInstancedMesh, instanceColor: o.instanceColor, receiveShadow: o.receiveShadow, geometry: o.geometry, visible: true, layers: o.layers, traverse(f) { f(this); }, traverseVisible(f) { f(this); } }); renderer.compile(bench, camera); } while (todo.length && Date.now() - t0 < 3);
+    headL.visible = was;
   }
   const cm = (c, o = {}) => new T.MeshStandardMaterial(Object.assign({ color: c, roughness: 0.7, metalness: 0.05 }, o));
   const mWall = cm('#8db3a1'), mTrim = cm('#f1e8d2'), mRubber = cm('#23211f', { roughness: 0.9 }), mDashF = cm('#456457'), mDashT = cm('#2c3934', { roughness: 0.95 });
@@ -1635,6 +1644,7 @@ if (!renderer) {
       gl.depthRange(0, 0.05); C2.layers.set(1); renderer.render(S2, C2);
       gl.depthRange(0, 1); renderer.autoClear = true;
     } else { renderer.render(scene, camera); if (!mobile && !portrait && quality.tier === 0 && !window.__nofocus) depth.focus(renderer, camera); }
+    if (t > 6 && !opening.on) ready();
     }
 
     // rail clacks, arrival chime (by scrolling or by the station buttons), LED board
