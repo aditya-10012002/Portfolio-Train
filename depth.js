@@ -107,6 +107,8 @@ window.AdityaDepth = function (T, o) {
       const U = [-f[1] * f[0], 1 - f[1] * f[1], -f[1] * f[2]], ul = Math.hypot(...U); U.forEach((n, k) => { U[k] = n / ul; });
       // a point u to the right, w up and d ahead of the lens, in the world
       const W = p => { const X = cx + f[0] * p[2] + R[0] * p[0] + U[0] * p[1], Y = y + f[1] * p[2] + U[1] * p[1], Z = cz + f[2] * p[2] + R[2] * p[0] + U[2] * p[1]; return [st.x + X * C + Z * S, Y, st.z - X * S + Z * C]; };
+      // the same point counted from the track beside the station, and pushed out until it stands well clear of the far track's trains
+      const clear = (p, least) => { const X = cx + f[0] * p[2] + R[0] * p[0] + U[0] * p[1], Y = y + f[1] * p[2] + U[1] * p[1], Z = Math.max(least, cz + f[2] * p[2] + R[2] * p[0] + U[2] * p[1]), q3 = [X - cx, Y - y, Z - cz], on = v => q3[0] * v[0] + q3[1] * v[1] + q3[2] * v[2]; return [on(R), on(U), on(f)]; };
       const tri = (A, B, E, hex, k, sway, ph) => { c.set(hex).multiplyScalar(k); for (const V of [A, B, E]) { pos.push(...W(V)); col.push(Math.min(1, c.r), Math.min(1, c.g), Math.min(1, c.b)); bend.push(sway, ph); } };
       const cross = (p, q2) => [p[1] * q2[2] - p[2] * q2[1], p[2] * q2[0] - p[0] * q2[2], p[0] * q2[1] - p[1] * q2[0]], unit = p => { const l = Math.hypot(...p) || 1; return p.map(n => n / l); };
       const stick = (A, ra, B, rb, hex, s, ph, n = 3) => { const w = unit(B.map((m, k) => m - A[k])), e1 = unit(cross(w, Math.abs(w[1]) > 0.9 ? [1, 0, 0] : [0, 1, 0])), e2 = cross(w, e1), P = (O, rr, k) => { const g = k / n * TAU, m = Math.cos(g) * rr, z = Math.sin(g) * rr; return O.map((o2, h) => o2 + e1[h] * m + e2[h] * z); }; for (let k = 0; k < n; k++) { const p1 = P(A, ra, k), p2 = P(A, ra, k + 1), p3 = P(B, rb, k), p4 = P(B, rb, k + 1); tri(p1, p3, p2, hex, 1, s, ph); tri(p2, p3, p4, hex, 1, s, ph); } };
@@ -127,10 +129,10 @@ window.AdityaDepth = function (T, o) {
           P0 = P1;
         }
       };
-      const near = kind === 'blossom' && !pal.snow ? 0.13 : 0.17, root = [v0 + 3.6, up + 1.0, D - 0.6], fork = [root[0] + 0.25, root[1] - 0.9, root[2] + 0.1], top = [root[0] - 0.1, root[1] + 1.2, root[2] + 0.3];
+      const near = kind === 'blossom' && !pal.snow ? 0.13 : 0.17, root = [v0 + 3.6, up + 1.0, D - 0.6], fork = clear([root[0] + 0.25, root[1] - 0.9, root[2] + 0.1], 6.7), top = clear([root[0] - 0.1, root[1] + 1.2, root[2] + 0.3], 6.2);
       bough(root, [v0 + 0.05, up + 0.25, D], 0.085, 7, pal.snow ? 3 : 4, 12, near, 0.55, i);
       // the rest of the tree stands just outside the picture, and shows once the camera has moved on
-      const w0 = W(fork), foot = o.ground(w0[0], w0[2]) - 0.3, H = (w0[1] - foot) / Math.max(0.6, U[1]), low = [fork[0] + 0.75, fork[1] - H, fork[2] + 0.1];
+      const w0 = W(fork), foot = o.ground(w0[0], w0[2]) - 0.3, H = (w0[1] - foot) / Math.max(0.6, U[1]), low = clear([fork[0] + 0.75, fork[1] - H, fork[2] + 0.1], 7.2);
       const wide = u => 0.17 + 0.09 * (1 - u) + 0.13 * Math.pow(1 - u, 6); let P = low; for (let k = 1; k <= 9; k++) { const u = k / 9, Q = low.map((n, m) => n + (fork[m] - n) * u); Q[0] += Math.sin(u * Math.PI * 1.5) * 0.16 * (1 - u * u); stick(P, wide(u - 1 / 9), Q, wide(u), bark, 0, 0, 7); P = Q; }
       stick(fork, 0.16, root, 0.1, bark, 0.002, 0, 5); stick(fork, 0.15, top, 0.09, bark, 0.004, 0, 5);
       // its crown spreads every way, but never down into the picture

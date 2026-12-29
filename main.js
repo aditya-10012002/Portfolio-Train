@@ -1566,7 +1566,7 @@ if (!renderer) {
       }
     }
     beacon.visible = Math.sin(t * 3) > 0.2;
-    bhU.uTime.value = t; bhU.uA.value = weight(cp, 3, 0.9); bh.lookAt(camera.position); bh.visible = bhU.uA.value > 0.01;
+    bhU.uTime.value = t; bhU.uA.value = weight(cp, 3, 1); bh.lookAt(camera.position); bh.visible = bhU.uA.value > 0.01;
     petU.uTime.value = t; petU.uA.value = weight(cp, 5, 0.8) * 0.9; petals.visible = petU.uA.value > 0.01;
 
     // living details
