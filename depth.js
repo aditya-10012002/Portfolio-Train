@@ -19,9 +19,9 @@ window.AdityaDepth = function (T, o) {
      sx, sy: how far the picture is shifted from the middle of the open part of the screen (-1 … 1) */
   const WIDE = [
     { at: [44, 20.5, 8.0, 2, 3.0, -3.5, 48, 0, 0] },
-    { at: [45, 19.5, 8.0, 2, 3.8, -4, 50, 0, 0] },
+    { at: [45, 19.5, 8.8, 2, 5.2, -4.5, 50, 0, 0] },
     { at: [118, 19.5, 8.2, 1.5, 5.2, -5.5, 56, 0, 0], end: [62, 18.5, 8.6, 0, 4.6, -5, 54, 0, 0] },
-    { at: [52, 31, 7.2, 2.2, 4.4, -6, 42, 0, 0], end: [84, 34, 8.4, 11.5, 6.2, -6, 46, 0, 0] },
+    { at: [54, 29, 10.2, 3.6, 4.4, -6, 44, 0, 0], end: [84, 34, 8.4, 11.5, 6.2, -6, 46, 0, 0] },
     { at: [45, 20, 7.8, 2, 3.4, -4, 50, 0, 0], end: [72, 22, 8.8, 2, 3.8, -6, 48, 0, 0] },
     { at: [45, 20, 8.2, 2, 4.2, -5, 50, 0, 0], end: [74, 22, 8.8, 2, 4.6, -6, 48, 0, 0] },
     { at: [44, 20, 8.6, 2, 3.0, -3.5, 48, 0, 0] }
@@ -86,7 +86,7 @@ window.AdityaDepth = function (T, o) {
   /* ---------- a tree near the lens at most stations ----------
      one of its boughs hangs into the top corner of the picture and slides against everything behind it as the camera moves. Blossom, leaves,
      red maple or bare twigs with snow on them, by the season. Each is set out from its station's own framing */
-  const BR = [['blossom', 6.4, 0.5, 1.5], ['leaf', 6.6, 0.5, 1.7], null, null, ['leaf', 6.6, 0.55, 1.6], ['blossom', 6.4, 0.4, 1.9], ['maple', 6.6, 0.55, 1.6]];
+  const BR = [['blossom', 6.4, 0.5, 1.5], ['leaf', 6.6, 2.2, 1.75], null, null, ['leaf', 6.6, 0.55, 1.6], ['blossom', 6.4, 0.4, 1.9], ['maple', 6.6, 0.55, 1.6]];
   const BC = {
     spring: { blossom: ['#f7c4d4', '#f3a9c1', '#fbdde6', '#f1b5c8'], leaf: ['#a8cf62', '#8fbf55', '#bcd97a'], maple: ['#b9cf62', '#a3c257', '#c98a4a'], n: 1 },
     summer: { blossom: ['#6fa84e', '#5d9645', '#83b75a'], leaf: ['#5f9a47', '#4f893f', '#77ad55'], maple: ['#6da24c', '#5b9244', '#80b058'], n: 0.9 },

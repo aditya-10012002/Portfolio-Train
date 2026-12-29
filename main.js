@@ -349,7 +349,7 @@ if (!renderer) {
 
   /* --- terrain: hills, far mountains, the sea, and a flat bed for the line --- */
   const seaNight = C('#27356b'), white1 = C('#ffffff'), moonC = C('#cfdcff');
-  const seaX = 4 * SP, cityX = 2 * SP, fujiX = 5 * SP + 6;
+  const seaX = 4 * SP, cityX = 2 * SP, fujiX = 5 * SP + 6, campusX = SP - 8;
   const hills = (x, z) => 2.6 * Math.sin(x * 0.07 + z * 0.05) * Math.cos(z * 0.09 - x * 0.02) + 1.6 * Math.sin(x * 0.19 + 1.3) * Math.sin(z * 0.17) + 0.8 * Math.sin(x * 0.41 + z * 0.37);
   const seaW = (x, z) => smooth(70, 35, Math.abs(x - seaX)) * smooth(-6, -16, z - zf(x));
   function height(x, z) {
@@ -590,6 +590,7 @@ if (!renderer) {
     if (trackGap(x, z) < 5) { rand(); rand(); continue; }      // nor so near the second track that a branch would brush a train
     (Math.abs(x - fujiX) < 45 && z < 30 && rand() < 0.6 ? sakuraSpots : treeSpots).push([x, y, z, 0.7 + rand() * 0.8]);
   }
+  for (const l of [treeSpots, sakuraSpots]) for (let i = l.length; i--;) if (Math.abs(l[i][0] - (campusX - 5.5)) < 16.5 && Math.abs(l[i][2] - (zf(campusX) - 24.5)) < 8) l.splice(i, 1);      // nor where the campus stands now
   // what the train passes between stations: the second track's express, a level crossing, a bridge, a tunnel (sights.js)
   const uAt = s => (((s % L) + L) % L) / L;
   const sights = window.AdityaSights(T, { scene, Batch: () => Batch(0.22), batchMat, groundMat, glow, plan, curve, L, uAt, sOfX, reduce, waterU });
@@ -617,7 +618,7 @@ if (!renderer) {
 
   /* --- Origins: campus with a clock tower --- */
   {
-    const x = SP + 6, z = zf(x) - 20, y = height(x, z), CB = Batch(0.26);
+    const x = campusX, z = zf(x) - 26, y = height(x, z), CB = Batch(0.26);
     CB.add(new T.BoxGeometry(16, 6, 7), '#c06d50', x, y + 3, z); CB.add(new T.BoxGeometry(16.4, 8, 7.4), '#a79a86', x, y - 3.9, z); CB.add(new T.BoxGeometry(10.4, 8, 6.4), '#a79a86', x - 14, y - 3.9, z + 3);
     CB.add(new T.BoxGeometry(4, 14, 4), '#b5604a', x, y + 7, z + 0.5);
     CB.add(new T.CircleGeometry(1.3, 24), '#fbf6ea', x, y + 11.5, z + 2.55);
@@ -657,7 +658,7 @@ if (!renderer) {
 
   /* --- Writing: lighthouse, paper boats, paper planes --- */
   {
-    const x = seaX + 12, z = zf(x) - 30;
+    const x = seaX - 9, z = zf(x) - 30;
     const LB = Batch();
     LB.add(new T.DodecahedronGeometry(5, 0), '#8c8276', x, -1.5, z, 0, 0, 0, 1.3, 0.6, 1);
     for (let k = 0; k < 5; k++) LB.add(new T.CylinderGeometry(1.25 - k * 0.12, 1.37 - k * 0.12, 2.2, 14), k % 2 ? '#c0392b' : '#f6f1e6', x, 1.6 + k * 2.2, z);
@@ -670,7 +671,7 @@ if (!renderer) {
   const paperM = new T.MeshStandardMaterial({ color: '#fbf7ec', side: T.DoubleSide, flatShading: true });
   const triGeo = arr => { const g = new T.BufferGeometry(); g.setAttribute('position', new T.Float32BufferAttribute(arr, 3)); g.computeVertexNormals(); return g; };
   const boatG = triGeo([-1, 0, 0, 1, 0, 0, 0, 0.9, 0, -1, 0, 0, 0, -0.35, 0.35, 1, 0, 0, -1, 0, 0, 1, 0, 0, 0, -0.35, -0.35]);
-  const boats = [[seaX - 8, -22], [seaX + 2, -40], [seaX - 18, -48]].map(([x, dz]) => { const b = new T.Mesh(boatG, paperM); b.position.set(x, -0.2, zf(x) + dz); b.scale.setScalar(1.4); b.castShadow = true; scene.add(b); return b; });
+  const boats = [[seaX + 9, -22], [seaX + 2, -40], [seaX - 20, -48]].map(([x, dz]) => { const b = new T.Mesh(boatG, paperM); b.position.set(x, -0.2, zf(x) + dz); b.scale.setScalar(1.4); b.castShadow = true; scene.add(b); return b; });
   const planeG = triGeo([0, 0, -1.2, 0, 0, 1, -0.9, 0.05, 0.8, 0, 0, -1.2, 0.9, 0.05, 0.8, 0, 0, 1, 0, 0, -1.2, 0, -0.35, 0.8, 0, 0, 1]);
   const planes = [0, 1, 2].map(k => { const p = new T.Mesh(planeG, paperM); p.castShadow = true; p.userData.k = k; scene.add(p); return p; });
 
@@ -735,7 +736,7 @@ if (!renderer) {
         gl_FragColor = vec4(c, a * uA);
       }`
   }));
-  bh.position.set(3 * SP + 30, 15, zf(3 * SP) - 62);
+  bh.position.set(3 * SP + 30, 15, zf(3 * SP) - 62); const bhX = bh.position.x;
   scene.add(bh);
 
   /* --- clouds, hot air balloons, birds --- */
@@ -1600,7 +1601,7 @@ if (!renderer) {
       }
     }
     beacon.visible = Math.sin(t * 3) > 0.2;
-    bhU.uTime.value = t; bhU.uA.value = weight(cp, 3, 1); bh.lookAt(camera.position); bh.visible = bhU.uA.value > 0.01;
+    bhU.uTime.value = t; bhU.uA.value = weight(cp, 3, 1); bh.position.x = outside ? 3 * SP - 20 + 32 * smooth(0, 1, cp > 3 ? 1 : cp > 2.98 ? readK() : 0) : bhX; bh.lookAt(camera.position); bh.visible = bhU.uA.value > 0.01;
     petU.uTime.value = t; petU.uA.value = weight(cp, 5, 0.8) * 0.9; petals.visible = petU.uA.value > 0.01;
 
     // living details

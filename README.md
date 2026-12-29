@@ -4,13 +4,13 @@ A personal portfolio as a little 3D railway. Scroll and the train runs from stat
 
 **Live:** https://portfolio-train.adityakr1001.workers.dev
 
-![The page opens on mist; it lifts over the hill-town station and the train pulls in to the platform](docs/screenshots/opening.gif)
+![The page opens low in the grass, in mist; it lifts over the hill-town station, the train pulls in and the camera rises over the platform](docs/screenshots/opening.gif)
 
 ![Scrolling from Departure to Origins: the cream and red train pulls out of the hill-town station and runs to the next platform](docs/screenshots/ride.gif)
 
 <table>
   <tr>
-    <td width="50%"><img src="docs/screenshots/hero.jpg" alt="Departure station in the snow: station sign with the name in katakana, a polaroid portrait, three tickets for the ways to ride, the departure board, and the train at the platform"><br><sub><b>Departure.</b> Three ways to ride, and a board with the newest article and project.</sub></td>
+    <td width="50%"><img src="docs/screenshots/hero.jpg" alt="Departure station in spring: a blossom branch close to the lens, the train at the platform, hills fading back into haze, and in front of it all the station sign with the name in katakana, a polaroid portrait and three tickets for the ways to ride"><br><sub><b>Departure.</b> Three ways to ride, and a board with the newest article and project.</sub></td>
     <td width="50%"><img src="docs/screenshots/st-projects.jpg" alt="Workshop station: projects as paper tickets with screenshots and ink stamps, under a black hole"><br><sub><b>Workshop.</b> Each project is a ticket, stamped if it's still running.</sub></td>
   </tr>
   <tr>
@@ -81,7 +81,7 @@ The weather is based on data from [MET Norway](https://www.met.no/en) ([CC BY 4.
   </tr>
   <tr>
     <td><img src="docs/screenshots/tunnel.jpg" alt="The driver's view of a stone tunnel mouth with its name plate, just past the Day job platform"><br><sub><b>Sunset Tunnel.</b> The coach lamps are all the light there is inside.</sub></td>
-    <td><img src="docs/screenshots/dusk.jpg" alt="The train at Origins on a winter evening, its windows lit and the riders visible inside"><br><sub><b>Lit windows.</b> The riders you see from outside are the ones sitting in the coaches.</sub></td>
+    <td><img src="docs/screenshots/dusk.jpg" alt="The train at Origins at dusk under the campus clock tower, its windows lit and the riders visible inside"><br><sub><b>Lit windows.</b> The riders you see from outside are the ones sitting in the coaches.</sub></td>
   </tr>
   <tr>
     <td><img src="docs/screenshots/regulars.jpg" alt="A grandmother in a purple cardigan with a boxed lunch on her knees in the blue commuter coach"><br><sub><b>The regulars.</b> A few riders come back again and again: one has lunch, one dozes, one is lost in music.</sub></td>
