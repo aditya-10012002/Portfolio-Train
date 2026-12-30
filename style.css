@@ -574,7 +574,7 @@ html:not(.walking) .dock.aside:not(.open):not(:has(:focus-visible)){opacity:0;vi
 .tucked .news .nk{flex:none}.tucked .news time{display:none}
 .tucked .news b{display:block;flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 /* the tickets as stubs, the photographs as small prints, the links as they are */
-.tucked .tickets{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:7px;margin:0 0 12px}
+.tucked .tickets{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:7px;margin:0 0 12px}
 .tucked .ticket{display:block;padding:0;background:none;box-shadow:none;-webkit-mask:none;mask:none;cursor:pointer}
 .tucked .snap{margin:0;padding:3px 3px 6px}.tucked .snap::before{display:none}
 .tucked .prints{grid-template-columns:repeat(3,72px);justify-content:start;gap:12px;margin:2px 0 14px;cursor:pointer}
@@ -598,7 +598,7 @@ html:not(.walking) .dock.aside:not(.open):not(:has(:focus-visible)){opacity:0;vi
 .sheet.side .col,.sheet.side .col.wide{left:max(10px,env(safe-area-inset-left));right:auto;width:min(420px,52vw);margin:0;max-height:calc(100svh - 72px)}
 .sheet .lookhint{bottom:calc(var(--foot,120px) + 14px);left:14px;transform:translateY(14px)}.sheet .lookhint.on{transform:none}
 .sheet.side .lookhint{left:auto;right:14px;bottom:14px}
-.sheet.side:not(.tucked) .hero-pic{display:none}.sheet.side .tickets,.sheet.side .stamps{grid-template-columns:minmax(0,1fr)}.tucked.sheet.side .tickets{grid-template-columns:repeat(5,minmax(0,1fr))}
+.sheet.side:not(.tucked) .hero-pic{display:none}.sheet.side .tickets,.sheet.side .stamps{grid-template-columns:minmax(0,1fr)}.tucked.sheet.side .tickets{grid-template-columns:repeat(6,minmax(0,1fr))}
 @media (max-width:359px){.tucked .way svg{display:none}}
 /* at the end of the line the board rides up on the footer, as the last thing on the page */
 .board main{z-index:3}
@@ -608,5 +608,5 @@ html:not(.walking) .dock.aside:not(.open):not(:has(:focus-visible)){opacity:0;vi
 .sheet.side .stop:last-child .col{width:min(420px,52vw);margin:0 0 0 max(10px,env(safe-area-inset-left))}
 /* a phone on its side has little height to give: the short forms get shorter still */
 .tucked.side .hero .news{display:none}.tucked.side .hero .ways{margin-bottom:12px}
-.tucked.sheet.side .tickets{grid-template-columns:repeat(10,minmax(0,1fr));gap:5px}.tucked.side .snap{padding:2px 2px 4px}
+.tucked.sheet.side .tickets{grid-template-columns:repeat(11,minmax(0,1fr));gap:5px}.tucked.side .snap{padding:2px 2px 4px}
 .tucked.side .prints{grid-template-columns:repeat(3,52px);margin-bottom:12px}

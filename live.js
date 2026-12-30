@@ -16,7 +16,7 @@ const BLOG = 'https://looseleaf.adityakr1001.workers.dev';
 const OWNER = 'aditya-10012002';
 // only projects that are on the site already, under the names they have there
 const PROJECTS = {
-  'hikari-downloads': 'Hikari', 'PR-Review-AI-Agent': 'PR Review AI Agent', 'NewsGenie-AI_News_Tool': 'NewsGenie', 'PDF-Chatbot_RAG': 'Multimodal PDF chatbot',
+  'obi-downloads': 'Obi', 'hikari-downloads': 'Hikari', 'PR-Review-AI-Agent': 'PR Review AI Agent', 'NewsGenie-AI_News_Tool': 'NewsGenie', 'PDF-Chatbot_RAG': 'Multimodal PDF chatbot',
   'Nuclei-Segmentation-Using-Stardist': 'Nuclei segmentation', 'SocialBook_facebook-clone_API': 'SocialBook', 'Portfolio-Train': 'This railway'
 };
 const UA = { 'user-agent': 'aditya-line-departure-board', accept: 'application/rss+xml, application/xml, application/json' };
